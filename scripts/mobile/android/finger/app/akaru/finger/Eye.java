@@ -102,7 +102,7 @@ final class Eye {
     }
 
     private static String value(AccessibilityNodeInfo node) {
-        if (SLIDER.contentEquals(node.getClassName()) && node.getRangeInfo() == null) {
+        if (SLIDER.equals(words(node.getClassName())) && node.getRangeInfo() == null) {
             node.refresh();
         }
 

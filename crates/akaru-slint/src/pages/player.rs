@@ -171,7 +171,8 @@ pub struct Summary {
 
 impl PlayerHost {
     pub fn start(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
-        let is_tablet = !ui.global::<Form>().get_phone();
+        let form = ui.global::<Form>();
+        let is_tablet = !form.get_phone() || form.get_roomy();
 
         Self::with(
             ui,
