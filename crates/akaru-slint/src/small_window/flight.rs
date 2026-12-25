@@ -32,7 +32,6 @@ pub enum Flight {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Then {
     Nothing,
-    GoHome,
     Stop,
 }
 
@@ -58,14 +57,10 @@ impl Flight {
                 &[News::Opened],
                 Then::Nothing,
             ),
-            (Self::Asked, Step::DidStart) => (Self::Floating, &[News::Opened], Then::GoHome),
+            (Self::Asked, Step::DidStart) => (Self::Floating, &[News::Opened], Then::Nothing),
             (Self::Asked, Step::Failed) => (Self::Landed, &[News::Refused], Then::Nothing),
             (Self::Asked, Step::GaveNoAnswer) => (Self::Landed, &[News::Refused], Then::Stop),
-            (Self::Starting { asked }, Step::DidStart) => (
-                Self::Floating,
-                &[],
-                if asked { Then::GoHome } else { Then::Nothing },
-            ),
+            (Self::Starting { .. }, Step::DidStart) => (Self::Floating, &[], Then::Nothing),
             (Self::Starting { asked: true }, Step::Failed) => {
                 (Self::Landed, &[BACK, News::Refused], Then::Nothing)
             }
@@ -181,16 +176,16 @@ mod tests {
     }
 
     #[test]
-    fn the_button_opens_the_small_window_and_leaves_akaru() {
+    fn the_button_opens_the_small_window_in_front_of_akaru() {
         let pressed = [Step::Asked, Step::WillStart, Step::DidStart];
 
         assert_eq!(
             flown(&pressed),
-            (vec![News::Opened], Then::GoHome, Flight::Floating)
+            (vec![News::Opened], Then::Nothing, Flight::Floating)
         );
         assert_eq!(
             flown(&[Step::Asked, Step::DidStart]),
-            (vec![News::Opened], Then::GoHome, Flight::Floating)
+            (vec![News::Opened], Then::Nothing, Flight::Floating)
         );
     }
 
