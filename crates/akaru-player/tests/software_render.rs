@@ -10,11 +10,18 @@ use akaru_player::{
     profile::{AudioOutput, HardwareDecoding},
 };
 
-fn silent_session() -> PlayerSession {
+const NO_PICTURE_BEFORE_ITS_TIME: (&str, &str) = ("video-timing-offset", "0");
+
+fn silent_session(options: &[(&str, &str)]) -> PlayerSession {
     let mut profile = StartupProfile::render_api();
 
     profile.audio_output = AudioOutput::Null;
     profile.hardware_decoding = HardwareDecoding::Off;
+    profile.extra.extend(
+        options
+            .iter()
+            .map(|(name, value)| ((*name).into(), (*value).into())),
+    );
 
     PlayerSession::start(SessionConfig::new(profile)).unwrap()
 }
@@ -54,13 +61,15 @@ fn a_paused_film_gets_its_picture_back_with_the_next_render_context() {
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("akaru-player-clips");
     let clips = generate_clips(&directory).expect("ffmpeg generates the contract clips");
 
-    let session = silent_session();
+    let session = silent_session(&[NO_PICTURE_BEFORE_ITS_TIME]);
     let source = session.render_source();
     let before = source.create_sw().unwrap();
 
     drop(session.load(MediaSource::new(clips.chaptered.display().to_string())));
 
-    wait_until("the first picture", || draws_a_picture(&before));
+    wait_until("a second of the film", || {
+        draws_a_picture(&before) && session.snapshot().position > Duration::from_secs(1)
+    });
 
     drop(session.send(PlayerCommand::Pause));
 
@@ -79,7 +88,7 @@ fn a_paused_film_gets_its_picture_back_with_the_next_render_context() {
 
 #[test]
 fn frames_render_into_padded_caller_memory_in_both_byte_orders() {
-    let session = silent_session();
+    let session = silent_session(&[]);
     let render = session.render_source().create_sw().unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
 

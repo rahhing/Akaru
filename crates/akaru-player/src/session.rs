@@ -41,6 +41,7 @@ const SIDE_FILE_REFUSED: &str = "Can not open external file";
 const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
 const ENDS_ELSEWHERE: bool = cfg!(target_os = "ios");
 const NOBODY_WAITS: u64 = 0;
+const SEEK_TO_THE_SAME_PLACE: [&str; 3] = ["seek", "0", "relative+exact"];
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -209,6 +210,7 @@ impl PlayerSession {
     pub fn render_source(&self) -> RenderSource {
         RenderSource {
             core: Arc::clone(&self.core),
+            snapshot: Arc::clone(&self.snapshot),
         }
     }
 
@@ -225,6 +227,7 @@ impl PlayerSession {
 #[derive(Clone)]
 pub struct RenderSource {
     core: Arc<MpvHandle>,
+    snapshot: Arc<SnapshotCell>,
 }
 
 impl RenderSource {
@@ -246,6 +249,15 @@ impl RenderSource {
                 .set_property_async(NOBODY_WAITS, "vid", &PropertyValue::String(track.into()))
                 .map_err(|code| PlayerError::PropertyWriteFailed {
                     name: "vid".into(),
+                    code,
+                })?;
+        }
+
+        if self.snapshot.load().paused {
+            self.core
+                .command_async(NOBODY_WAITS, &SEEK_TO_THE_SAME_PLACE.map(str::to_owned))
+                .map_err(|code| PlayerError::CommandFailed {
+                    command: SEEK_TO_THE_SAME_PLACE.join(" "),
                     code,
                 })?;
         }
