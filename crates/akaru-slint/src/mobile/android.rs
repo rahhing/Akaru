@@ -1,6 +1,7 @@
 mod back;
 mod device_state;
 mod downloads;
+mod grip;
 pub mod java;
 mod links;
 mod motor;
@@ -37,8 +38,9 @@ use slint::{
 };
 
 pub use self::{
-    device_state::device, downloads::keep_going as keep_downloads_going, links::links, motor::tap,
-    reminders::reminders, voices::offer as offer_voices,
+    device_state::device, downloads::keep_going as keep_downloads_going,
+    grip::connect as hold_the_edge, links::links, motor::tap, reminders::reminders,
+    voices::offer as offer_voices,
 };
 use crate::{
     AppWindow, LaunchError, Options, VideoData, form, loader::cache_directory, open_window, report,

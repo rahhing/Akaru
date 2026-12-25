@@ -68,6 +68,7 @@ bind_java_type! {
             buttons: jint[]
         ),
         fn forget_film(),
+        fn hold_the_edge(place: jint[]),
         fn open_small_window(),
         fn close_small_window(),
     },

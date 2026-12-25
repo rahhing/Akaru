@@ -38,7 +38,10 @@ pub fn connect(ui: &AppWindow, touch: bool) {
     let left = ui.as_weak();
 
     #[cfg(target_os = "android")]
-    form.on_bars_changed(crate::mobile::show_bars);
+    {
+        form.on_bars_changed(crate::mobile::show_bars);
+        crate::mobile::hold_the_edge(ui);
+    }
     ui.set_window_buttons(false);
     form.on_back(move || {
         if let Some(ui) = weak.upgrade() {

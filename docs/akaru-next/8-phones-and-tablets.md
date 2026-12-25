@@ -326,6 +326,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   the classes of the app, so the bridge is made in `AkaruActivity.connectScreenReader`. A new list is
   told when a property it was made from changes. The place of the cursor is no property of Slint's
   window, so it is read from `has-focus` of the field.
+- A swipe that begins at the edge is Android's own "Back", and the lines of the player, of the
+  readers and of Music begin there. `EdgeHold` (`phone/edge.slint`) lies over such a line and tells
+  its place, and `mobile/android/grip.rs` passes it to Android, which leaves that one strip to the
+  finger. It is given back with the page.
 - A keyboard of Android may hold back the word that is being written. Slint keeps such a word out of
   `text`, so a search would wait for the space behind it. `mobile/android/typing.rs` takes the place
   of the method Slint's Java class calls with each letter, and writes the whole text into the field.
