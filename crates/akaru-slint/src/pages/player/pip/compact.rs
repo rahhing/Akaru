@@ -9,7 +9,8 @@ use slint::{
     winit_030::{
         WinitWindowAccessor,
         winit::{
-            dpi::{PhysicalPosition, PhysicalSize},
+            dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
+            monitor::MonitorHandle,
             window::Window,
         },
     },
@@ -46,6 +47,36 @@ pub(in crate::pages::player) struct Compact {
     queued: Cell<bool>,
     deadline: Timer,
     controller: Weak<PlayerController>,
+}
+
+type Area = (PhysicalPosition<i32>, PhysicalSize<u32>);
+
+fn work_area(monitor: MonitorHandle) -> Area {
+    #[cfg(target_os = "windows")]
+    {
+        use slint::winit_030::winit::platform::windows::MonitorHandleExtWindows;
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+
+        let handle = HMONITOR(monitor.hmonitor() as _);
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+
+        if unsafe { GetMonitorInfoW(handle, &mut info) }.as_bool() {
+            let rect = info.rcWork;
+
+            return (
+                PhysicalPosition::new(rect.left, rect.top),
+                PhysicalSize::new(
+                    rect.right.abs_diff(rect.left),
+                    rect.bottom.abs_diff(rect.top),
+                ),
+            );
+        }
+    }
+
+    (monitor.position(), monitor.size())
 }
 
 fn mode(window: &Window) -> WindowMode {
@@ -162,20 +193,20 @@ impl Compact {
                 }
 
                 let Some((target, position)) = ui.window().with_winit_window(|window| {
-                    let monitor = window
-                        .current_monitor()
-                        .map(|monitor| (monitor.position(), monitor.size()));
+                    let monitor = window.current_monitor().map(work_area);
 
                     self.normal.set(Some(Bounds {
                         size,
                         position: window.outer_position().ok(),
                     }));
+                    window.set_min_inner_size(Some(LogicalSize::new(FLOOR.0, FLOOR.1)));
                     geometry(monitor, window.scale_factor(), self.aspect.get())
                 }) else {
                     return;
                 };
 
                 self.phase.set(Phase::Shrinking(target));
+                self.arm(ui);
                 data.set_compact_window(true);
                 resize(ui, target);
                 if let Some(position) = position {
@@ -298,7 +329,7 @@ fn fit(
 }
 
 pub(in crate::pages::player) fn geometry(
-    monitor: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
+    monitor: Option<Area>,
     scale: f64,
     aspect: f64,
 ) -> (PhysicalSize<u32>, Option<PhysicalPosition<i32>>) {
@@ -313,9 +344,20 @@ pub(in crate::pages::player) fn geometry(
         16.0 / 9.0
     };
     let available = monitor.map_or(1280.0, |(_, size)| f64::from(size.width) / scale);
-    let width = (available * SHARE).clamp(MIN_WIDTH, MAX_WIDTH);
 
-    let height = (width / aspect).max(FLOOR.1);
+    let limit = monitor.map_or(MAX_WIDTH, |(_, size)| {
+        let height = f64::from(size.height) / scale - MARGIN_BOTTOM;
+
+        (height * aspect)
+            .min(available - MARGIN_RIGHT)
+            .min(MAX_WIDTH)
+    });
+    let width = (available * SHARE)
+        .max(MIN_WIDTH)
+        .min(limit)
+        .max(FLOOR.0.max(FLOOR.1 * aspect));
+    let height = width / aspect;
+
     let size = PhysicalSize::new(
         (width * scale).round() as u32,
         (height * scale).round() as u32,
@@ -341,7 +383,36 @@ pub(in crate::pages::player) fn geometry(
 mod tests {
     use slint::winit_030::winit::dpi::{PhysicalPosition, PhysicalSize};
 
-    use super::geometry;
+    use super::{fit, geometry};
+
+    #[test]
+    fn edges_corners_and_new_episodes_keep_the_shape_and_bounds() {
+        let last = PhysicalSize::new(480, 270);
+        let size = |width, height| fit(PhysicalSize::new(width, height), last, 1.0, 16.0 / 9.0);
+
+        assert_eq!(size(320, 270), PhysicalSize::new(320, 180));
+        assert_eq!(size(480, 180), PhysicalSize::new(320, 180));
+        assert_eq!(size(900, 510), PhysicalSize::new(640, 360));
+        assert_eq!(size(100, 50), PhysicalSize::new(200, 113));
+        assert_eq!(fit(last, last, 1.0, 4.0 / 3.0), PhysicalSize::new(480, 360));
+    }
+
+    #[test]
+    fn tall_videos_fit_the_available_height_and_fractional_scaling_rounds_once() {
+        let monitor = (PhysicalPosition::new(0, 0), PhysicalSize::new(3840, 2160));
+
+        let (size, position) = geometry(Some(monitor), 1.5, 16.0 / 9.0);
+
+        assert_eq!(size, PhysicalSize::new(960, 540));
+        assert_eq!(position, Some(PhysicalPosition::new(2844, 1512)));
+
+        let smaller = (PhysicalPosition::new(0, 0), PhysicalSize::new(1920, 800));
+
+        let (size, position) = geometry(Some(smaller), 1.0, 0.5);
+
+        assert_eq!(size, PhysicalSize::new(364, 728));
+        assert_eq!(position, Some(PhysicalPosition::new(1532, 0)));
+    }
 
     #[test]
     fn the_mini_player_sits_bottom_right_with_the_video_aspect() {
