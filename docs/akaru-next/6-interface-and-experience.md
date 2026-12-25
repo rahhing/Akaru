@@ -2397,7 +2397,9 @@ and lets the host invite paired devices. The watch party chat floats at the bott
 the seek bar. Its Party button opens the invitation controls from playback.
 
 **Settings → Akaru Link** controls whether Link appears in the navigation, which local
-folder it shares, and whether approved devices can use Companion Remote.
+folder it shares, and whether approved devices can use Companion Remote. On a computer it also
+has **Akaru Host**, which reads novels aloud for paired devices (part 2.10). When it is turned on
+without a voice on the computer, the page says where to download one.
 
 **Profile picker** (`Page::Profiles`, no Seanime counterpart)
 - **When it shows.** At startup when more than one profile exists or none is active, and after a
@@ -2875,7 +2877,9 @@ the selected model’s requirements. Download progress includes a cancel action.
 downloads can resume, failed transfers can retry and deleting files requires confirmation.
 
 Choose a voice by language, accent and gender, or preview a sample sentence. With an
-installed voice, **Read aloud** opens the listening controls. Press Play to start at the
+installed voice, **Read aloud** opens the listening controls. A paired computer with Akaru Host
+turned on is one more card under its name, with nothing to download. When it can't be reached, a
+message says so once and the device reads on with its own voice. Press Play to start at the
 current paragraph or click a sentence first. In both reading modes a faint accent marks
 the line under the pointer. Clicking while listening jumps to that sentence and keeps
 playing. Before playback or while paused, the chosen sentence stays marked until Play.

@@ -939,6 +939,25 @@ and receives the player's acknowledgement. Heartbeat requests update the connect
 badge and remove controls for unavailable peers. The channel runs over Link and uses
 the same authenticated keys.
 
+**Akaru Host** lets a computer read novels aloud for its paired devices. It is off until
+somebody turns it on in the settings of Akaru Link, and it works while Akaru is open there:
+minimising the window changes nothing, closing it ends Akaru and with it the hosting. A device
+asks for two things, which voices are installed (`Request::Voices`) and one line in one of them
+(`Request::Speak`). The sound comes back while the computer still works on it, as 16-bit samples
+in pieces with the words and their times so far. An empty piece every two seconds says that the
+computer is still there. Letting go of the request stops the work.
+
+- The computer's own reading comes first, and the lines of devices wait for it. While the
+  computer reads with another model, a device hears that it is busy, so no model is loaded back
+  and forth. Four lines can wait at once. A model nobody has used for five minutes is let go.
+- The voice of a computer is chosen like any other and stored as `TtsSettings::host`.
+  `App::speak_with_progress` then asks the computer. When it can't be reached, says no, or sends
+  no sound for 20 seconds, the device reads on with a voice of its own, from the word where the
+  line broke off, and asks the computer again after a minute. Offline mode never asks it.
+- A ping brings the present addresses of the other side, so a changed one is learned. The port
+  stays the same after a restart while it is free. The IPv4 address of a Tailscale network is among
+  them, because iroh reports the one of every network card that is up.
+
 ## 2.11 Music, live TV, Seerr, Discord, manga
 
 - **Music** browses server music libraries and audio playlists through the facade. Plex
