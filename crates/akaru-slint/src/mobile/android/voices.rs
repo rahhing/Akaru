@@ -5,7 +5,7 @@ use std::{
         atomic::{AtomicBool, AtomicI64, Ordering},
         mpsc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use akaru_app::App;
@@ -24,7 +24,7 @@ use parking_lot::Mutex;
 use super::java::{self, JavaError, SpeechEngine};
 
 const START: Duration = Duration::from_secs(10);
-const LOADING: Duration = Duration::from_secs(4);
+const LOADING: Duration = Duration::from_secs(6);
 const DONE: i32 = 0;
 const STOPPED: i32 = 1;
 const NOT_ACCEPTED: i32 = -1;
@@ -57,7 +57,11 @@ impl Drop for Expected {
     }
 }
 
-struct Engine(Global<SpeechEngine<'static>>);
+struct Engine {
+    java: Global<SpeechEngine<'static>>,
+    started: Instant,
+    has_spoken: AtomicBool,
+}
 
 impl Engine {
     fn start() -> Result<Self, DeviceError> {
@@ -71,7 +75,11 @@ impl Engine {
 
             env.new_global_ref(engine)
         })
-        .map(Self);
+        .map(|java| Self {
+            java,
+            started: Instant::now(),
+            has_spoken: AtomicBool::new(false),
+        });
         let works = started.recv_timeout(START).unwrap_or(false);
 
         STARTING.lock().remove(&number);
@@ -82,7 +90,7 @@ impl Engine {
             return Ok(engine);
         }
 
-        let exists = java::call(|env, _| engine.0.exists(env)).map_err(failed)?;
+        let exists = java::call(|env, _| engine.java.exists(env)).map_err(failed)?;
 
         Err(if exists {
             DeviceError::NoAnswer
@@ -93,16 +101,27 @@ impl Engine {
 
     fn voices(&self) -> Result<Vec<DeviceVoice>, DeviceError> {
         let rows = java::call(|env, _| {
-            let rows = self.0.list(env)?;
+            let rows = self.java.list(env)?;
 
-            texts(env, &rows)
+            if rows.is_null() {
+                return Ok(None);
+            }
+
+            texts(env, &rows).map(Some)
         })
-        .map_err(failed)?;
+        .map_err(failed)?
+        .ok_or(DeviceError::NoAnswer)?;
 
         Ok(rows
             .iter()
             .filter_map(|row| voice_from_android(row))
             .collect())
+    }
+
+    fn voices_once_loaded(&self) -> Result<Vec<DeviceVoice>, DeviceError> {
+        let patience = LOADING.saturating_sub(self.started.elapsed());
+
+        voices_once_loaded(patience, || self.voices())
     }
 
     fn speak(
@@ -121,7 +140,7 @@ impl Engine {
             let voice = JString::new(env, voice)?;
             let text = JString::new(env, text)?;
 
-            self.0.speak(env, number, &voice, &text)
+            self.java.speak(env, number, &voice, &text)
         })
         .map_err(failed)?;
 
@@ -129,10 +148,21 @@ impl Engine {
             return Err(DeviceError::Refused { code: NOT_ACCEPTED });
         }
 
-        let speech = line.hearing.wait(cancelled);
+        let speech = if self.has_spoken.load(Ordering::Relaxed) {
+            line.hearing.wait(cancelled)
+        } else {
+            line.hearing.wait_for_the_first_line(cancelled)
+        };
+
+        if speech
+            .as_ref()
+            .is_ok_and(|speech| !speech.samples.is_empty())
+        {
+            self.has_spoken.store(true, Ordering::Relaxed);
+        }
 
         if cancelled.load(Ordering::Relaxed) || speech.is_err() {
-            java::tell(|env, _| self.0.stop(env));
+            java::tell(|env, _| self.java.stop(env));
         }
 
         let marks = marks_from_android(&line.told.lock(), text.encode_utf16().count());
@@ -143,7 +173,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        java::tell(|env, _| self.0.close(env));
+        java::tell(|env, _| self.java.close(env));
     }
 }
 
@@ -167,7 +197,6 @@ fn texts(env: &mut Env<'_>, texts: &JObjectArray<'_, JString<'_>>) -> Result<Vec
 #[derive(Default)]
 struct Voices {
     engine: Mutex<Option<Engine>>,
-    was_waited_for: AtomicBool,
 }
 
 impl Voices {
@@ -179,7 +208,12 @@ impl Voices {
 
         if let Some(engine) = slot.as_ref() {
             match work(engine) {
-                Err(DeviceError::Refused { .. } | DeviceError::NoAnswer) => {}
+                Err(
+                    DeviceError::Refused {
+                        code: NOT_ACCEPTED | JAVA_FAILED,
+                    }
+                    | DeviceError::NoAnswer,
+                ) => {}
                 answer => return answer,
             }
         }
@@ -191,13 +225,7 @@ impl Voices {
 
 impl DeviceVoices for Voices {
     fn voices(&self) -> Result<Vec<DeviceVoice>, DeviceError> {
-        let patience = if self.was_waited_for.swap(true, Ordering::Relaxed) {
-            Duration::ZERO
-        } else {
-            LOADING
-        };
-
-        self.with_engine(|engine| voices_once_loaded(patience, || engine.voices()))
+        self.with_engine(Engine::voices_once_loaded)
     }
 
     fn languages(&self) -> Vec<String> {

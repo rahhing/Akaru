@@ -41,7 +41,7 @@ final class PairTests: StageTest {
     rest(1)
     keep("link library")
     tell("link library")
-    press("Play")
+    press("Play Harbour Lights - 01.mkv")
     waitForFilm(after: 0.02)
     rest(0.6)
     keep("link film")

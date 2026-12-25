@@ -468,6 +468,7 @@ fn supply(settings: &TtsSettings) -> Supply {
 pub(super) async fn narrate(
     app: Arc<App>,
     settings: TtsSettings,
+    stand_ins: Arc<[String]>,
     corrections: Arc<[Correction]>,
     source: Source,
     pause: watch::Receiver<bool>,
@@ -490,7 +491,14 @@ pub(super) async fn narrate(
         corrections,
         ahead.clone(),
         queue,
-        |request, prefix| app.speak_with_progress(request, prefix),
+        |request, prefix| {
+            let request = SpeechRequest {
+                stand_ins: stand_ins.clone(),
+                ..request
+            };
+
+            app.speak_with_progress(request, prefix)
+        },
     );
 
     tokio::try_join!(producer, play(ahead, ready, pause, events))?;

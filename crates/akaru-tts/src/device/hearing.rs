@@ -8,6 +8,7 @@ use parking_lot::{Condvar, Mutex};
 use super::{DeviceError, DeviceMark, DeviceSpeech};
 
 const PATIENCE: Duration = Duration::from_secs(12);
+const PATIENCE_AT_FIRST: Duration = Duration::from_secs(25);
 const GLANCE: Duration = Duration::from_millis(100);
 const QUIET: Duration = Duration::from_millis(250);
 
@@ -53,6 +54,13 @@ impl Hearing {
 
     pub fn wait(&self, cancelled: &AtomicBool) -> Result<DeviceSpeech, DeviceError> {
         self.wait_for(cancelled, PATIENCE)
+    }
+
+    pub fn wait_for_the_first_line(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<DeviceSpeech, DeviceError> {
+        self.wait_for(cancelled, PATIENCE_AT_FIRST)
     }
 
     pub(super) fn wait_for(

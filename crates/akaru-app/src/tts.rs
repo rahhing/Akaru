@@ -20,7 +20,7 @@ use akaru_store::{Record, TableSpec};
 use akaru_tts::{
     Accelerator, Cast, DeviceError, DeviceVoices, Fit, HardwareProfile, InstallState, Language,
     ModelFamily, ModelId, ModelSpec, ModelStore, RequirementCheck, Speaker, SpeechChunk,
-    SpeechRequest, TtsError, Voice,
+    SpeechRequest, TriedVoices, TtsError, Voice,
 };
 #[cfg(feature = "stand-in")]
 pub(crate) use engine::Engine;
@@ -39,6 +39,7 @@ pub(crate) struct ReadAloud {
     downloads: download::Downloads,
     pub(crate) engine: Arc<Mutex<Option<engine::Engine>>>,
     device: OnceLock<Arc<dyn DeviceVoices>>,
+    tried: Arc<TriedVoices>,
 }
 
 pub(crate) fn models_folder() -> Result<PathBuf, DataDirectoryError> {
@@ -291,6 +292,10 @@ impl App {
         let _offered_before = self.tts.device.set(voices);
     }
 
+    pub fn tried_device_voices(&self) -> Arc<TriedVoices> {
+        Arc::clone(&self.tts.tried)
+    }
+
     pub async fn tts_models(
         &self,
         hardware: &HardwareProfile,
@@ -415,6 +420,7 @@ impl App {
         let engine = Arc::clone(&self.tts.engine);
         let store = store()?;
         let device = self.tts.device.get().cloned();
+        let tried = Arc::clone(&self.tts.tried);
 
         tokio::task::spawn_blocking(move || {
             let spec = akaru_tts::model(id);
@@ -443,7 +449,7 @@ impl App {
                 },
                 &|spec: &'static ModelSpec, directory: &Path, accelerator| match &device {
                     Some(device) if spec.family == ModelFamily::Device => {
-                        Ok(Box::new(Speaker::new(device.clone())?))
+                        Ok(Box::new(Speaker::new(device.clone(), tried.clone())?))
                     }
                     _ => akaru_tts::load_synthesizer(spec, directory, accelerator),
                 },

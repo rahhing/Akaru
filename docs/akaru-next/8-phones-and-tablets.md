@@ -93,6 +93,12 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
   somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
   middle and cannot be pulled.
+- A field tells the keyboard what is written in it (`TextField.writing`, `Keyboard.hints` in
+  `components/field.slint`). `exact` is the default, for addresses, user names, codes and keys: no
+  correction, no suggestions, no capitals. A search (`words`) gets suggestions only, a name or title
+  (`names`) also begins with a capital, and only the chat (`prose`) is corrected. With a finger a
+  number (`digits`) takes nothing but digits, and Android opens its pad of digits for it. The iPhone
+  gets letters one by one from its keyboard and corrects nothing in any field.
 - A row of words or chips that is wider than a slim phone runs to the edge of the screen and is
   pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row; the filters of a
   search do the same.
@@ -431,6 +437,20 @@ voice that can read it, unless somebody picks one for that language too.
   `marks_from_android` understands both. Only voices that are installed and work without a
   connection are offered, so nothing a person reads leaves the phone. Without an engine the sheet
   says which one to get and offers Kokoro.
+- Google's engine lists a bare entry for each language, `en-US-language`, and offers it as its
+  default. It only stands for another voice, which can be one on Google's servers, and on one
+  emulator it refused every sentence. `Cast` leaves it out where a real voice for the same language
+  and country exists.
+- When a voice Akaru chose by itself refuses its first line, the next best voice of the same language
+  reads it, three voices in all, and only then does the sheet say that none answers. A voice that
+  refused is passed over until Akaru is started again (`TriedVoices`), and nothing of it is stored. A
+  voice somebody picked is never replaced, and neither is one that has already read a line.
+- An engine that has just been started lists only the voices on its servers at first, and takes its
+  time for the first line. Akaru waits up to six seconds for a voice it can use and up to 25 seconds
+  for that line, and says "Getting the voice ready…" when opening takes longer than most of a
+  second. An engine that ended is connected again.
+- The lock screen names the chapter that is read, not the one that is shown, and keeps one card
+  while sentences and chapters change.
 - iPhone and iPad (`mobile/ios/voices.rs`): `writeUtterance:toBufferCallback:toMarkerCallback:` of
   `AVSpeechSynthesizer`, asked for on the main thread. The best quality comes first, the voices
   Apple calls novelties are left out, and the old robot voices come last.
@@ -589,7 +609,11 @@ which shape the window gets, where the picture lies in the player, and what the 
   window (`DesktopPresenter::stay_on`) before Akaru is left, and mpv writes the subtitles into the
   picture while it is small.
 - Apple's bar shows the place from the clock of the layer. Akaru tells it again after a pause, a jump,
-  and when both are more than a quarter of a second apart.
+  and when both are more than a quarter of a second apart. It does so while the film is large too:
+  the window opens by itself only when Apple has heard that the film plays.
+- Apple ignores `stopPictureInPicture` while Akaru is in the background. A film that ends there is
+  closed by letting its controller go and making a new one. Taking the source away from the
+  controller closes the window as well, but then Apple's sign stays over the film.
 - An iPhone in the Simulator has no small windows, an iPad there has.
 
 ### After Akaru is left on Android
@@ -614,9 +638,10 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
 - A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the service
-  ends, a notification says "Waiting for Wi-Fi", and the downloads go on when Akaru is opened. What
-  is said while no service runs has a number of its own (`RESTING`), because Android removes the
-  notification of an ended service a moment later.
+  ends, a notification says "Waiting for Wi-Fi", and the downloads go on when Akaru is opened. If the
+  Wi-Fi is back before Android freezes Akaru, they already go on until then, and the notification
+  still says "Waiting for Wi-Fi". What is said while no service runs has a number of its own
+  (`RESTING`), because Android removes the notification of an ended service a moment later.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
@@ -733,6 +758,9 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_ask` | asks Seerr for a season |
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |
+| `touch_rest` | leaves a paused film until it is let go and finds it again at its place, comes back sooner and finds it untouched, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
+| `touch_float` | puts a film into the small window and reads on the page behind it where the film is, upright and turned. The window in it is made up |
+| `touch_links` | opens `akaru://` links over whatever is open, meets a profile with a PIN, and gets an invite filled in and nothing more |
 | `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
 
 They take memory, so run a few at a time. Each starts a process of its own with no network but the
