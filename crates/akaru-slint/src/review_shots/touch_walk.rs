@@ -29,9 +29,9 @@ use crate::{
     LibraryData, LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
     NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
-    Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode, SelectMenu,
-    SettingsData, ShellLayout, SignInData, SignInStep, SpotlightCover, SpotlightData, Styles,
-    TitleData, TitleMenu, VideoData, appearance, form,
+    PlayerStyle, Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode,
+    SelectMenu, SettingsData, ShellLayout, SignInData, SignInStep, SpotlightCover, SpotlightData,
+    Styles, TitleData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     pages::search::query_page,
     screenshot::Pump,
@@ -1647,6 +1647,58 @@ fn a_film_on_a_phone_offers_no_next_episode() {
 
     assert!(next().is_none());
     assert!(walk.named("Forward 10 seconds").is_some());
+}
+
+#[test]
+fn subtitles_make_room_for_the_controls_of_a_phone() {
+    if !runs_alone("subtitles_make_room_for_the_controls_of_a_phone") {
+        return;
+    }
+
+    let mut walk = Walk::new(TURNED);
+    let lifted = Rc::new(Cell::new(1.0_f32));
+
+    walk.settle();
+
+    {
+        let video = walk.ui.global::<VideoData>();
+        let told = lifted.clone();
+
+        video.on_subtitles_lifted(move |share| told.set(share));
+        video.set_can_seek(true);
+        video.set_time_total("24:00".into());
+    }
+
+    walk.ui.set_page(PageKind::Player);
+    walk.wait(Duration::from_millis(900));
+
+    for style in [
+        PlayerStyle::Islands,
+        PlayerStyle::Floating,
+        PlayerStyle::BigType,
+    ] {
+        let video = walk.ui.global::<VideoData>();
+
+        video.set_style(style);
+        video.set_controls_visible(true);
+        walk.wait(Duration::from_millis(600));
+
+        let bar = walk.words("24:00").unwrap();
+        let end_of_the_words = walk.size.height as f32 * (1.0 - lifted.get());
+
+        assert!(end_of_the_words < bar.min_y(), "{style:?}: {bar:?}");
+
+        video.set_controls_visible(false);
+        walk.wait(Duration::from_millis(600));
+
+        assert_eq!(lifted.get(), 0.0, "{style:?}");
+    }
+
+    walk.ui.global::<VideoData>().set_controls_visible(true);
+    walk.turn(PHONE);
+    walk.wait(Duration::from_millis(600));
+
+    assert_eq!(lifted.get(), 0.0);
 }
 
 #[test]

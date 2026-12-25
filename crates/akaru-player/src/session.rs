@@ -40,6 +40,7 @@ const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP err
 const SIDE_FILE_REFUSED: &str = "Can not open external file";
 const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
 const ENDS_ELSEWHERE: bool = cfg!(target_os = "ios");
+const NOBODY_WAITS: u64 = 0;
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -238,11 +239,24 @@ impl RenderSource {
     pub fn create_sw(&self) -> Result<SwRenderContext, PlayerError> {
         SwRenderContext::create(Arc::clone(&self.core))
     }
+
+    pub fn show_the_picture_again(&self) -> Result<(), PlayerError> {
+        for track in ["no", "auto"] {
+            self.core
+                .set_property_async(NOBODY_WAITS, "vid", &PropertyValue::String(track.into()))
+                .map_err(|code| PlayerError::PropertyWriteFailed {
+                    name: "vid".into(),
+                    code,
+                })?;
+        }
+
+        Ok(())
+    }
 }
 
 impl Drop for PlayerSession {
     fn drop(&mut self) {
-        let _ = self.core.command_async(0, &["stop".to_owned()]);
+        let _ = self.core.command_async(NOBODY_WAITS, &["stop".to_owned()]);
 
         self.shutdown.store(true, Ordering::Release);
         self.core.wakeup();

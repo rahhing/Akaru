@@ -137,6 +137,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.
+- With the phone on its side the subtitles stand above the bar of the controls while it shows, and
+  lower again when it goes. The page tells which share of its height the bar covers
+  (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the controls lie
+  below the picture, so the subtitles stay where they are, and so they do on a tablet and a PC.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
 - Turning the device keeps what is open, the page of a manga, the paragraph of a book and the titles
@@ -605,7 +609,9 @@ when something in it changes. That is what keeps a phone cool during a film.
   (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
   `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
   window only with the first picture (`FilmWindow::OpensWithTheFilm`), so the presenter goes on asking
-  until then.
+  until then. Whenever Akaru is left, Slint's window goes, and mpv then puts the picture track away.
+  With the next window the presenter switches the track off and on again
+  (`RenderSource::show_the_picture_again`), because mpv still takes it for chosen.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
