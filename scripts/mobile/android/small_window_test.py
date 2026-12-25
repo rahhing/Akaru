@@ -22,9 +22,11 @@ SILENCE, SOUND = ["--silent"], []
 A_BLINK = 2.5
 NEAR_THE_END = 0.8
 ALBUM = "Low Orbit"
+CHANNELS = ["Island One", "Tide TV"]
 CALLER = "5550100"
 SYSTEM_OPENS_IT = 31
 WITHOUT_A_HINT = "0x00040000"
+UNFOLDED = "1840x2208"
 
 
 class SmallWindow(StageTest):
@@ -44,19 +46,6 @@ class SmallWindow(StageTest):
 
     def allow(self, allowed):
         self.device.shell(f"appops set {APP} {PERMISSION} {'allow' if allowed else 'ignore'}")
-
-    @property
-    def small(self):
-        stacks = re.split(r"^(?=(?:RootTask|Stack) id=)", self.device.shell("am stack list"), flags=re.M)
-
-        for stack in stacks:
-            bounds = re.match(r"\w+ id=\d+ bounds=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", stack)
-            if bounds and "mWindowingMode=pinned" in stack and APP in stack:
-                left, top, right, bottom = map(int, bounds.groups())
-
-                return self.device.frame([left, top, right - left, bottom - top])
-
-        return None
 
     @property
     def version(self):
@@ -95,13 +84,13 @@ class SmallWindow(StageTest):
         return self.film[1]
 
     def wait_for_small(self):
-        self.until("the small window", lambda: self.small, 8)
+        self.until("the small window", lambda: self.small_window, 8)
         self.rest(1.2)
 
-        return self.small
+        return self.small_window
 
     def wait_for_large(self):
-        self.until("the end of the small window", lambda: not self.small, 8)
+        self.until("the end of the small window", lambda: not self.small_window, 8)
         self.rest(0.8)
 
     def leave_for_small(self):
@@ -141,7 +130,7 @@ class SmallWindow(StageTest):
             return next((buttons[name] for name in names if name in buttons), None)
 
         def opened():
-            frame = self.small
+            frame = self.small_window
 
             if not frame or shown():
                 return shown()
@@ -241,7 +230,7 @@ class FilmTest(SmallWindow):
         self.watch()
         self.seek(0.94)
         self.leave_for_small()
-        self.until("the end of the small window", lambda: not self.small, 20)
+        self.until("the end of the small window", lambda: not self.small_window, 20)
         self.assertNotEqual(self.on_top, APP)
         self.assertFalse(self.plays)
 
@@ -250,7 +239,7 @@ class FilmTest(SmallWindow):
         self.pause()
         self.leave_the_app()
         self.rest(A_BLINK)
-        self.assertIsNone(self.small)
+        self.assertIsNone(self.small_window)
 
     def test_the_button_opens_the_small_window_upright_and_on_its_side(self):
         self.watch()
@@ -299,7 +288,7 @@ class FilmTest(SmallWindow):
         self.keep("call")
         self.device.adb("emu", "gsm", "cancel", CALLER)
         self.until("the film to go on", lambda: self.plays, 10)
-        self.assertTrue(self.small)
+        self.assertTrue(self.small_window)
 
     def test_a_device_that_does_not_say_who_left_opens_it_too(self):
         if self.version >= SYSTEM_OPENS_IT:
@@ -318,7 +307,7 @@ class FilmTest(SmallWindow):
 
         self.turn(ON_ITS_SIDE)
         self.rest(1.5)
-        self.see_small_film(self.small)
+        self.see_small_film(self.small_window)
         self.keep("small on its side")
         self.come_back()
         self.wait_for_large()
@@ -330,12 +319,39 @@ class FilmTest(SmallWindow):
         self.screen = upright
         self.see_film()
 
+    def test_a_phone_unfolds_and_folds_under_the_small_window(self):
+        self.addCleanup(self.device.shell, "wm size reset")
+        self.watch()
+
+        folded = self.screen
+
+        self.leave_for_small()
+        self.device.shell(f"wm size {UNFOLDED}")
+        self.until("the unfolded screen", lambda: self.device.screen != folded)
+        self.rest(A_BLINK)
+        self.see_small_film(self.small_window)
+        self.keep("unfolded")
+        self.come_back()
+        self.wait_for_large()
+        self.screen = self.device.screen
+        self.see_film()
+        self.leave_for_small()
+        self.device.shell("wm size reset")
+        self.until("the folded screen", lambda: self.device.screen == folded)
+        self.rest(A_BLINK)
+        self.see_small_film(self.small_window)
+        self.come_back()
+        self.wait_for_large()
+        self.screen = folded
+        self.see_film()
+        self.assertTrue(self.plays)
+
     def test_a_forbidden_small_window_leads_to_the_page_that_allows_it(self):
         self.watch()
         self.allow(False)
         self.leave_the_app()
         self.rest(A_BLINK)
-        self.assertIsNone(self.small)
+        self.assertIsNone(self.small_window)
         self.assertFalse(self.plays)
         self.come_back()
         self.go_on()
@@ -377,7 +393,7 @@ class EpisodeTest(SmallWindow):
         self.wait_for_menu_to_leave()
         self.press_small("Play")
         self.until("the next episode", lambda: self.plays and 0 < self.place < 12, 45)
-        self.see_small_film(self.small)
+        self.see_small_film(self.small_window)
         self.keep("next episode")
         self.come_back()
         self.wait_for_large()
@@ -391,12 +407,41 @@ class EpisodeTest(SmallWindow):
         self.watch()
         self.leave_the_app()
         self.rest(A_BLINK)
-        self.assertIsNone(self.small)
+        self.assertIsNone(self.small_window)
         self.assertFalse(self.plays)
         self.come_back()
         self.go_on()
         self.press_control("Picture in picture")
         self.see_small_film(self.wait_for_small())
+
+
+class ChannelTest(SmallWindow):
+    def watch(self):
+        self.go_to("Settings")
+        self.press("Library and servers")
+        self.reach("Show Live TV")
+        self.press("Show Live TV")
+        self.rest(0.8)
+        self.go_to("Live TV")
+        self.wait(CHANNELS[0])
+        self.press("Channels")
+        self.press(f"Watch {CHANNELS[0]}")
+        self.until("the channel", lambda: self.shown("Pause") or self.shown("Back"), 30)
+        self.see_film()
+
+    def test_a_channel_goes_on_in_a_small_window_and_changes_there(self):
+        self.begin("Jellyfin")
+        self.watch()
+        self.see_small_film(self.leave_for_small())
+        self.press_small("Next")
+        self.wait_for_menu_to_leave()
+        self.see_small_film(self.small_window)
+        self.keep("another channel")
+        self.come_back()
+        self.wait_for_large()
+        self.see_film()
+        self.show_controls()
+        self.assertTrue(self.says(CHANNELS[1]))
 
 
 class MusicTest(SmallWindow):
@@ -417,5 +462,5 @@ class MusicTest(SmallWindow):
         self.until("the song", lambda: self.plays)
         self.leave_the_app()
         self.rest(A_BLINK)
-        self.assertIsNone(self.small)
+        self.assertIsNone(self.small_window)
         self.assertTrue(self.plays)
