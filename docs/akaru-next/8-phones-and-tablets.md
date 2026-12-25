@@ -875,10 +875,11 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 
 | Tests | What the finger does |
 |---|---|
-| `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key, turns the device, leaves and returns |
+| `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key and with a swipe from the edge, turns the device, leaves and returns, also after Android ended Akaru, and looks at Home and the keyboard with a light and a dark system |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
-| `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns while the film goes on in the small window |
+| `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves the film in Android's small window and returns |
+| `player_test` | jumps with two taps, seeks with a drag, hurries with a held finger, pulls the picture down, fills the screen and locks the controls, and plays with each look of the controls |
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
@@ -886,6 +887,13 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `small_window_test.FilmTest` | leaves a film with Home, the app switcher, another app and the button, upright and on its side; presses the buttons of the small window and its cross, darkens the screen, leaves a paused film, and forbids small windows |
 | `small_window_test.EpisodeTest` | lets the next episode play in the small window while the server hears of it, and turns the setting off |
 | `small_window_test.MusicTest` | leaves an album, which opens no small window |
+| `services_test.StreamTest` | installs a stream site and a torrent site, connects a debrid service and plays an episode from each |
+| `services_test.PlexTest` | signs in to Plex through the browser, plays an episode and skips its opening |
+| `services_test.TrackTest` | changes an entry of AniList in the editor, and lets a watched episode reach AniList, Trakt, Simkl and MDBList |
+| `services_test.NovelTest` | installs an extension for web novels, opens the parts of a novel and reads a chapter |
+| `services_test.AskTest` | connects Seerr and requests a season |
+| `services_test.PairTest` | pairs a computer through Akaru Link and plays a film of its library |
+| `services_test.OwnTest` | puts a film and a manga into Akaru's folder, names the film, plays it, and finds the manga at its page after a new start |
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
