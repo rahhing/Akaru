@@ -61,11 +61,16 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
   a pull and opens nothing.
 - A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
-  the page alone.
+  the page alone. Both move with the first step of the finger. Slint holds a press back for 100 ms
+  while a `Flickable` or a `SwipeGestureHandler` around it waits for a swipe, and a flick is over in
+  80 ms, so nothing of that kind lies around a page: what has to know about the finger there
+  watches it with a plain `TouchArea`. A shelf follows the moves that arrive before its press
+  (`Grip` in `components/carousel.slint`), and the page stays where it is as long as a shelf is held
+  (`RailPointer.holding`).
 - Pulling a page down at its top refreshes it, on phones and upright tablets
-  (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
-  does. A page with a sheet of its own open leaves the pull to the sheet
-  (`page-under-a-sheet` in `app.slint`).
+  (`phone/refresh.slint`). A pull that begins further down only scrolls. A tablet on its side has
+  "Refresh this page" in More, as the desktop does. A page with a sheet of its own open leaves the
+  pull to the sheet (`page-under-a-sheet` in `app.slint`).
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
   (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
   iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
@@ -289,6 +294,34 @@ connections are probed once a minute instead of every 15 seconds, and idle ones 
 A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
 is on show.
+
+### What moving costs
+
+A phone draws the whole window again for every step of a scroll: on Metal and Vulkan Slint has no
+part of it that stays. Two passes over the window are the least, a page makes ten to twenty draws,
+and at 120 pictures a second there are 8 ms for each. What Akaru does on touch (`Form.touch`), a
+desktop looks and works as it did:
+
+- **A card, a row and a tile are drawn once** and then move as one picture (`KeptCard`,
+  `KeptDrawing` in `components/kept.slint`). `rests` is false while something in it moves, a light or
+  a picture that fades in, because it would be drawn into its picture again each time. A card gives
+  its picture back when it is no longer `near` the window.
+- **No blur scrolls.** Each blur copies and draws what lies behind it, about eight passes. Glass
+  buttons, tabs and the sign of a pull are plain on a phone; the bar and sheets keep their blur, they
+  stand still.
+- **`opacity` belongs on a single picture or text.** On anything with parts Slint draws the parts
+  into a layer as large as the window first. The alpha goes into the colours instead, as in the
+  cards beside the Deck.
+- **A sign that lights up changes its opacity, not its colour.** Every new colour of an `Icon` draws
+  its picture again and uploads it. A light that is already dark takes no time to fall
+  (`Glow` in `components/glow.slint`), otherwise the row under a lifted finger would be drawn anew
+  for as long as the light fades.
+- **Long lists keep their places.** A row that leaves at the top is used for the one that comes at
+  the bottom (`Slots`), and what depends on the scroll is a whole number that only changes when a
+  row does (`KeptNumber`), so nothing is shaped or uploaded twice.
+- **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away.
+
+`--scroll-bench` measures it on any page (part 6, 6.13.9).
 
 ### Building the apps
 
