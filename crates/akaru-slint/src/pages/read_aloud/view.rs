@@ -1,6 +1,7 @@
 use akaru_app::{TtsDevice, TtsModelView, TtsRuntime, TtsSettings};
 use akaru_tts::{
     DeviceError, Fit, HardwareProfile, InstallState, ModelId, RequirementCheck, RequirementKind,
+    Voice,
 };
 use slint::{Color, ModelRc, VecModel};
 
@@ -116,6 +117,20 @@ pub(crate) enum Shown {
     Every,
 }
 
+fn described(voice: &Voice, model: ModelId) -> String {
+    let parts = match model {
+        ModelId::Device => [&voice.language, &voice.gender, &voice.accent],
+        _ => [&voice.language, &voice.accent, &voice.gender],
+    };
+
+    parts
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 fn voice_rows(view: &TtsModelView, shown: Shown) -> (ModelRc<TtsVoiceRow>, i32) {
     let count = match shown {
         Shown::Familiar if view.familiar > 0 => view.familiar,
@@ -127,13 +142,7 @@ fn voice_rows(view: &TtsModelView, shown: Shown) -> (ModelRc<TtsVoiceRow>, i32) 
         .take(count)
         .map(|voice| TtsVoiceRow {
             name: voice.name.as_str().into(),
-            detail: [&voice.language, &voice.accent, &voice.gender]
-                .into_iter()
-                .filter(|value| !value.is_empty())
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(" · ")
-                .into(),
+            detail: described(voice, view.spec.id).into(),
         })
         .collect::<Vec<_>>();
     let hidden = view.voices.len() - rows.len();

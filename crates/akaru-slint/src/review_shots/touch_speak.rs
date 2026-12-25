@@ -196,7 +196,11 @@ fn speaks_at_once(size: PhysicalSize) {
     live.wait(READ);
     live.take("live", "speak-voices");
 
-    assert_eq!(speech.get_model().voices.row_count(), 4);
+    let voices = speech.get_model().voices;
+    let best = voices.iter().find(|voice| voice.name == "Lark").unwrap();
+
+    assert_eq!(voices.row_count(), 4);
+    assert_eq!(best.detail, "English · Female · United States");
 
     live.press_named("Voices in other languages");
     live.until("every voice", || speech.get_model().voices.row_count() == 6);
