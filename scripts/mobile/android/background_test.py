@@ -17,7 +17,6 @@ PLAYBACK, DOWNLOADS = "PlaybackService", "DownloadService"
 ALLOWED, REFUSED = "Allow", "Don"
 QUESTIONS, SYSTEM = "permission", "com.android.systemui"
 MOBILE_DATA = "Download over mobile data?"
-WIFI, INTERNET_CHECK = "AndroidWifi", "captive_portal_mode"
 WAITING, WIFI_IS_BACK = "Waiting for Wi-Fi", "Wi-Fi is back. Open Akaru to go on"
 RESTING = "Waiting to try again"
 SPEECH = 420
@@ -483,27 +482,13 @@ class DownloadTest(BackgroundTest):
 class WifiTest(BackgroundTest):
     def setUp(self):
         super().setUp()
-        self.device.shell(f"settings put global {INTERNET_CHECK} 0; svc wifi disable")
+        self.device.shell("svc wifi disable")
         self.until("no Wi-Fi", lambda: not self.has_wifi)
         self.join_the_wifi()
 
     def tearDown(self):
-        for number in re.findall(r"^(\d+)", self.device.shell("cmd wifi list-networks"), re.MULTILINE):
-            self.device.shell(f"cmd wifi forget-network {number}")
-
-        self.device.shell(f"settings delete global {INTERNET_CHECK}; svc wifi enable")
+        self.forget_the_wifi()
         super().tearDown()
-
-    def join_the_wifi(self):
-        def joins():
-            self.device.shell("cmd wifi start-scan || true")
-            self.rest(2)
-            self.device.shell(f"cmd wifi connect-network {WIFI} open || true")
-            self.rest(2)
-            return self.has_wifi
-
-        self.device.shell("svc wifi enable")
-        self.until("the Wi-Fi", joins, 60)
 
     @property
     def has_job(self):

@@ -214,6 +214,8 @@ class ListenTest(StageTest):
         self.listen_from_the_second_line()
 
     def test_a_downloaded_voice_speaks_from_the_tapped_line(self):
+        self.addCleanup(self.forget_the_wifi)
+        self.join_the_wifi()
         self.open_the_book()
         self.until(
             "the device or a choice",

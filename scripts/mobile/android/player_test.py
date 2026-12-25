@@ -1,5 +1,7 @@
 import time
+from dataclasses import replace
 
+from finger_test import ON_ITS_SIDE
 from stage_test import StageTest
 
 SECONDS = 120
@@ -7,6 +9,8 @@ LOOKS = ("Islands", "Floating", "Big type")
 
 
 class PlayerTest(StageTest):
+    fills_the_screen = False
+
     @property
     def place(self):
         if not self.shown("Seek"):
@@ -67,11 +71,11 @@ class PlayerTest(StageTest):
         if not self.is_laid:
             self.press_control("Full screen")
             if self.is_tablet:
-                self.until("the whole screen", self.has_the_whole_screen)
-                self.keep("full screen upright")
+                self.see_an_upright_tablet_filled()
+                self.press_control("Full screen")
                 self.turn(ON_ITS_SIDE)
+                self.until("the whole screen", self.has_the_whole_screen)
             self.until("the turn", self.is_wide)
-            self.until("the whole screen", self.has_the_whole_screen)
         self.rest(1)
         self.see_film()
         self.show_controls()
@@ -94,6 +98,28 @@ class PlayerTest(StageTest):
             "the title page", lambda: not self.shown("Seek") and self.shows(" watched")
         )
         self.keep("pulled away")
+
+    @property
+    def film_place(self):
+        place = super().film_place
+        middle = self.screen.height / 2
+
+        return replace(place, y=middle - place.height / 2) if self.fills_the_screen else place
+
+    def see_an_upright_tablet_filled(self):
+        self.fills_the_screen = True
+        self.until("the whole screen", self.has_the_whole_screen)
+        self.rest(1)
+        self.see_film()
+        self.assertFalse(self.is_wide(), "the tablet was turned")
+        self.keep("full screen upright")
+        self.press_control("Exit full screen")
+
+        self.fills_the_screen = False
+        self.rest(1)
+        self.see_film()
+        self.assertFalse(self.is_wide(), "the tablet stayed turned")
+        self.keep("out of the full screen")
 
     def has_the_whole_screen(self):
         window = next(iter(self.things), None)
