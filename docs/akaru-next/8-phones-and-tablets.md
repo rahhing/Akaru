@@ -179,7 +179,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Stage and Magazine on phones | they need a wide window |
 | Discord presence | Discord offers it to desktop programs only |
 | Playing pasted web links | the helper is a program of its own, which iOS and Android do not allow. Spotlight offers to open the link in the browser |
-| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start. Settings and the match inbox call it Akaru’s folder, and it can't be removed |
+| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device becomes a library folder of each profile when that profile is opened. Settings and the match inbox call it Akaru’s folder, and it can't be removed |
 | Sharing one's own library over Akaru Link | a phone has no folders to share. It opens what a paired computer shares and joins its parties |
 | Private watching | on the desktop it hides what is played from Discord, which phones do not have |
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
@@ -636,6 +636,9 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
+- A film that fills the screen turns a phone on its side (`lie_sideways`). A tablet with Android 12L or
+  newer stays the way it is held: when an app asks for a turn, those systems leave the screen as it is
+  and shrink the app into the middle, where nothing beside it answers a finger.
 
 ### A film in the small window of the system
 
@@ -722,7 +725,8 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   than a minute away, the service ends at once, so that it doesn't hold the processor for nothing.
   The notification says "Waiting to try again", and the job begins at that time, on any network if
   downloads may use mobile data. When a job begins, the downloads look at the clock again: the timer
-  of the next try stands still while the phone sleeps.
+  of the next try stands still while the phone sleeps. With the screen off Android bundles such jobs,
+  so it may begin minutes late.
 - The job is held open while downloads move, and the notification then says how far they are. Akaru
   takes no lock of its own for it. Android ends a job after about ten minutes and begins it again by
   itself. A job in which nothing moves for half a minute is given back and tried again later. It is
@@ -896,7 +900,8 @@ The second line starts them by itself.
 use a folder made elsewhere. `--voices FOLDER` offers the files that
 `scripts/mobile/fetch-voices.sh FOLDER` downloads. While it runs, `GET /stage/heard/SERVICE` lists
 what a service was asked, and `POST /stage/again` starts from the beginning; `close/SERVICE`,
-`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens.
+`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens. After
+`busy/SECONDS` a film's file is refused with that `Retry-After`, until `busy/0`.
 
 A phone build with the feature takes `--stage http://127.0.0.1:4700` and, because no page connects
 the smaller trackers yet, `--every-tracker`, which signs in to all four. A desktop build never takes
@@ -1038,7 +1043,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key and with a swipe from the edge, turns the device, leaves and returns, also after Android ended Akaru, and looks at Home and the keyboard with a light and a dark system |
 | `typing_test` | writes twenty words with the keys of the keyboard and a pause inside each, deletes a letter in the middle of a word, takes a suggestion of the keyboard, clears Search while a word is being written, and writes a password and a number |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
-| `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
+| `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one, also after Akaru was ended |
 | `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |
 | `player_test` | jumps with two taps, seeks with a drag, hurries with a held finger, pulls the picture down, fills the screen and locks the controls, and plays with each look of the controls |
 | `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one |
@@ -1060,7 +1065,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
-| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop" |
+| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop"; refuses a download for a hundred seconds and looks that the phone may sleep until then |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
 | `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite, as a link or as the text of a computer's QR code, is only filled in |

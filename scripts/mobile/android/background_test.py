@@ -19,6 +19,7 @@ QUESTIONS, SYSTEM = "permission", "com.android.systemui"
 MOBILE_DATA = "Download over mobile data?"
 WIFI, INTERNET_CHECK = "AndroidWifi", "captive_portal_mode"
 WAITING, WIFI_IS_BACK = "Waiting for Wi-Fi", "Wi-Fi is back. Open Akaru to go on"
+RESTING = "Waiting to try again"
 SPEECH = 420
 
 
@@ -482,7 +483,8 @@ class DownloadTest(BackgroundTest):
 class WifiTest(BackgroundTest):
     def setUp(self):
         super().setUp()
-        self.device.shell(f"settings put global {INTERNET_CHECK} 0")
+        self.device.shell(f"settings put global {INTERNET_CHECK} 0; svc wifi disable")
+        self.until("no Wi-Fi", lambda: not self.has_wifi)
         self.join_the_wifi()
 
     def tearDown(self):
@@ -548,6 +550,28 @@ class WifiTest(BackgroundTest):
         self.until("the page Downloads", lambda: self.is_at("Downloads"), 40)
         self.start()
         self.wait_for_downloads(1)
+
+    def test_a_refused_download_lets_the_phone_sleep_until_its_next_try(self):
+        self.begin_a_slow_download(ALLOWED)
+        self.tell_stage("busy/100")
+        self.download(1)
+        self.leave_the_app()
+        self.lock()
+        self.until("the first download", lambda: self.finished_downloads() == 1, 60)
+        self.until("the words of the waiting", lambda: self.notice_says(RESTING))
+        self.check_that_a_job_waits()
+        self.tell_stage("busy/0")
+        self.rest(10)
+        self.check_that_a_job_waits()
+        self.until("the second download", lambda: self.finished_downloads() == 2, 300)
+        self.until("the end of the job", lambda: not self.has_job)
+        self.check_that_nothing_is_held()
+
+    def check_that_a_job_waits(self):
+        self.assertFalse(self.holds(DOWNLOADS))
+        self.assertEqual(self.locks, [])
+        self.assertTrue(self.has_job)
+        self.assertEqual(self.finished_downloads(), 1)
 
     def test_stop_ends_the_waiting_for_the_wifi(self):
         self.lose_the_wifi_for_long()

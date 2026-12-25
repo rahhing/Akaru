@@ -49,7 +49,7 @@ class BeginTest(StageTest):
         self.show_places()
         self.wait(self.person)
         self.check_understood("jellyfin", "strangers")
-        self.device.shell("am force-stop app.akaru.mobile")
+        self.end_the_app()
         self.start()
         self.until("the bar of Home", lambda: self.is_at("Home"), 40)
         self.show_places()
@@ -238,7 +238,7 @@ class ListenTest(StageTest):
 class GuardTest(StageTest):
     pin = "4271"
 
-    def test_a_pin_guards_a_profile(self):
+    def lock_the_profile(self):
         self.begin()
         self.show_places()
         self.press(self.person)
@@ -252,6 +252,24 @@ class GuardTest(StageTest):
         self.press("Done")
         self.wait_until_keyboard_leaves()
         self.wait_until_gone("PIN lock")
+
+    def open_the_profile(self):
+        self.write(self.pin, "Four digits")
+        self.until("the bar of Home", lambda: self.is_at("Home"))
+        self.wait_until_keyboard_leaves()
+
+    def test_a_locked_profile_waits_when_akaru_starts_again(self):
+        self.lock_the_profile()
+        self.end_the_app()
+        self.start()
+        self.wait("Who’s watching?", 40)
+        self.rest(0.8)
+        self.keep("locked at the start")
+        self.press(f"{self.person}, locked")
+        self.open_the_profile()
+
+    def test_a_pin_guards_a_profile(self):
+        self.lock_the_profile()
         self.show_places()
         self.press(self.person)
         self.press("Switch profile")
@@ -264,9 +282,7 @@ class GuardTest(StageTest):
         self.rest(1)
         self.keep("a wrong pin")
         self.assertTrue(self.says("Who’s watching?"), "a wrong PIN opened the profile")
-        self.write(self.pin, "Four digits")
-        self.until("the bar of Home", lambda: self.is_at("Home"))
-        self.wait_until_keyboard_leaves()
+        self.open_the_profile()
         self.rest(1)
         self.keep("home after the pin")
 

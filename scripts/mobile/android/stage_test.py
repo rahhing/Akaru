@@ -260,7 +260,7 @@ class StageTest(FingerTest):
     def film_place(self):
         width, height = self.screen.width, self.screen.height
         film = min(height, width * 9 / 16) * 0.5
-        middle = height / 2 if width > height or self.is_tablet else 30 + width * 9 / 32
+        middle = height / 2 if width > height else 30 + width * 9 / 32
 
         return Frame(width * 0.2, middle - film / 2, width * 0.6, film)
 

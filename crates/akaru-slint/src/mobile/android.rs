@@ -46,6 +46,8 @@ use crate::{
 
 const EVERY_WAY: i32 = -1;
 const EITHER_SIDE: i32 = 6;
+const NARROWEST_TABLET: i32 = 600;
+const FIRST_TO_SHRINK_INSTEAD_OF_TURNING: i32 = 32;
 const ANIMATION_LENGTH: &str = "animator_duration_scale";
 const BRIGHTNESS: &str = "screen_brightness";
 const BRIGHTEST: i32 = 255;
@@ -459,9 +461,24 @@ pub fn lie_sideways(_ui: &AppWindow, on: bool) {
         return;
     };
 
-    if let Err(error) = allow_orientation(app, if on { EITHER_SIDE } else { EVERY_WAY }) {
+    let orientation = if on && !stays_as_held(app) {
+        EITHER_SIDE
+    } else {
+        EVERY_WAY
+    };
+
+    if let Err(error) = allow_orientation(app, orientation) {
         eprintln!("akaru-slint: the screen could not be turned: {error}");
     }
+}
+
+fn stays_as_held(app: &AndroidApp) -> bool {
+    let is_tablet = app
+        .config()
+        .smallest_screen_width_dp()
+        .is_some_and(|width| width >= NARROWEST_TABLET);
+
+    is_tablet && AndroidApp::sdk_version() >= FIRST_TO_SHRINK_INSTEAD_OF_TURNING
 }
 
 fn allow_orientation(app: &AndroidApp, orientation: i32) -> Result<(), jni::errors::Error> {

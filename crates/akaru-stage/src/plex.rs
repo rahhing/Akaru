@@ -74,7 +74,7 @@ fn at_home(hall: &Hall, asked: &Asked) -> Answer {
         [":", "timeline"] => Some(json!({"MediaContainer": {}})),
         [":", "scrobble" | "unscrobble"] => Some(json!({})),
         ["library", "parts", _, "1", "file.mkv"] => {
-            return asked.slow_part_of(&hall.props.clip.bytes, &hall.slow);
+            return hall.film(asked);
         }
         ["photo", ":", "transcode"] => {
             let wanted = asked.query.get("url").map_or(0, String::len);

@@ -38,7 +38,7 @@ class FingerTest(unittest.TestCase):
     def tearDown(self):
         crashes = self.crashes()
 
-        self.device.shell(f"am force-stop {APP}")
+        self.end_the_app()
         self.assertEqual(crashes, "", "the app ended by itself")
 
     def crashes(self):
@@ -75,6 +75,10 @@ class FingerTest(unittest.TestCase):
         things, self.keyboard = self.device.look()
 
         return things
+
+    @property
+    def places(self):
+        return [(thing.name, place_of(thing)) for thing in self.things]
 
     @property
     def foot(self):
@@ -203,10 +207,16 @@ class FingerTest(unittest.TestCase):
                 None,
             )
 
-        for _ in range(20):
+        way = -1
+
+        for _ in range(24):
             if look():
                 return self.until(name, self.settled(look))
-            self.drag(self.at(across, 0.65), down=-self.screen.height * 0.3)
+
+            before = self.places
+            self.drag(self.at(across, 0.5 - way * 0.15), down=way * self.screen.height * 0.3)
+            if self.places == before:
+                way = -way
         self.keep(f"no {name}")
         self.tell(f"no {name}")
         self.fail(f"found no {name}")
@@ -288,6 +298,9 @@ class FingerTest(unittest.TestCase):
 
     def go_back(self):
         self.press_key(BACK)
+
+    def end_the_app(self):
+        self.device.shell(f"am force-stop {APP}")
 
     def leave_the_app(self):
         self.press_key(HOME)

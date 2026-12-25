@@ -22,7 +22,9 @@ use crate::{
     events::{LogSeverity, PlayerEvent, PlayerListener},
     loudness::FULL_VOLUME,
     media::{ExternalSubtitle, LoadMode, MediaSource},
-    mpv::{EndFileReason, MpvEvent, MpvHandle, NodeValue, PropertyValue, ProtocolStream},
+    mpv::{
+        EndFileReason, MpvEvent, MpvHandle, NOBODY_WAITS, NodeValue, PropertyValue, ProtocolStream,
+    },
     policy::{
         AudioOutputTransition, AudioRecoveryState, AudioReloadReason, ErrorEndFileHold,
         HangVerdict, OperationKind, hang_verdict, next_hang_deadline,
@@ -40,7 +42,6 @@ const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP err
 const SIDE_FILE_REFUSED: &str = "Can not open external file";
 const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
 const ENDS_ELSEWHERE: bool = cfg!(target_os = "ios");
-const NOBODY_WAITS: u64 = 0;
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -209,6 +210,7 @@ impl PlayerSession {
     pub fn render_source(&self) -> RenderSource {
         RenderSource {
             core: Arc::clone(&self.core),
+            snapshot: Arc::clone(&self.snapshot),
         }
     }
 
@@ -225,6 +227,7 @@ impl PlayerSession {
 #[derive(Clone)]
 pub struct RenderSource {
     core: Arc<MpvHandle>,
+    snapshot: Arc<SnapshotCell>,
 }
 
 impl RenderSource {
@@ -248,6 +251,10 @@ impl RenderSource {
                     name: "vid".into(),
                     code,
                 })?;
+        }
+
+        if self.snapshot.load().paused {
+            self.core.seek_to_the_same_place()?;
         }
 
         Ok(())
