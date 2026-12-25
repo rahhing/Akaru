@@ -19,6 +19,8 @@ mod framing;
 mod glow;
 mod keys;
 mod latest;
+#[cfg(any(mobile, test))]
+mod links;
 mod loader;
 mod media_controls;
 #[cfg(mobile)]

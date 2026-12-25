@@ -1,10 +1,20 @@
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
+
+use akaru_app::link::InviteText;
+use slint::Timer;
 
 use super::Router;
 use crate::navigation::Page;
 
+const INVITE_WAITS: &str = "Finish this first, then the invite opens.";
+
 impl Router {
     pub fn open_desktop_route(self: &Rc<Self>, mut route: akaru_app::Route) {
+        if let akaru_app::Route::Invite { invite } = route {
+            self.receive_invite(invite);
+            return;
+        }
+
         let reference = match &route {
             akaru_app::Route::Open { profile } => profile.clone(),
             akaru_app::Route::Play { link } => link.profile.clone(),
@@ -59,6 +69,42 @@ impl Router {
                 }
             },
         );
+    }
+
+    fn receive_invite(&self, invite: InviteText) {
+        self.waiting_invite.replace(Some(invite));
+
+        if !self.loading() {
+            self.show_the_waiting_invite();
+        }
+    }
+
+    pub(super) fn show_the_waiting_invite(&self) {
+        if self.waiting_invite.borrow().is_none() {
+            return;
+        }
+        if self.asks_who_is_there() {
+            self.ctx.toast(INVITE_WAITS);
+            return;
+        }
+
+        let router = self.me.clone();
+
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(router) = router.upgrade()
+                && let Some(invite) = router.waiting_invite.take()
+            {
+                router.link.show_invite(&invite);
+            }
+        });
+    }
+
+    fn asks_who_is_there(&self) -> bool {
+        self.ctx.app.active_profile().is_none()
+            || matches!(
+                self.current(),
+                Page::Profiles | Page::Onboarding | Page::SignIn
+            )
     }
 
     fn show_desktop_page(&self, route: akaru_app::Route, switched: bool) {

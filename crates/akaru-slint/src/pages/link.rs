@@ -9,9 +9,9 @@ use std::{
 use akaru_app::{
     DomainEvent, ProfileId,
     link::{
-        ChatMessage, EndpointId, LibraryPage, Link, LinkAppError, LinkError, PARTY_TICK, PairQr,
-        PairStatus, PairedDevice, Pairing, PartySnapshot, Peer, RemoteCommand, SharedFile,
-        correct_drift,
+        ChatMessage, EndpointId, InviteText, LibraryPage, Link, LinkAppError, LinkError,
+        PARTY_TICK, PairQr, PairStatus, PairedDevice, Pairing, PartySnapshot, Peer, RemoteCommand,
+        SharedFile, correct_drift,
     },
 };
 use slint::{
@@ -34,6 +34,8 @@ use crate::{
 
 const HEARTBEAT: Duration = Duration::from_secs(4);
 const START_RETRY: Duration = Duration::from_secs(8);
+const TURN_ON_FIRST: &str = "Turn on Akaru Link first, then use the invite again.";
+const FINISH_FIRST: &str = "Finish or cancel this pairing first, then use the invite again.";
 
 #[derive(Clone, Copy)]
 struct Pace {
@@ -347,6 +349,33 @@ impl LinkUi {
         if let Some(link) = link {
             self.render_devices(&ui, &link);
         }
+    }
+
+    pub fn show_invite(&self, invite: &InviteText) {
+        self.open();
+
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<LinkData>();
+
+        if !data.get_open() {
+            self.ctx
+                .open(Page::Settings(akaru_app::SettingsTab::AkaruLink));
+            self.ctx.toast(TURN_ON_FIRST);
+            return;
+        }
+        if self.state.borrow().pairing.is_some() {
+            self.status(FINISH_FIRST);
+            return;
+        }
+
+        data.set_tab(0);
+        data.set_panel(LinkPanel::Join);
+        data.set_join_address(invite.as_str().into());
+        data.set_join_code("".into());
+        data.set_join_asks_code(invite.needs_code());
+        data.set_status("".into());
     }
 
     pub fn close(&self) -> bool {
@@ -719,7 +748,10 @@ impl LinkUi {
                 data.set_join_address("".into());
                 data.set_status("".into());
             }
-            Err(error) => self.status(&crate::text::explain(&error)),
+            Err(error) => {
+                data.set_join_asks_code(true);
+                self.status(&crate::text::explain(&error));
+            }
         }
     }
 
@@ -1221,6 +1253,7 @@ fn clear_pair_fields(ui: &AppWindow) {
     data.set_invite_qr(Image::default());
     data.set_join_address("".into());
     data.set_join_code("".into());
+    data.set_join_asks_code(true);
     data.set_confirm_peer("".into());
 }
 

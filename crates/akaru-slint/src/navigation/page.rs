@@ -116,6 +116,7 @@ impl Page {
             }),
             Route::Downloads { tab } => Ok(Self::Downloads(tab)),
             Route::AutoDownloader { tab } => Ok(Self::AutoDownloader(tab)),
+            Route::Invite { .. } => Ok(Self::Settings(akaru_app::SettingsTab::AkaruLink)),
             Route::Extensions { tab } => Ok(Self::Extensions(tab)),
             Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
             Route::Tune { link } => Ok(Self::Player(PlayRequest::Live(link))),
