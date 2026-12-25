@@ -3341,8 +3341,9 @@ generates it for Slint only so far.
     `--bench-finger WORDS` says what it does (`up`, `down`, `left@Y`, `right@Y`, `drag@FROM,TO`,
     `tap@X,Y`, `hold@X,Y`, `pull`, `rest`; places are shares of the window), `--bench-steps N` how
     many steps it makes a second, `--bench-style KEY` which style the page wears, `--bench-first
-    WORDS` what happens before the measuring starts, and `--bench-pictures FOLDER` keeps a picture
-    of the window before and after. The feature `skia` draws with the renderer of the phones, and
-    `SLINT_SCALE_FACTOR=3` gives the window their density.
+    WORDS` what happens before the measuring starts, `--bench-reader novel` or `strip` opens a
+    made-up chapter, and `--bench-pictures FOLDER` keeps a picture of the window before and after.
+    The feature `skia` draws with the renderer of the phones, and `SLINT_SCALE_FACTOR=3` gives the
+    window their density.
   - **With `--screenshot`,** it reports per-frame work under the software renderer and captures
     the final position.
