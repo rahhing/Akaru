@@ -48,7 +48,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
             CFBundleTypeRole: Viewer
-            CFBundleURLSchemes: [akaru]
+            CFBundleURLSchemes: [akaru, akaru-link]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSLocalNetworkUsageDescription: Connect to media servers on your network.

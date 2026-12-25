@@ -21,11 +21,12 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
+import java.util.Set;
 
 public final class AkaruActivity extends NativeActivity {
     private static final String SLINT = "dev.slint.android.SlintAndroidJavaHelper";
     private static final String SLINT_INPUT = "dev.slint.android.SlintInputView";
-    private static final String SCHEME = "akaru";
+    private static final Set<String> SCHEMES = Set.of("akaru", "akaru-link");
     private static final String AS_A_TAB = "android.support.customtabs.extra.SESSION";
 
     @SuppressWarnings("deprecation")
@@ -309,7 +310,7 @@ public final class AkaruActivity extends NativeActivity {
     String takeLink(int longest) {
         Uri link = getIntent().getData();
 
-        if (link == null || !SCHEME.equalsIgnoreCase(link.getScheme())) {
+        if (link == null || link.getScheme() == null || !SCHEMES.contains(link.getScheme())) {
             return null;
         }
 
