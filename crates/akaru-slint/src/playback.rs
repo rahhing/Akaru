@@ -1267,8 +1267,9 @@ impl Timeline {
             Some(crate::rewatch::listen(ctx, owner, run.clone(), label))
         });
 
-        let (timeline, task) = Self::start(&ctx.runtime, prepared, None, activity, rewatch)?;
+        let (mut timeline, task) = Self::start(&ctx.runtime, prepared, None, activity, rewatch)?;
 
+        timeline.joins_loading = ctx.app.device().is_handheld();
         ctx.track_reporter(task);
         Some(timeline)
     }
@@ -1412,7 +1413,7 @@ impl Timeline {
                 ended: false,
                 state: None,
                 loading: StreamLoading::default(),
-                joins_loading: ctx.app.device().is_handheld(),
+                joins_loading: false,
                 plex_threshold,
                 reached: false,
             },
@@ -1648,6 +1649,7 @@ mod timeline_tests {
             ended: false,
             state: None,
             loading: StreamLoading::default(),
+            joins_loading: false,
             plex_threshold,
             reached: false,
         };
