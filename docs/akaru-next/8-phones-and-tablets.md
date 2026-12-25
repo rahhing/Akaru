@@ -701,7 +701,8 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   than a minute away, the service ends at once, so that it doesn't hold the processor for nothing.
   The notification says "Waiting to try again", and the job begins at that time, on any network if
   downloads may use mobile data. When a job begins, the downloads look at the clock again: the timer
-  of the next try stands still while the phone sleeps.
+  of the next try stands still while the phone sleeps. With the screen off Android bundles such jobs,
+  so it may begin minutes late.
 - The job is held open while downloads move, and the notification then says how far they are. Akaru
   takes no lock of its own for it. Android ends a job after about ten minutes and begins it again by
   itself. A job in which nothing moves for half a minute is given back and tried again later. It is
@@ -875,7 +876,8 @@ The second line starts them by itself.
 use a folder made elsewhere. `--voices FOLDER` offers the files that
 `scripts/mobile/fetch-voices.sh FOLDER` downloads. While it runs, `GET /stage/heard/SERVICE` lists
 what a service was asked, and `POST /stage/again` starts from the beginning; `close/SERVICE`,
-`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens.
+`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens. After
+`busy/SECONDS` a film's file is refused with that `Retry-After`, until `busy/0`.
 
 A phone build with the feature takes `--stage http://127.0.0.1:4700` and, because no page connects
 the smaller trackers yet, `--every-tracker`, which signs in to all four. A desktop build never takes
@@ -1038,7 +1040,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
-| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop" |
+| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop"; refuses a download for a hundred seconds and looks that the phone may sleep until then |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
 | `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite, as a link or as the text of a computer's QR code, is only filled in |

@@ -112,7 +112,7 @@ pub(crate) fn answer(hall: &Hall, brand: Service, asked: &Asked) -> Answer {
             };
         }
         ["Videos", _, "stream", ..] => {
-            return asked.slow_part_of(&hall.props.clip.bytes, &hall.slow);
+            return hall.film(asked);
         }
         ["Audio", _, "stream", ..] => return asked.part_of(&hall.props.song.bytes),
         ["Audio", _, "Lyrics"] => json!({"Lyrics": [
