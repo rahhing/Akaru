@@ -637,6 +637,9 @@ when something in it changes. That is what keeps a phone cool during a film.
   until then. Whenever Akaru is left, Slint's window goes, and mpv then puts the picture track away.
   With the next window the presenter switches the track off and on again
   (`RenderSource::show_the_picture_again`), because mpv still takes it for chosen.
+- A track that is switched on while the film is paused shows no picture if the next one lies more than
+  50 milliseconds ahead, as in a film with fewer than 20 a second. So a paused film is sent to the same
+  place once more (`MpvHandle::seek_to_the_same_place`), as on iPhones.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
