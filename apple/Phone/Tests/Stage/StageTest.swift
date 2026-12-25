@@ -120,6 +120,12 @@ class StageTest: FingerTest {
     return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
   }
 
+  func askStage(_ words: String) -> [String: Any] {
+    let written = ask("GET", words).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+
+    return written as? [String: Any] ?? [:]
+  }
+
   func heard(_ service: String) -> [Heard] {
     let written = ask("GET", "heard/\(service)").flatMap {
       try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]]

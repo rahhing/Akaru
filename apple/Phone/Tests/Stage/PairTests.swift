@@ -1,7 +1,35 @@
 import XCTest
 
 final class PairTests: StageTest {
-  func testAPairedComputerSharesItsLibrary() {
+  private let greeting = "The lamps are lit. Sit down."
+  private let answer = "Pass the tea"
+
+  private var party: [String: Any] { askStage("party") }
+
+  private var people: Int? { party["people"] as? Int }
+
+  private var said: [String] {
+    (party["chat"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }
+  }
+
+  private var standsWhereTheComputerIs: Bool {
+    showControls()
+
+    return (party["place"] as? Double).map { abs(progress - $0) < 0.04 } ?? false
+  }
+
+  private func offers(_ name: String) -> Bool {
+    showControls()
+
+    return !shown(name).isEmpty
+  }
+
+  private func leaveThePlayer() {
+    pressControl("Back")
+    until("the page before") { shown("Seek").isEmpty && !says("Pause") }
+  }
+
+  private func pairWithAComputer() {
     begin()
     go(to: "Settings")
     press("Accounts and sharing")
@@ -36,6 +64,10 @@ final class PairTests: StageTest {
     rest(1)
     keep("link paired")
     tell("link paired")
+  }
+
+  func testAPairedComputerSharesItsLibrary() {
+    pairWithAComputer()
     press("Library")
     wait(for: "Harbour Lights - 01.mkv", seconds: 30)
     rest(1)
@@ -45,8 +77,43 @@ final class PairTests: StageTest {
     waitForFilm(after: 0.02)
     rest(0.6)
     keep("link film")
-    pressControl("Back")
-    until("the page before") { shown("Seek").isEmpty && !says("Pause") }
+    leaveThePlayer()
+    checkUnderstood(by: "strangers")
+  }
+
+  func testAPartyOfAComputerIsJoined() {
+    pairWithAComputer()
+    tellStage("party/begin")
+    press(shown("Watch parties").isEmpty ? "Parties" : "Watch parties")
+    _ = find("Join")
+    rest(0.6)
+    keep("party offered")
+    tell("party offered")
+    press("Join")
+    wait(for: greeting, seconds: 40)
+    rest(1)
+    keep("party greeting")
+    write(answer, in: "Write a message")
+    press("Send")
+    until("the answer at the computer") { said.contains(answer) }
+    rest(1)
+    keep("party chat")
+    tell("party chat")
+    XCTAssertEqual(people, 2)
+    press("Hide chat")
+    waitUntilGone(greeting)
+    waitUntilKeyboardLeaves()
+    until("the place of the computer") { standsWhereTheComputerIs }
+    tellStage("party/hold")
+    until("the pause of the computer") { offers("Play") }
+    keep("party paused by the computer")
+    tell("party paused by the computer")
+    XCTAssertTrue(standsWhereTheComputerIs)
+    tellStage("party/go-on")
+    until("the film to go on") { offers("Pause") }
+    keep("party goes on")
+    leaveThePlayer()
+    until("the computer alone", seconds: 20) { people == 1 }
     checkUnderstood(by: "strangers")
   }
 }

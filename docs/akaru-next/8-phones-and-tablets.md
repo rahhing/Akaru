@@ -1051,7 +1051,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 | `BrowseTests` | turns the seasons of a series, follows the schedule to a title, opens a title of Discover, and opens a pasted web link in Safari |
 | `FindTests` | finds a film with the filters of the search, and hides spoilers |
 | `AskTests` | asks Seerr for a season |
-| `PairTests` | pairs with a computer over Akaru Link and plays from its library |
+| `PairTests` | pairs with a computer over Akaru Link and plays from its library; joins its watch party, answers in the chat, stands where the computer is, and pauses and goes on with it |
 | `GuardTests` | locks a profile with a PIN and opens it again |
 | `RemindTests` | takes the offer of the schedule to tell about new episodes, allows it and refuses it when iOS asks, taps the notification of an episode, and goes from Akaru to Apple's settings, which have no page for notifications in a Simulator |
 | `LinkTests` | opens `akaru://` links over a title and with Akaru closed, plays a title from its link, meets a profile with a PIN, and gets an invite filled in that asks before it pairs |
