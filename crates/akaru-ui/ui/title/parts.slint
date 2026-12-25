@@ -10,6 +10,7 @@ import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { WordStrip } from "../components/tabs.slint";
 import { Look, SurfaceForm, TabForm } from "../styles.slint";
+import { Form } from "../form.slint";
 import { TitleForms, ShownTitle } from "model.slint";
 
 export global TitleMetrics {
@@ -300,6 +301,8 @@ export component SeasonLine inherits WordStrip {
                 spread: 0px;
             }
             touch := TouchArea {
+                y: -Form.reach(word.height);
+                height: word.height + 2 * Form.reach(word.height);
                 mouse-cursor: pointer;
                 clicked => { root.selected(index); }
             }
@@ -362,5 +365,10 @@ export component SourceButton inherits Rectangle {
         tint: Theme.ink;
     }
     FocusRing { shown: root.focused; radius: root.border-radius; spread: 0px; }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    touch := TouchArea {
+        y: -Form.reach(root.height);
+        height: root.height + 2 * Form.reach(root.height);
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }

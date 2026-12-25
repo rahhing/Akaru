@@ -56,7 +56,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 
 ## 8.3 Touch
 
-- A target is at least 44 px high. `strict` touch tests measure every page.
+- A target is at least 44 px high. `strict` touch tests measure every page. A shared control that is
+  drawn smaller answers up to 4 px beside its edge (`Form.reach`), so it looks the same and does not
+  take a tap from its neighbour. A row of a menu is 44 px high with a finger.
 - A tap opens a card, holding it for 450 ms opens its menu. The big picture or word of Home answers
   the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
   a pull and opens nothing.
@@ -81,7 +83,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
   and the notifications are built on it, and the panels of Home and of a title and the choice of a
-  style take its `SheetPull`). The short line at its top says so. A sheet with a list of its own
+  style take its `SheetPull`, as the menus of an upright player do, `MenuPull` in
+  `phone/player.slint`). The short line at its top says so. A sheet with a list of its own
   sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
   somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
   middle and cannot be pulled.
