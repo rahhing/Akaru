@@ -4,6 +4,7 @@ use std::{rc::Rc, time::Duration};
 use akaru_player::PlayerSnapshot;
 
 mod compact;
+mod transition;
 #[cfg(target_os = "macos")]
 mod macos;
 
