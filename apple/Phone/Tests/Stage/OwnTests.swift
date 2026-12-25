@@ -120,6 +120,24 @@ final class OwnTests: StageTest {
     checkUnderstood(by: "anilist", "numbers", "strangers")
   }
 
+  func testAProfileMadeLaterHasTheFolderToo() {
+    begin()
+    lockTheProfile()
+    app.terminate()
+    start()
+    wait(for: "Who’s watching?", seconds: 40)
+    rest(1)
+    keep("start with a locked profile")
+    if let tile = find("Add profile", { $0.kind == .button }) { at(spot(of: tile)).tap() }
+    introduce("Sasha")
+    openFolders()
+    keep("own folder of a second profile")
+    tell("own folder of a second profile")
+    XCTAssertEqual(numberOfFolders(), 1)
+    XCTAssertFalse(says("Remove"))
+    checkUnderstood(by: "strangers")
+  }
+
   private func putAMangaIn() throws {
     let inside = documents.appending(path: manga)
     let colors: [UIColor] = [

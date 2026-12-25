@@ -1,9 +1,8 @@
-use i_slint_core::with_existing_context;
 use objc2::{
     MainThreadMarker, MainThreadOnly, extern_class, extern_methods,
     rc::{Allocated, Retained},
 };
-use objc2_foundation::{NSObject, NSString, NSURL};
+use objc2_foundation::{NSDictionary, NSObject, NSString, NSURL};
 use objc2_ui_kit::{UIApplication, UIResponder, UIViewController, UIWindowScene};
 use slint::PlatformError;
 
@@ -59,11 +58,21 @@ pub fn close_sign_in() -> Result<(), PlatformError> {
 }
 
 fn leave_for(address: &str) {
-    let left = with_existing_context(|context| i_slint_core::open_url(address, context));
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
+    let Some(place) = NSURL::URLWithString(&NSString::from_str(address)) else {
+        eprintln!("akaru-slint: iOS can’t read an address it should open");
+        return;
+    };
 
-    if let Err(error) = left.flatten() {
-        eprintln!("akaru-slint: {error}");
-    }
+    unsafe {
+        UIApplication::sharedApplication(main).openURL_options_completionHandler(
+            &place,
+            &NSDictionary::new(),
+            None,
+        )
+    };
 }
 
 fn show(address: &str) -> Option<()> {

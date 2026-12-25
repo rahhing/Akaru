@@ -20,6 +20,9 @@ if [[ "$staged" == 1 ]]; then
     export TEST_RUNNER_AKARU_STAGE="$stage" TEST_RUNNER_AKARU_PROPS="${AKARU_PROPS:-}"
 fi
 start_device
+if [[ "${AKARU_FRESH:-0}" == 1 ]]; then
+    xcrun simctl uninstall "$device" "$bundle"
+fi
 xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences \
     AutomaticMinimizationEnabled -bool NO
 mkdir -p -- "$pictures" "$phone/results"

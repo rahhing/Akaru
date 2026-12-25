@@ -260,7 +260,9 @@ Both systems open Akaru for an `akaru://` link, from a browser, a chat or the ca
 - Android hands the link to `AkaruActivity`, which forgets it once Akaru has read it, and at a start
   from the list of apps. So it is opened once.
 - On an iPhone and iPad a link arrives at the delegate of the scene. Slint's own is empty, and
-  `apple/Phone/project.yml` names Akaru's in its place (`mobile/ios/links.rs`).
+  `apple/Phone/project.yml` names Akaru's in its place (`mobile/ios/links.rs`). Apple's header promises
+  a set of links at every start, but there is none when Akaru was started without a link, so the
+  delegate asks for something that may be missing.
 
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
@@ -274,7 +276,9 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - iOS puts an app to sleep a few seconds after it is left, and Akaru has to be awake to hear the
   answer of a sign-in. A question to a server that was under way then goes unheard, so a sign-in
   that waits for a server asks again up to five times.
-- iOS opens a link only from the main thread, so `mobile/ios/web_page.rs` goes there first.
+- iOS opens a link only from the main thread, so `mobile/ios/web_page.rs` goes there first. It asks iOS
+  itself, because Slint opens only `http` and `https` there, and Apple's settings have an address of
+  their own.
 - An iPhone gives an app 256 open files, and a torrent with a whole season may need more. Akaru asks
   for 4,096 at its start. It also ends an app that takes too much memory, so a phone keeps at most
   192 MB of pictures, half as much as a desktop.
@@ -993,8 +997,10 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 | `AskTests` | asks Seerr for a season |
 | `PairTests` | pairs with a computer over Akaru Link and plays from its library |
 | `GuardTests` | locks a profile with a PIN and opens it again |
+| `RemindTests` | takes the offer of the schedule to tell about new episodes, allows it and refuses it when iOS asks, taps the notification of an episode, and goes from Akaru to Apple's settings, which have no page for notifications in a Simulator |
+| `LinkTests` | opens `akaru://` links over a title and with Akaru closed, plays a title from its link, meets a profile with a PIN, and gets an invite filled in that asks before it pairs |
 | `VisitTests` | opens every place with all services there, pulls a page down to refresh it, and goes back from a title, a library and a manga with the Back sign of an iPad on its side |
-| `OwnTests` | names a film in Akaru’s folder and plays it, reads a manga of one's own, and finds both again after the app's folder has moved |
+| `OwnTests` | names a film in Akaru’s folder and plays it, reads a manga of one's own, and finds both again after the app's folder has moved; starts with a locked profile and finds the folder in a second one |
 
 They inherit `StageTest`, which tells the services to begin again and gives each test an empty home
 of its own. That home lies behind a link, as the one of a real iPhone does. `begin()` goes through
@@ -1003,7 +1009,13 @@ was asked, `checkUnderstood(by:)` fails when it did not understand something, an
 `tellStage("close/jellyfin")` closes it. `moveHome()` moves the app's folder as an update does.
 `announce("call")`, `"hang-up"` and `"unplug"` let `OnlyThisMac` tell the app about a call and about
 headphones that were pulled out, and `state()` reads what the lock screen shows, whether the screen
-stays on, and how many files the app may open.
+stays on, how many files the app may open, and which notifications wait. `OnlyThisMac` takes the
+sound away from every notification, and `announce("hurry")` lets the next one come in ten seconds.
+`start(opening:)` starts Akaru with a link.
+
+iOS asks only once after an installation whether Akaru may send notifications. `AKARU_FRESH=1` takes
+Akaru off the Simulator before the tests, together with the pictures it has kept. Without it
+`RemindTests` goes on with the answer of the last time and skips the refusal.
 
 AniList sends its answer to port 43230 of the Mac, which all Simulators share. Run
 `TrackTests/testAniListIsConnectedInItsSheet` on one Simulator at a time, and give each a port of its
