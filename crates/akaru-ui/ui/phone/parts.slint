@@ -223,7 +223,11 @@ export component UprightPicture inherits Rectangle {
     in property <PictureWords> words: WordsAt.foot(0.4);
     in property <bool> reading;
     in property <length> corner;
+    in property <length> clock-bottom: 0px;
+    in property <length> words-top: root.height;
 
+    property <length> sign-size: clamp(root.width / 5, 24px, 42px);
+    property <length> sign-top: min((root.height - root.sign-size) / 2, root.words-top - root.sign-size - 14px);
     property <bool> missing: root.cover.width == 0 && root.banner.width == 0;
     property <bool> waited;
 
@@ -238,9 +242,10 @@ export component UprightPicture inherits Rectangle {
         triggered => { root.waited = true; }
     }
 
-    if root.missing && root.waited: Icon {
+    if root.missing && root.waited && root.sign-top >= root.clock-bottom: Icon {
+        y: root.sign-top;
         source: root.reading ? @image-url("../assets/icons/book-open.svg") : @image-url("../assets/icons/film.svg");
-        size: clamp(root.width / 5, 24px, 42px);
+        size: root.sign-size;
         tint: Theme.muted;
     }
 

@@ -20,6 +20,8 @@ component Screen inherits FeatureSwipe {
             x: root.shift + self.side * root.width;
             feature: root.feature;
             slot: slot;
+            clock-bottom: Form.safe.top;
+            words-top: words.y;
             open(id) => { root.open(id); }
         }
 
@@ -30,7 +32,7 @@ component Screen inherits FeatureSwipe {
         Rectangle { background: Theme.background.with-alpha(root.covered * 0.84); }
     }
 
-    VerticalLayout {
+    words := VerticalLayout {
         x: Form.margin + 4px + root.shift * 0.4;
         y: root.height - root.words-bottom - self.height;
         width: min(root.width - 2 * Form.margin - 8px, 620px);

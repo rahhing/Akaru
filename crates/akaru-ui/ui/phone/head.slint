@@ -139,11 +139,12 @@ export component PhoneHead inherits Rectangle {
             cover: root.cover;
             banner: root.banner;
             reading: root.reading;
+            words-top: self.height - words.preferred-height + 20px;
         }
 
         WordShade { reach: 0.5; }
 
-        VerticalLayout {
+        words := VerticalLayout {
             padding: 20px;
             alignment: end;
             spacing: 7px;
@@ -175,6 +176,8 @@ export component PhoneHead inherits Rectangle {
             cover: root.cover;
             banner: root.banner;
             reading: root.reading;
+            clock-bottom: Form.safe.top;
+            words-top: copy.y;
         }
 
         Rectangle { background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 24%, Theme.background.with-alpha(0) 42%, Theme.background.with-alpha(0.82) 82%, Theme.background 100%); }

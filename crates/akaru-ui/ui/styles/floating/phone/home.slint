@@ -27,6 +27,7 @@ component DeckCard inherits Rectangle {
             feature: root.feature;
             slot: root.slot;
             corner: 28px;
+            words-top: root.height - 110px;
             open(id) => { root.open(id); }
         }
 

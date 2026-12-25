@@ -15,6 +15,8 @@ component CoverStage inherits FeatureSwipe {
         x: root.shift + self.side * root.width;
         feature: root.feature;
         slot: slot;
+        clock-bottom: Form.safe.top;
+        words-top: words.y;
         open(id) => { root.open(id); }
     }
 
@@ -22,7 +24,7 @@ component CoverStage inherits FeatureSwipe {
         background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 20%, Theme.background.with-alpha(0) 44%, Theme.background.with-alpha(0.84) 80%, Theme.background 100%);
     }
 
-    VerticalLayout {
+    words := VerticalLayout {
         x: Form.margin + root.shift * 0.4;
         y: root.height - root.words-bottom - self.height;
         width: root.width - 2 * Form.margin;
