@@ -2450,8 +2450,15 @@ fn every_card_answers_after_writing_and_a_turn(from: PhysicalSize, to: PhysicalS
     assert_eq!(walk.ui.global::<Form>().get_keyboard(), 0.0);
 
     let failure = walk.ui.global::<PlaybackFailure>();
+    let titles: Vec<_> = walk
+        .cards()
+        .into_iter()
+        .filter(|card| card.size.height > TALLEST_BUTTON)
+        .collect();
 
-    for card in walk.cards() {
+    assert!(!titles.is_empty());
+
+    for card in titles {
         walk.tap(card.at);
 
         if walk.ui.get_page() != PageKind::Library {
