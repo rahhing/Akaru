@@ -145,6 +145,7 @@ pub enum Command {
     BackOr(Page),
     Reset(Page),
     Replace(Page),
+    PlayAgain,
     Reload,
     ToggleSpoilers,
     ConcealedChanged,
@@ -277,6 +278,10 @@ impl Context {
 
     pub fn back_or(&self, page: Page) {
         self.command(Command::BackOr(page));
+    }
+
+    pub fn play_again(&self) {
+        self.command(Command::PlayAgain);
     }
 
     pub fn reload(&self) {

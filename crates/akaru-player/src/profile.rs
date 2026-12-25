@@ -1,5 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+const MEDIA_CODEC: &str = "mediacodec";
+
 static SILENT: AtomicBool = AtomicBool::new(false);
 
 pub fn play_silently() {
@@ -153,7 +155,7 @@ impl StartupProfile {
         Self {
             name: "surface-view",
             video_output: VideoOutput::Null,
-            hardware_decoding: HardwareDecoding::Named("mediacodec,mediacodec-copy".into()),
+            hardware_decoding: HardwareDecoding::Named(format!("{MEDIA_CODEC},{MEDIA_CODEC}-copy")),
             extra: vec![
                 ("profile".into(), "fast".into()),
                 ("dither".into(), "fruit".into()),
@@ -218,6 +220,17 @@ impl StartupProfile {
                 ("vd-lavc-fast".into(), "yes".into()),
             ],
         }
+    }
+
+    pub fn decoding_in_software(self) -> Self {
+        Self {
+            hardware_decoding: HardwareDecoding::Off,
+            ..self
+        }
+    }
+
+    pub(crate) fn may_wait_for_a_decoder(&self) -> bool {
+        matches!(&self.hardware_decoding, HardwareDecoding::Named(names) if names.contains(MEDIA_CODEC))
     }
 
     pub fn with_subtitles_sized_by_the_film(self) -> Self {
@@ -388,6 +401,20 @@ mod tests {
         assert_eq!(value(&options, "vo"), Some("null"));
         assert_eq!(value(&options, "hwdec"), Some("mediacodec,mediacodec-copy"));
         assert_eq!(value(&options, "video-timing-offset"), None);
+    }
+
+    #[test]
+    fn only_a_decoder_of_android_is_watched() {
+        let android = StartupProfile::surface_view();
+
+        assert!(android.may_wait_for_a_decoder());
+        assert!(!StartupProfile::render_api().may_wait_for_a_decoder());
+        assert!(!StartupProfile::avfoundation_layer().may_wait_for_a_decoder());
+
+        let software = android.decoding_in_software();
+
+        assert!(!software.may_wait_for_a_decoder());
+        assert_eq!(value(&software.options(), "hwdec"), Some("no"));
     }
 
     #[test]

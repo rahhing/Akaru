@@ -236,12 +236,27 @@ impl Router {
         Ok(Some(controller))
     }
 
+    pub(super) fn play_again(&self) {
+        let page = self.current();
+
+        if matches!(page, Page::Player(_)) {
+            self.start(page);
+        }
+    }
+
     fn player_host(&self, ui: &AppWindow) -> Result<Rc<PlayerHost>, String> {
-        if let Some(host) = self.host.borrow().clone() {
-            return Ok(host);
+        let before = self.host.borrow().clone();
+
+        if let Some(host) = before.as_ref().filter(|host| !host.is_stuck()) {
+            return Ok(host.clone());
         }
 
-        let host = PlayerHost::start(ui).map_err(|error| crate::text::explain(&error))?;
+        let host = if before.is_some() {
+            PlayerHost::start_in_software(ui)
+        } else {
+            PlayerHost::start(ui)
+        }
+        .map_err(|error| crate::text::explain(&error))?;
 
         *self.host.borrow_mut() = Some(host.clone());
         Ok(host)

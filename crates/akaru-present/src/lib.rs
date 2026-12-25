@@ -1,6 +1,8 @@
 #[cfg(target_os = "ios")]
 pub mod avfoundation;
 pub mod capture;
+#[cfg(any(target_os = "android", test))]
+mod errands;
 #[cfg(any(target_os = "ios", test))]
 mod fitting;
 #[cfg(target_os = "ios")]
