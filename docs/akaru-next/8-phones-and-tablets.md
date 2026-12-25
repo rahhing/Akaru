@@ -657,7 +657,9 @@ when something in it changes. That is what keeps a phone cool during a film.
   (`SignsOfLife` in `akaru-player/src/policy.rs`). Without an answer within six seconds the session is
   given up, never ended, because its end would wait, too. The router then opens the film again with
   a new one that decodes in software (`PlayerHost::start_in_software`), and Akaru keeps it until it
-  is started anew.
+  is started anew. The H.264 decoder of Google's arm64 emulator on a Mac really hangs, and there the
+  film plays by itself after 12 to 14 seconds. During three of them Android's main thread waits for
+  the surface of the session that was given up.
 - If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
   (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
   `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
