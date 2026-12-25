@@ -56,8 +56,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 
 A window can be much smaller than a phone: an iPad lets one shrink to 375 by 486 points, and two apps
 share the screen of an Android phone. The sheet with every place then puts its words into two columns,
-and scrolls from its foot where even that is too tall. The buttons under the card of Deck grow wider
-than a narrow card, so that their words stay whole.
+or into three with smaller words, and scrolls from its foot where even that is too tall. The first
+card of Home ends above the bar, and the card of Deck stays wide enough for the words of its buttons.
+The sign of a missing picture stands above the words, and is left out where there is no room for it.
 
 ## 8.3 Touch
 
