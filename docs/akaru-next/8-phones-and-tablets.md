@@ -679,6 +679,9 @@ which shape the window gets, where the picture lies in the player, and what the 
   film too small otherwise.
 - The surface of the window may be gone when Android says that the small window ended. Handing it on
   then ends the app, so `AkaruActivity.catchUp` asks first.
+- Android 9 takes the surface of a small window when the screen goes dark and never gives it another
+  one: after the light the window was empty, and a film that went on could only be heard.
+  `PictureInPicture.askForASurface` sets the attributes of the window again, and Android makes one.
 - Android 9 and 10 give a small window a shadow, make its surface larger by 27 pixels on every side for
   it, and never take that back. Slint fills the whole surface, so everything stayed 5 percent too large
   afterwards. `AkaruActivity` lays its root view far below its place (`setTranslationZ`): then there is
