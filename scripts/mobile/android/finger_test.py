@@ -49,6 +49,10 @@ class FingerTest(unittest.TestCase):
         self.screen = self.device.screen
 
     @property
+    def version(self):
+        return int(self.device.shell("getprop ro.build.version.sdk"))
+
+    @property
     def is_tablet(self):
         return min(self.screen.width, self.screen.height) >= 600
 

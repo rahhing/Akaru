@@ -135,7 +135,7 @@ class StageTest(FingerTest):
         self.until("the answer", lambda: not self.frame_in("permission", answer))
 
     def allow_notifications(self):
-        if int(self.device.shell("getprop ro.build.version.sdk")) >= ASKS_ABOUT_NOTIFICATIONS:
+        if self.version >= ASKS_ABOUT_NOTIFICATIONS:
             self.answer(ALLOW)
 
     def connect_anilist(self):

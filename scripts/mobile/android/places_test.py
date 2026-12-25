@@ -1,6 +1,8 @@
 from device import APP
 from finger_test import ON_ITS_SIDE, UPRIGHT, FingerTest
 
+GOES_BACK_WITH_A_SWIPE = 29
+
 PLACES = [
     ("Stats", "Time spent watching"),
     ("Extensions", "No extensions installed"),
@@ -195,6 +197,9 @@ class SystemTest(FingerTest):
         self.assertTrue(self.things, "the app is gone")
 
     def test_a_swipe_from_the_edge_goes_back(self):
+        if self.version < GOES_BACK_WITH_A_SWIPE:
+            self.skipTest("this Android has no swipe from the edge")
+
         self.start("--route", "settings")
         self.wait("Accounts and sharing", 40)
         self.rest(0.6)
