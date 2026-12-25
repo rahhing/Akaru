@@ -269,6 +269,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   with 256 MB of each at most.
 - `AndroidApp::set_window_flags` waits forever when it is called while Slint handles an event, which is
   nearly always, so the window is asked in Java (`AkaruActivity.keepScreenOn`).
+- Android takes the window of an app that is left, also in the middle of a drawing. Slint calls that an
+  error and leaves its loop, which would end Akaru. `run` in `mobile/android.rs` enters the loop again
+  and waits for the next window. Sixty lost drawings without a new window in between are a real fault
+  and still end it.
 - A Back key reaches an Android app twice: its press as a key, its release as a call to the
   activity, which is also what the gesture of the system makes. Akaru listens to the call only
   (`AkaruActivity.listenForBack`), and `Form.takes-back` lets the page drop the key. Before
