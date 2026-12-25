@@ -61,6 +61,7 @@ pub struct Area {
     pub bottom: i32,
 }
 
+#[cfg(mobile)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Film {
     pub plays: bool,
@@ -109,7 +110,7 @@ pub fn picture_in([x, y, width, height]: [f32; 4], size: (u32, u32), filled: boo
     }
 }
 
-#[cfg_attr(mobile, expect(dead_code))]
+#[expect(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum News {
     Opened,

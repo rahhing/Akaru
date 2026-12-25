@@ -21,6 +21,8 @@ public final class DownloadService extends Service {
     static final int GO_ON = 2;
     static final int OUT_OF_TIME = 3;
     static final int REFUSED = 4;
+    static final int JOB_BEGAN = 5;
+    static final int JOB_STOPPED = 6;
 
     private static final int NOTICE = 2;
     private static final int RESTING = 3;
@@ -86,6 +88,28 @@ public final class DownloadService extends Service {
         MAIN.post(() -> Notices.manager(context).notify(RESTING, resting.build()));
     }
 
+    static void tellWithoutService(
+            Context context, String title, String detail, boolean moves, int progress) {
+        Notification.Builder resting = notice(context, title, detail).setAutoCancel(true);
+
+        if (moves) {
+            resting.setProgress(WHOLE, Math.max(progress, 0), progress < 0)
+                    .addAction(button(context, R.drawable.pause, "Pause", PAUSE, ""));
+        }
+
+        resting.addAction(button(context, R.drawable.stop, "Stop", STOP, ""));
+        MAIN.post(() -> Notices.manager(context).notify(RESTING, resting.build()));
+    }
+
+    static void askToOpenAkaru(Context context) {
+        Notices.manager(context).notify(
+                RESTING,
+                notice(context, "Downloads", "Wi-Fi is back. Open Akaru to go on")
+                        .setContentIntent(Notices.openDownloads(context))
+                        .setAutoCancel(true)
+                        .build());
+    }
+
     static void forget(Context context) {
         MAIN.post(() -> Notices.manager(context).cancel(RESTING));
     }
@@ -129,17 +153,13 @@ public final class DownloadService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
+        int wish = intent.getIntExtra("wish", BEGIN);
+
         if (notice == null) {
-            Notices.manager(this).notify(
-                    RESTING,
-                    notice(this, "Downloads", intent.getStringExtra("without Akaru"))
-                            .setAutoCancel(true)
-                            .build());
+            answerWithoutAkaru(wish, intent.getStringExtra("without Akaru"));
             stopSelf();
             return START_NOT_STICKY;
         }
-
-        int wish = intent.getIntExtra("wish", BEGIN);
 
         if (wish == BEGIN || wish == GO_ON) {
             wanted |= wish == GO_ON;
@@ -175,6 +195,16 @@ public final class DownloadService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    private void answerWithoutAkaru(int wish, String words) {
+        if (wish == GO_ON) {
+            Notices.manager(this).notify(
+                    RESTING, notice(this, "Downloads", words).setAutoCancel(true).build());
+        } else {
+            WifiJob.cancel(this);
+            forget(this);
+        }
     }
 
     private void show() {

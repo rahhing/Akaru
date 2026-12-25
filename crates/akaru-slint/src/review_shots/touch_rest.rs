@@ -15,6 +15,7 @@ use crate::{
     DownloadsData, MobileDataQuestion, Motion, PageKind, VideoData, form, navigation::Page,
 };
 
+const A_BLINK: f32 = 0.005;
 const ALONE: &str = "rest";
 const A_SHORT_LOOK: Duration = Duration::from_millis(2900);
 const GONE_FOR_GOOD: Duration = Duration::from_millis(3600);
@@ -83,7 +84,7 @@ fn lets_go_of_a_paused_film(size: PhysicalSize) {
 
     return_to(&live);
     live.until("the film again", || {
-        video.get_status() != "Loading…" && (video.get_progress() - place).abs() < 0.03
+        video.get_status() != "Loading…" && (video.get_progress() - place).abs() < A_BLINK
     });
 
     assert!(video.get_paused());

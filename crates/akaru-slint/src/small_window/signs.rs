@@ -197,6 +197,45 @@ mod tests {
     }
 
     #[test]
+    fn every_sign_has_the_number_java_gives_it() {
+        let java = include_str!(
+            "../../../../packaging/android/java/app/akaru/mobile/PictureInPicture.java"
+        );
+
+        for sign in Sign::ALL {
+            let number = sign as i32;
+            let name = format!("{sign:?}").to_uppercase();
+
+            assert!(
+                java.contains(&format!(" int {name} = {number};")),
+                "{name} is not {number}"
+            );
+            assert_eq!(Sign::of(number), Some(sign));
+        }
+
+        assert_eq!(Sign::of(-1), None);
+        assert_eq!(Sign::of(9), None);
+    }
+
+    #[test]
+    fn every_button_has_the_place_java_gives_it() {
+        let java =
+            include_str!("../../../../packaging/android/java/app/akaru/mobile/PictureButton.java");
+
+        let places: Vec<_> = Press::ALL
+            .into_iter()
+            .map(|press| {
+                let name = format!("{press:?}").to_uppercase();
+
+                java.find(&format!(" {name}(R.drawable"))
+            })
+            .collect();
+
+        assert!(places.iter().all(Option::is_some));
+        assert!(places.is_sorted());
+    }
+
+    #[test]
     fn the_cross_closes_the_film_in_whichever_order_a_maker_says_so() {
         assert_eq!(
             left_and_then(&[Sign::Stopped, Sign::Large], IN_BETWEEN),

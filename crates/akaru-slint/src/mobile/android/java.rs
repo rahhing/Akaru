@@ -201,6 +201,13 @@ bind_java_type! {
             detail: JString,
             without_akaru: JString
         ),
+        static fn tell_without_service(
+            context: AndroidContext,
+            title: JString,
+            detail: JString,
+            moves: jboolean,
+            progress: jint
+        ),
         static fn forget(context: AndroidContext),
         static fn is_screen_on(context: AndroidContext) -> jboolean,
     },
@@ -210,6 +217,18 @@ bind_java_type! {
             sig = (wish: jint),
             fn = heard_wish,
         },
+    },
+}
+
+bind_java_type! {
+    pub WifiJob => app.akaru.mobile.WifiJob,
+    type_map = {
+        AndroidContext => android.content.Context,
+    },
+    methods {
+        static fn schedule(context: AndroidContext),
+        static fn cancel(context: AndroidContext),
+        static fn finish(again: jboolean),
     },
 }
 
@@ -267,6 +286,7 @@ pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
         PlaybackServiceAPI::get(env, &loader)?;
         SoundWatchAPI::get(env, &loader)?;
         DownloadServiceAPI::get(env, &loader)?;
+        WifiJobAPI::get(env, &loader)?;
         NoticesAPI::get(env, &loader)?;
         SpeechEngineAPI::get(env, &loader)?;
         EpisodeRemindersAPI::get(env, &loader)?;

@@ -249,6 +249,9 @@ impl From<DeepLink> for Route {
             DeepLink::Play(link) => Self::Play { link },
             DeepLink::Live(link) => Self::Tune { link },
             DeepLink::AutoDownloader { tab } => Self::AutoDownloader { tab },
+            DeepLink::Downloads => Self::Downloads {
+                tab: DownloadsTab::Queue,
+            },
             DeepLink::Invite(invite) => Self::Invite { invite },
             DeepLink::ExternalPlayerReturn { uri } => Self::ExternalPlayerReturn { uri },
         }
@@ -261,6 +264,7 @@ pub enum DeepLink {
     Play(PlayLink),
     Live(LiveLink),
     AutoDownloader { tab: AutoDownloaderTab },
+    Downloads,
     Invite(InviteText),
     ExternalPlayerReturn { uri: String },
 }
@@ -516,6 +520,7 @@ impl DeepLink {
                     }
                 },
             }),
+            "downloads" => Ok(Self::Downloads),
             "link" => params
                 .get("invite")
                 .and_then(|invite| InviteText::parse(invite).ok())
@@ -533,9 +538,10 @@ impl DeepLink {
             Self::Open { profile } => profile.as_deref(),
             Self::Play(link) => link.profile.as_deref(),
             Self::Live(link) => link.profile.as_deref(),
-            Self::AutoDownloader { .. } | Self::Invite(_) | Self::ExternalPlayerReturn { .. } => {
-                None
-            }
+            Self::AutoDownloader { .. }
+            | Self::Downloads
+            | Self::Invite(_)
+            | Self::ExternalPlayerReturn { .. } => None,
         }
     }
 
@@ -590,6 +596,7 @@ impl DeepLink {
             Self::AutoDownloader { tab } => {
                 build_uri("auto-downloader", [("tab", tab.as_str().to_owned())], None)
             }
+            Self::Downloads => build_uri("downloads", [], None),
             Self::Invite(invite) => {
                 build_uri("link", [("invite", invite.as_str().to_owned())], None)
             }

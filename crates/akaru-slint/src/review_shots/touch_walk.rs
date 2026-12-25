@@ -11,13 +11,9 @@ use i_slint_core::{
     items::{Flickable, ItemRc, TextInput},
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
-    renderer::RendererSealed,
     window::WindowInner,
 };
-use slint::{
-    ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel,
-    platform::{Key, WindowAdapter},
-};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel, platform::Key};
 
 use super::{
     super::{
@@ -29,13 +25,13 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
-    LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
+    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, HomeRail,
+    LibraryData, LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
     NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
     Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode, SelectMenu,
-    SettingsData, ShellLayout, SignInData, SignInStep, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
-    form,
+    SettingsData, ShellLayout, SignInData, SignInStep, SpotlightCover, SpotlightData, Styles,
+    TitleData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     pages::search::query_page,
     screenshot::Pump,
@@ -418,6 +414,12 @@ impl Walk {
         every_item(&self.ui).iter().any(|item| {
             item.downcast::<TextInput>()
                 .is_some_and(|input| input.as_pin_ref().has_focus())
+        })
+    }
+
+    fn labelled_field(&self, name: &str) -> Option<ItemRc> {
+        every_item(&self.ui).into_iter().find(|item| {
+            item.downcast::<TextInput>().is_some() && item.is_visible() && field_label(item) == name
         })
     }
 
@@ -1349,6 +1351,7 @@ fn a_time_finds_its_width_after_the_window_was_lost() {
     walk.wait(Duration::from_millis(900));
 
     let short = width("9:59");
+    let scale_factor = walk.ui.window().scale_factor();
 
     lose_the_window(&walk.ui);
     form::measure_texts_again(&walk.ui);
@@ -1356,6 +1359,31 @@ fn a_time_finds_its_width_after_the_window_was_lost() {
     walk.wait(Duration::from_millis(200));
 
     assert!(width("1:02:03") > short);
+    assert_eq!(walk.ui.window().scale_factor(), scale_factor);
+}
+
+#[test]
+fn a_long_message_wraps_in_the_reader_of_a_small_phone() {
+    if !runs_alone("a_long_message_wraps_in_the_reader_of_a_small_phone") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let reader = walk.ui.global::<MangaReaderData>();
+    let plate = |message: &str| {
+        reader.set_status(message.into());
+        walk.wait(Duration::from_millis(600));
+        walk.words(message).unwrap()
+    };
+
+    walk.settle();
+    walk.ui.set_page(PageKind::MangaReader);
+
+    let short = plate("Loading chapter…");
+    let long = plate("Couldn’t open the file. Check that its drive is connected.");
+
+    assert!(long.height() > short.height());
+    assert!(long.min_x() > 0.0 && long.max_x() < SMALL_PHONE.width as f32);
 }
 
 #[test]
@@ -1533,6 +1561,94 @@ fn return_and_scrolling_put_the_keyboard_away() {
 }
 
 #[test]
+fn home_opens_on_the_first_shelf_with_something() {
+    if !runs_alone("home_opens_on_the_first_shelf_with_something") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let home = walk.ui.global::<HomeData>();
+    let shelf = |title: &str, posters: ModelRc<Poster>| HomeRail {
+        title: title.into(),
+        empty: format!("Nothing in {title}").into(),
+        posters,
+        ..Default::default()
+    };
+
+    walk.settle();
+    home.set_rails(ModelRc::new(VecModel::from(vec![
+        shelf("Continue watching", ModelRc::default()),
+        shelf("Next up", numbered_posters()),
+    ])));
+    walk.wait(Duration::from_millis(600));
+
+    walk.take("small", "home");
+
+    assert!(walk.words("Nothing in Continue watching").is_none());
+    assert!(walk.words(&numbered(0)).is_some());
+
+    walk.drag(LogicalPoint::new(180.0, 400.0), 0.0, -200.0);
+    walk.tap(walk.named("Continue watching").unwrap().center());
+
+    assert!(walk.words("Nothing in Continue watching").is_some());
+}
+
+#[test]
+fn a_small_phone_shows_the_names_of_what_it_found_above_the_keyboard() {
+    if !runs_alone("a_small_phone_shows_the_names_of_what_it_found_above_the_keyboard") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let spotlight = walk.ui.global::<SpotlightData>();
+
+    walk.settle();
+    spotlight.set_open(true);
+    walk.wait(Duration::from_millis(500));
+    spotlight.set_covers(numbered_rows(|index| SpotlightCover {
+        id: index as i32,
+        title: numbered(index),
+        ..Default::default()
+    }));
+    walk.show_keyboard(walk.keyboard());
+    walk.take("small", "found");
+
+    let name = walk.words(&numbered(0)).unwrap();
+    let keys = walk.size.height as f32 - walk.keyboard();
+
+    assert!(name.max_y() < keys, "{name:?} under {keys}");
+}
+
+#[test]
+fn a_film_on_a_phone_offers_no_next_episode() {
+    if !runs_alone("a_film_on_a_phone_offers_no_next_episode") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let video = walk.ui.global::<VideoData>();
+    let next = || walk.named("Next episode");
+
+    walk.settle();
+    video.set_can_seek(true);
+    video.set_can_advance(true);
+    video.set_series_title("Harbour Lights".into());
+    video.set_episode_title("Second Signal".into());
+    walk.ui.set_page(PageKind::Player);
+    walk.wait(Duration::from_millis(900));
+
+    assert!(next().is_some());
+
+    video.set_series_title("Signal Over the Sound".into());
+    video.set_episode_title("Signal Over the Sound".into());
+    walk.wait(Duration::from_millis(400));
+    walk.take("small", "film");
+
+    assert!(next().is_none());
+    assert!(walk.named("Forward 10 seconds").is_some());
+}
+
+#[test]
 fn return_leads_from_one_field_to_the_next() {
     if !runs_alone("return_leads_from_one_field_to_the_next") {
         return;
@@ -1569,7 +1685,7 @@ fn return_leads_from_one_field_to_the_next() {
     );
     settings.set_torrent_client_edit(true);
     walk.wait(Duration::from_millis(600));
-    walk.write_in("Address");
+    walk.tap(placed(&walk.labelled_field("Address").unwrap()).center());
     walk.show_keyboard(walk.keyboard());
     walk.return_leads_to("Username");
     walk.return_leads_to("Password");
@@ -2360,8 +2476,15 @@ fn every_card_answers_after_writing_and_a_turn(from: PhysicalSize, to: PhysicalS
     assert_eq!(walk.ui.global::<Form>().get_keyboard(), 0.0);
 
     let failure = walk.ui.global::<PlaybackFailure>();
+    let titles: Vec<_> = walk
+        .cards()
+        .into_iter()
+        .filter(|card| card.size.height > TALLEST_BUTTON)
+        .collect();
 
-    for card in walk.cards() {
+    assert!(!titles.is_empty());
+
+    for card in titles {
         walk.tap(card.at);
 
         if walk.ui.get_page() != PageKind::Library {

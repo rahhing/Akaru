@@ -133,8 +133,8 @@ component OrderNode inherits Rectangle {
         if root.node.banner.width > 0: FillPicture {
             source: root.node.banner;
             words: WordsAt.side(0.6);
-            opacity: root.hot ? 0.55 : 0.42;
-            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+            strength: root.hot ? 0.55 : 0.42;
+            animate strength { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         Rectangle {
             background: @linear-gradient(90deg, Theme.popup.with-alpha(0.94) 0%, Theme.popup.with-alpha(0.80) 45%, Theme.popup.with-alpha(root.node.banner.width > 0 ? 0.45 : 0.80) 100%);

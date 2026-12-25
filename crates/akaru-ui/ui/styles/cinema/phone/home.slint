@@ -16,26 +16,11 @@ component Screen inherits FeatureSwipe {
         height: root.height;
         clip: true;
 
-        if root.several: FeaturePicture {
-            x: root.shift - root.width;
-            cover: root.feature.previous-cover;
-            banner: root.feature.previous;
-        }
-
-        if root.several: FeaturePicture {
-            x: root.shift + root.width;
-            cover: root.feature.next-cover;
-            banner: root.feature.next;
-        }
-
-        FeaturePicture {
-            x: root.shift;
-            cover: root.feature.item.cover;
-            banner: root.feature.banner;
-            accessible-role: button;
-            accessible-label: root.feature.item.title;
-            accessible-description: root.feature.note;
-            accessible-action-default => { root.open(root.feature.item.id); }
+        for slot in root.slots: FeaturePicture {
+            x: root.shift + self.side * root.width;
+            feature: root.feature;
+            slot: slot;
+            open(id) => { root.open(id); }
         }
 
         Rectangle {

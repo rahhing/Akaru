@@ -23,6 +23,7 @@ pub(super) struct Away {
     left: Cell<bool>,
     paused_for: Cell<Duration>,
     alone_for: Cell<Duration>,
+    seen_at: Cell<Option<Duration>>,
     parked: Cell<Option<Parked>>,
 }
 
@@ -40,6 +41,7 @@ impl Away {
     fn start_over(&self) {
         self.paused_for.set(Duration::ZERO);
         self.alone_for.set(Duration::ZERO);
+        self.seen_at.set(None);
     }
 
     fn next(&self, passed: Duration, paused: bool) -> Next {
@@ -109,6 +111,10 @@ impl PlayerController {
 
         let paused = snapshot.paused && !self.is_shared_with_others();
         let can_be_reopened = self.playback.borrow().link.is_none();
+
+        if paused && self.ctx.app.device().condition().is_watched() {
+            self.away.seen_at.set(Some(snapshot.position));
+        }
 
         match self.away.next(self.tick_timer.interval(), paused) {
             Next::Look { after } if self.tick_timer.interval() != after => {
@@ -184,7 +190,10 @@ impl PlayerController {
         }
 
         self.away.parked.set(Some(Parked {
-            position: playback.live.is_none().then_some(snapshot.position),
+            position: playback
+                .live
+                .is_none()
+                .then(|| self.away.seen_at.get().unwrap_or(snapshot.position)),
         }));
         drop(playback);
 

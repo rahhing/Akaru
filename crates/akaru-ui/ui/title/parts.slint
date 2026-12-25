@@ -116,8 +116,8 @@ export component SeasonStrip inherits WordStrip {
                         width: parent.width;
                         height: parent.height;
                         source: trigger.item.cover;
-                        opacity: self.source.width > 0 ? 1 : 0;
-                        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+                        strength: self.source.width > 0 ? 1 : 0;
+                        animate strength { duration: Motion.base; easing: Tokens.ease-calm; }
                     }
                 }
 

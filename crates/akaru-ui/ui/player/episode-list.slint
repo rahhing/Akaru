@@ -47,9 +47,9 @@ export component EpisodeEntry inherits Rectangle {
             width: parent.width;
             height: parent.height;
             source: root.episode.art;
-            opacity: root.episode.watched && !root.episode.current ? 0.55 : 1;
+            strength: root.episode.watched && !root.episode.current ? 0.55 : 1;
 
-            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+            animate strength { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         if root.episode.hidden || root.episode.art.width == 0: Icon {

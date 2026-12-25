@@ -61,7 +61,9 @@ final class WatchTests: StageTest {
     keep("film settings")
     tell("film settings")
 
-    for row in ["Picture in picture", "Save a picture of the video", "Shaders"] {
+    XCTAssertEqual(says("Picture in picture"), hasSmallWindow)
+
+    for row in ["Save a picture of the video", "Shaders"] {
       XCTAssertFalse(says(row), "\(row) can't work here")
     }
 
@@ -217,6 +219,7 @@ final class WatchTests: StageTest {
 
     XCTAssertEqual(playing?.awake, true, "the screen goes off during a film")
     XCTAssertEqual(playing?.artist, "\(Self.series) · S1 E1")
+    XCTAssertEqual(playing?.jumps, true, "the lock screen can't go ten seconds on")
     announce("call")
     showControls()
     until("the pause during a call") { !shown("Play").isEmpty }
@@ -244,6 +247,7 @@ final class WatchTests: StageTest {
 
   func testLeavingTheAppPausesTheFilm() {
     begin(withServer: "Jellyfin")
+    if hasSmallWindow { choose("Small window when you leave Akaru", on: false) }
     openSeries()
     play(0)
     seek(to: 0.5)

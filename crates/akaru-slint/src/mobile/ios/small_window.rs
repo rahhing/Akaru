@@ -183,9 +183,12 @@ impl Stage {
             self.audience.tell(*news, Interface::StaysBehind);
         }
 
-        self.audience
-            .say_where_the_film_is(flight == Flight::Floating);
+        self.audience.say_where_the_film_is(matches!(
+            flight,
+            Flight::Starting { asked: true } | Flight::Floating
+        ));
         self.settle_the_video();
+        self.keep_told();
 
         match then {
             Then::Nothing => {}
@@ -208,6 +211,7 @@ impl Stage {
         if is_out_of_sight() {
             window.vanish();
             window.open_by_itself(self.opens_by_itself.get());
+            self.sent.set(None);
             self.take(Step::DidStop);
         } else {
             window.stop();
@@ -258,8 +262,14 @@ impl Stage {
         }
 
         self.settle_the_video();
+        self.keep_told();
+    }
 
-        if self.is_outdated(window, playback) {
+    fn keep_told(&self) {
+        if let Some(window) = self.window.get()
+            && let Some(playback) = self.playback_now()
+            && self.is_outdated(window, playback)
+        {
             window.ask_again();
         }
     }
@@ -277,6 +287,7 @@ impl Stage {
             && let Some(window) = self.window.get()
         {
             window.open_by_itself(false);
+            window.ask_again();
         }
 
         self.settle_the_video();
@@ -289,7 +300,7 @@ impl Stage {
     }
 
     fn is_outdated(&self, window: &Window, playback: Playback) -> bool {
-        self.sent_paused.get() != playback.paused
+        self.sent_paused.get() != self.seems_paused(Some(playback))
             || Span::is_outdated(
                 self.sent.get(),
                 playback,
@@ -325,8 +336,14 @@ impl Stage {
         )
     }
 
+    fn seems_paused(&self, playback: Option<Playback>) -> bool {
+        let stays_large = self.flight.get().is_landed() && !self.opens_by_itself.get();
+
+        stays_large || playback.is_none_or(|playback| playback.paused)
+    }
+
     fn is_paused(&self) -> bool {
-        let is_paused = self.playback_now().is_none_or(|playback| playback.paused);
+        let is_paused = self.seems_paused(self.playback_now());
 
         self.sent_paused.set(is_paused);
 

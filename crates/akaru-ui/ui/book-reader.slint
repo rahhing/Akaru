@@ -6,6 +6,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton, PressArea } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
+import { KeptNumber } from "components/kept.slint";
 import { SheetFocus, StatusPopout } from "components/overlay.slint";
 import { Motion, Veil } from "components/motion.slint";
 import { GlowText } from "components/glow.slint";
@@ -631,7 +632,15 @@ export component BookReaderPage inherits Rectangle {
     property <bool> at-bottom: reader.content-y <= min(0px, reader.height - reader.content-height) + 1px;
     property <bool> wide: root.width >= 1024px;
 
+    property <length> stretch: max(200px, reader.height);
+
     glide := ScrollGlide { }
+
+    passed := KeptNumber { exact: floor((-reader.content-y - glide.offset) / root.stretch); }
+
+    pure function near-the-page(top: length, height: length) -> bool {
+        return top < (passed.number + 2.5) * root.stretch && top + height > (passed.number - 0.5) * root.stretch;
+    }
 
     tallest-line := Text {
         visible: false;
@@ -726,6 +735,7 @@ export component BookReaderPage inherits Rectangle {
             padding-bottom: BookReaderData.margin + root.listening-room;
 
             for paragraph[index] in BookReaderData.blocks: BookParagraph {
+                visible: root.near-the-page(self.y, self.height);
                 value: paragraph;
                 block: index;
                 line: paragraph.kind == 1 ? tallest-line.preferred-height : paragraph.emphasis ? styled-line.preferred-height : text-line.preferred-height;
@@ -756,7 +766,7 @@ export component BookReaderPage inherits Rectangle {
                 property <length> place: self.y;
                 changed place => { if self.speaking { root.line-top = self.y + self.spoken-line; } }
                 property <int> jump: BookReaderData.jump-serial;
-                property <bool> first-visible: root.settled && self.y <= -reader.content-y + BookReaderData.margin + 1px && self.y + self.height > -reader.content-y + BookReaderData.margin + 1px;
+                property <bool> first-visible: self.visible && root.settled && self.y <= -reader.content-y + BookReaderData.margin + 1px && self.y + self.height > -reader.content-y + BookReaderData.margin + 1px;
                 changed first-visible => {
                     if self.first-visible {
                         BookReaderData.scrolled(BookReaderData.section, index);

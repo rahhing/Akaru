@@ -98,8 +98,8 @@ component SourceArtwork inherits Surface {
     }
     FillPicture {
         source: SourcePresentation.artwork.width > 0 ? SourcePresentation.artwork : TitleData.header.cover;
-        opacity: self.source.width > 0 ? 1 : 0;
-        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+        strength: self.source.width > 0 ? 1 : 0;
+        animate strength { duration: Motion.base; easing: Tokens.ease-calm; }
     }
     if StreamingData.episode-length != "": Rectangle {
         width: runtime.preferred-width + 14px;

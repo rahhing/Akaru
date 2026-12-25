@@ -34,6 +34,19 @@ final class LibraryTests: FingerTest {
     wait(for: "0 of 12 watched")
   }
 
+  func testATapAtTheClockLeadsToTheTop() {
+    start("--route", "library")
+    wait(for: "All titles", seconds: 40)
+    for _ in 0..<3 { drag(from: at(0.5, 0.7), down: -screen.height * 0.4) }
+    rest(1.5)
+    XCTAssertTrue(shown(search).isEmpty, "the page did not move")
+    keep("library further down")
+    at(CGPoint(x: isTablet ? 40 : 60, y: isTablet ? 12 : 36)).tap()
+    until("the top of the page") { !shown(search).isEmpty }
+    rest(0.6)
+    keep("library after a tap at the clock")
+  }
+
   private func turn(to orientation: UIDeviceOrientation) {
     XCUIDevice.shared.orientation = orientation
     until("the turn") { (screen.width > screen.height) == orientation.isLandscape }

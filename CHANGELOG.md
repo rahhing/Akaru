@@ -25,6 +25,8 @@
   has a switch for it. On mobile data it plays a smaller version of a film when the server has
   one.
 - Let a download on a phone wait out a tunnel or a lift: it tries again for about ten minutes.
+- Let downloads on Android go on by themselves when the Wi-Fi is back, also after a longer time and
+  without opening Akaru.
 - Stopped decorative motion and blur, and loaded less ahead, while a phone saves power.
 - Told on a phone when an episode of a followed title is out, also while Akaru is closed, for
   those who turn on "New episodes" in Settings.
@@ -35,6 +37,7 @@
   one row.
 - Made small buttons, tabs and the rows of menus easier to hit with a finger.
 - Ended offline mode with one tap on "Go online" on a phone or tablet, on the page that asks for it.
+- Let a phone open `akaru://` links, and the QR code of Akaru Link when its camera reads it.
 - Put a notification that pops up away with a flick.
 - Took a page back to its top with a tap at the clock of an iPhone.
 - Added a lock against stray touches to the player on a phone, a drag on the left for the
@@ -50,6 +53,7 @@
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.
 - Kept the place in a book when the window gets wider or narrower. It used to jump some
   paragraphs ahead and remember that place.
+- Wrapped a long message in the readers, which a narrow window cut off at both ends.
 - Kept a sign-in with Plex or Quick Connect waiting when the server misses a question or two.
 - Stopped an empty Home from offering to connect AniList when it is already connected.
 - Fixed the play button of Home naming another title than the one on show.
