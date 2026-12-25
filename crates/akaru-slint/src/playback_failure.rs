@@ -1,5 +1,3 @@
-//! Keep raw player errors (which may contain private paths or signed URLs)
-//! out of the interface. Only offer a version of the exact item that failed.
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -127,6 +125,7 @@ impl State {
 
             sheet.set_visible(false);
             sheet.set_choose_source(false);
+            sheet.set_offline(false);
             sheet.set_alternative("".into());
         }
     }
@@ -158,6 +157,7 @@ fn show(ctx: &Rc<Context>, cause: Cause, source: Option<FailedSource>) {
 
     sheet.set_reason(reason.into());
     sheet.set_advice(advice.into());
+    sheet.set_offline(cause == Cause::Offline && ctx.app.is_offline_mode());
     sheet.set_visible(true);
     motor::fails(&ui);
 

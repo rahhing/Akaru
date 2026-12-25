@@ -137,8 +137,8 @@ pub(super) fn action_icon(key: i32) -> MenuIcon {
 
 fn action_label(action: &MediaAction) -> &'static str {
     match action {
-        MediaAction::MarkWatched { .. } => "Mark as watched",
-        MediaAction::MarkUnwatched { .. } => "Mark as unwatched",
+        MediaAction::MarkWatched { .. } => mark_label(true),
+        MediaAction::MarkUnwatched { .. } => mark_label(false),
         MediaAction::AddToList { .. } => "Add to list",
         MediaAction::Download { .. } => "Download",
         MediaAction::Request { .. } => "Request",
@@ -147,6 +147,22 @@ fn action_label(action: &MediaAction) -> &'static str {
         MediaAction::Play { .. } => "Play",
         MediaAction::Match { .. } => "Match",
         MediaAction::Delete { .. } => "Delete",
+    }
+}
+
+pub(super) fn mark_label(watched: bool) -> &'static str {
+    if watched {
+        "Mark as watched"
+    } else {
+        "Mark as unwatched"
+    }
+}
+
+pub(super) fn marked(watched: bool) -> &'static str {
+    if watched {
+        "Marked as watched"
+    } else {
+        "Marked as unwatched"
     }
 }
 
@@ -512,6 +528,14 @@ impl TitleController {
         data.on_download_episode(move |key| {
             if let Some(controller) = weak.upgrade() {
                 controller.download_episode(key);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_mark_episode(move |key, watched| {
+            if let Some(controller) = weak.upgrade() {
+                controller.mark_episode(key, watched);
             }
         });
 
@@ -1255,11 +1279,54 @@ impl TitleController {
 
         self.fill_up_next(&self.episode_cards());
         self.refresh_actions();
-        self.ctx.toast(if watched {
-            "Marked as watched"
+        self.ctx.toast(marked(watched));
+    }
+
+    fn mark_episode(self: &Rc<Self>, key: i32, watched: bool) {
+        let Some(item) = self.ctx.cards.key(key) else {
+            return;
+        };
+        let action = if watched {
+            MediaAction::MarkWatched { key: item }
         } else {
-            "Marked as unwatched"
+            MediaAction::MarkUnwatched { key: item }
+        };
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.ctx
+            .spawn(async move { app.perform(action).await }, move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(_) => controller.episode_marked(key, watched),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
+                }
+            });
+    }
+
+    fn episode_marked(&self, key: i32, watched: bool) {
+        if !watched {
+            self.card.borrow_mut().watched = false;
+            self.base_header.borrow_mut().watched = false;
+        }
+
+        self.episodes.patch(|row| {
+            let changed = row.key == key && row.watched != watched;
+
+            if changed {
+                row.watched = watched;
+            }
+            changed
         });
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            self.apply_season_header(&ui);
+        }
+        self.fill_up_next(&self.episode_cards());
+        self.ctx.toast(marked(watched));
     }
 
     fn episode_view(&self) -> View<EpisodeCard> {

@@ -5,7 +5,9 @@ pub mod java;
 mod motor;
 mod reminders;
 mod screen_reader;
+pub mod small_window;
 mod typing;
+mod voices;
 
 use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
 
@@ -24,9 +26,11 @@ use slint::{
 
 pub use self::{
     device_state::device, downloads::keep_going as keep_downloads_going, motor::tap,
-    reminders::reminders,
+    reminders::reminders, voices::offer as offer_voices,
 };
-use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
+use crate::{
+    AppWindow, LaunchError, Options, VideoData, form, loader::cache_directory, open_window, report,
+};
 
 const EVERY_WAY: i32 = -1;
 const EITHER_SIDE: i32 = 6;
@@ -151,7 +155,11 @@ fn follow(event: &PollEvent<'_>) {
     downloads::show_seen(seen);
 
     if let Some(window) = WINDOW.get() {
-        let _unseen = window.upgrade_in_event_loop(move |ui| form::show_seen(&ui, seen));
+        let _unseen = window.upgrade_in_event_loop(move |ui| {
+            if !(seen && ui.global::<VideoData>().get_small_window()) {
+                form::show_seen(&ui, seen);
+            }
+        });
     }
 }
 
@@ -201,7 +209,21 @@ pub fn select_backend() -> Result<(), PlatformError> {
 }
 
 pub fn open_sign_in(address: &str) -> Result<(), PlatformError> {
-    open_link(address)
+    let opened = java::with_akaru(|env, activity| {
+        let address = env.new_string(address)?;
+
+        activity.open_sign_in(env, &address)
+    });
+
+    match opened {
+        Ok(true) => Ok(()),
+        _ => open_link(address),
+    }
+}
+
+pub fn close_sign_in() -> Result<(), PlatformError> {
+    java::with_akaru(|env, activity| activity.close_sign_in(env))
+        .map_err(|error| PlatformError::OtherError(error.into()))
 }
 
 pub fn open_link(address: &str) -> Result<(), PlatformError> {

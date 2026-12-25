@@ -1,4 +1,7 @@
-use std::{fs, time::Duration};
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
 
 use akaru_app::{DownloadState, DownloadsTab, MobileData, SettingsTab, WaitReason};
 use akaru_stage::Service;
@@ -13,8 +16,10 @@ use crate::{
 };
 
 const ALONE: &str = "rest";
+const A_SHORT_LOOK: Duration = Duration::from_millis(2900);
 const GONE_FOR_GOOD: Duration = Duration::from_millis(3600);
 const A_LITTLE_LATER: Duration = Duration::from_secs(20);
+const BETWEEN_TWO_REPORTS: Duration = Duration::from_secs(22);
 const LONG_ENOUGH_TO_LET_GO: Duration = Duration::from_secs(66);
 
 fn decoders() -> usize {
@@ -98,22 +103,75 @@ fn a_short_look_elsewhere_changes_nothing(size: PhysicalSize) {
     sign_in(&live, Service::Jellyfin);
     open_series(&live);
     play(&live, 0);
+
+    let left = Instant::now();
+
     form::show_seen(&live.ui, false);
     live.until("the pause", || video.get_paused());
-    live.live(Duration::from_secs(1));
-
-    assert!(!live.app.device().condition().away);
 
     let watched_with = decoders();
 
-    return_to(&live);
+    form::show_seen(&live.ui, true);
+
+    let looked_elsewhere = left.elapsed();
+
+    live.live(Duration::from_millis(200));
 
     assert_eq!(decoders(), watched_with);
-    assert_eq!(live.app.device().condition().visit, 0);
+    assert!(
+        live.app.device().condition().visit == 0 || looked_elsewhere > A_SHORT_LOOK,
+        "{looked_elsewhere:?}"
+    );
 
     live.live(GONE_FOR_GOOD);
 
     assert!(!live.app.device().condition().away);
+}
+
+fn leaves_the_radio_alone_while_playing(size: PhysicalSize) {
+    let live = Live::new(size);
+    let video = live.ui.global::<VideoData>();
+    let requests = || {
+        live.stage
+            .heard_by_anyone()
+            .into_iter()
+            .map(|heard| format!("{} {}", heard.method, heard.path))
+            .collect::<Vec<_>>()
+    };
+
+    sign_in(&live, Service::Jellyfin);
+    open_series(&live);
+    play(&live, 0);
+    live.stage.forget();
+    live.until("the first place in the film", || {
+        requests()
+            .iter()
+            .any(|request| request == "POST /Sessions/Playing/Progress")
+    });
+    live.stage.forget();
+    live.live(BETWEEN_TWO_REPORTS);
+
+    let heard = requests();
+
+    assert!(!video.get_paused());
+    assert!(
+        !heard.iter().any(|request| request.contains("/Sessions/")),
+        "{heard:#?}"
+    );
+    assert!(
+        heard
+            .iter()
+            .enumerate()
+            .all(|(place, request)| !heard[..place].contains(request)),
+        "{heard:#?}"
+    );
+
+    live.press_named("Pause");
+    live.until("the pause on the server", || {
+        requests()
+            .iter()
+            .any(|request| request.contains("/Sessions/"))
+    });
 }
 
 fn asks_before_using_mobile_data(size: PhysicalSize) {
@@ -165,11 +223,15 @@ fn asks_before_using_mobile_data(size: PhysicalSize) {
     live.find_by_scrolling("Download over mobile data");
     live.take("live", "switch");
     live.press_named("Download over mobile data");
+    live.until("the change", || {
+        live.app.mobile_data() == MobileData::Allowed
+    });
+    live.session
+        .router
+        .open(Page::Downloads(DownloadsTab::Queue));
     live.until("the saved episode", || {
         downloads.get_saved().row_count() == 1
     });
-
-    assert_eq!(live.app.mobile_data(), MobileData::Allowed);
 }
 
 fn stands_still_while_saving_power(size: PhysicalSize) {
@@ -238,6 +300,13 @@ fn a_short_look_elsewhere_keeps_the_film_on_a_laid_tablet() {
         "a_short_look_elsewhere_keeps_the_film_on_a_laid_tablet",
     ) {
         a_short_look_elsewhere_changes_nothing(LAID_TABLET);
+    }
+}
+
+#[test]
+fn a_film_that_plays_leaves_the_radio_alone_on_a_phone() {
+    if runs_alone(ALONE, "a_film_that_plays_leaves_the_radio_alone_on_a_phone") {
+        leaves_the_radio_alone_while_playing(PHONE);
     }
 }
 

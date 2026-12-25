@@ -84,7 +84,7 @@ adb install -g "$output/finger.apk" >/dev/null
 adb install -g "$AKARU_APK" >/dev/null
 
 if (( $# == 0 )); then
-    set -- places_test flows_test background_test
+    set -- places_test flows_test reminders_test motor_test background_test
 fi
 PYTHONPATH=scripts/mobile/android python3 -m unittest -v "$@"
 printf 'The pictures are in %s\n' "$AKARU_PICTURES"

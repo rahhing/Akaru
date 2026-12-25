@@ -62,6 +62,9 @@ uuid = { version = "1.29.3", default-features = false, features = ["serde", "v4"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+libc = { version = "0.2.191", default-features = false }
+
 [dev-dependencies]
 akaru-testkit.workspace = true
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }

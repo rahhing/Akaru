@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Icon } from "basics.slint";
@@ -14,11 +15,13 @@ component Glow inherits Rectangle {
     in property <bool> near;
     in property <bool> glowing: true;
     out property <float> light: root.lit ? 1 : root.near ? 0.42 : 0;
+    out property <duration> change: root.lit ? Motion.light-up : root.near ? Motion.light-near : root.dark ? 0ms : Motion.light-down;
+    property <bool> dark;
 
-    animate light {
-        duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down;
-        easing: Tokens.ease-light;
-    }
+    init => { root.dark = root.light == 0; }
+    changed light => { root.dark = root.light == 0; }
+
+    animate light { duration: root.change; easing: Tokens.ease-light; }
 }
 
 component Halo inherits Image {
@@ -63,10 +66,7 @@ export component GlowText inherits Glow {
         vertical-alignment: center;
         overflow: elide;
 
-        animate color {
-            duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down;
-            easing: Tokens.ease-light;
-        }
+        animate color { duration: root.change; easing: Tokens.ease-light; }
     }
 }
 
@@ -91,13 +91,13 @@ export component GlowIcon inherits Glow {
     }
 
     Icon {
+        property <float> strength: root.lit ? 1 : root.near ? root.touched : root.rest;
+
         source: root.source;
         size: root.size;
-        tint: root.ink.with-alpha(root.lit ? 1 : root.near ? root.touched : root.rest);
+        tint: Form.touch ? root.ink : root.ink.with-alpha(self.strength);
+        opacity: Form.touch ? self.strength : 1;
 
-        animate tint {
-            duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down;
-            easing: Tokens.ease-light;
-        }
+        animate tint, opacity { duration: root.change; easing: Tokens.ease-light; }
     }
 }

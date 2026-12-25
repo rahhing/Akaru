@@ -1,5 +1,6 @@
 mod books;
 mod epub;
+mod language;
 mod local;
 mod novels;
 pub(crate) mod sources;

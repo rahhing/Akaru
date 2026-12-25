@@ -1,3 +1,5 @@
-use crate::AppWindow;
+use std::rc::Rc;
 
-pub fn connect(_ui: &AppWindow) {}
+use crate::{AppWindow, bench::Frames};
+
+pub fn connect(_ui: &AppWindow, _frames: Rc<Frames>) {}

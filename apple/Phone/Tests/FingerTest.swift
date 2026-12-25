@@ -291,7 +291,8 @@ class FingerTest: XCTestCase {
 
     let longest = max(image.size.width, image.size.height) * image.scale
     let share = min(1, 1600 / longest) * image.scale
-    let size = CGSize(width: image.size.width * share, height: image.size.height * share)
+    let size = CGSize(
+      width: (image.size.width * share).rounded(), height: (image.size.height * share).rounded())
     let file = folder.appending(path: fileName(name)).appendingPathExtension("jpg")
 
     let format = UIGraphicsImageRendererFormat()

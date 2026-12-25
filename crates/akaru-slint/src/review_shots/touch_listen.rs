@@ -12,11 +12,11 @@ use super::{LAID_TABLET, Live, PHONE, TABLET, TURNED, runs_alone};
 use crate::{BookReaderData, PageKind, TtsData, navigation::Page};
 
 const ALONE: &str = "listen";
-const BOOK: &str = "The Island Beyond the Reef";
+pub(super) const BOOK: &str = "The Island Beyond the Reef";
 const RATE: u32 = 24_000;
 const LETTER: Duration = Duration::from_millis(45);
 const TURNED_PAGE: Duration = Duration::from_millis(700);
-const LINES: [&str; 8] = [
+pub(super) const LINES: [&str; 8] = [
     "In the last hour before dawn the wind returned. It came in little breaths at first, just \
      enough to stir the canvas.",
     "Beyond the headland the lanterns burned yellow through the mist. One by one the lights \
@@ -78,7 +78,7 @@ fn put_voice_in_place(data: &Path) {
     std::fs::write(folder.join(".verified"), spec.revision).unwrap();
 }
 
-fn write_book(path: &Path, times: usize) {
+pub(super) fn write_book(path: &Path, times: usize) {
     let lines: String = LINES
         .iter()
         .cycle()

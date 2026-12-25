@@ -13,8 +13,9 @@ use sha2::{Digest, Sha256};
 use tokio::runtime::Builder;
 
 use super::{
-    Attempt, Fault, language_name, load, passage, tempo,
+    Attempt, Fault, language_name, load, passage,
     text::{Tokenizer, check_reference},
+    validate,
 };
 use crate::{Accelerator, Language, ModelFile, ModelId, ModelSpec, SpeechRequest, TtsError, model};
 
@@ -198,7 +199,7 @@ fn disk_matches_both_complete_model_downloads() {
 #[test]
 fn speeds_outside_the_range_are_refused() {
     for speed in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-        assert!(tempo::validate(speed).is_err());
+        assert!(validate(speed).is_err());
     }
 }
 

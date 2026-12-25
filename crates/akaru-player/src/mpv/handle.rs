@@ -1,9 +1,10 @@
 use std::{
     collections::HashMap,
     ffi::{CString, c_char, c_int, c_void},
-    io,
+    io, mem,
     ptr::{self, NonNull},
     sync::Once,
+    thread,
     time::Duration,
 };
 
@@ -325,6 +326,28 @@ impl MpvHandle {
 
 impl Drop for MpvHandle {
     fn drop(&mut self) {
-        unsafe { sys::mpv_terminate_destroy(self.as_ptr()) };
+        let ending = Ending {
+            raw: self.raw,
+            _streams: mem::take(self.streams.get_mut()),
+        };
+
+        if cfg!(target_os = "ios") {
+            thread::spawn(move || drop(ending));
+        } else {
+            drop(ending);
+        }
+    }
+}
+
+struct Ending {
+    raw: NonNull<sys::mpv_handle>,
+    _streams: HashMap<String, Box<StreamRegistration>>,
+}
+
+unsafe impl Send for Ending {}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        unsafe { sys::mpv_terminate_destroy(self.raw.as_ptr()) };
     }
 }

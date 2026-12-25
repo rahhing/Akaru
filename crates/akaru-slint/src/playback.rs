@@ -31,6 +31,7 @@ use crate::{
     navigation::{PlayRequest, StreamTarget},
     pages::Context,
     stream::{RelayAddresses, StreamError, StreamRelay},
+    stream_loading::StreamLoading,
 };
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(10);
@@ -638,7 +639,7 @@ async fn live_prepared(tuned: TunedChannel) -> Result<Prepared, PlayError> {
         .as_ref()
         .map_or_else(|| "Live".to_owned(), |programme| programme.title.clone());
 
-    let source = MediaSource::new(uri).with_title(&episode);
+    let source = MediaSource::new(uri).with_title(&episode).without_end();
 
     Ok(Prepared {
         series,
@@ -1229,6 +1230,7 @@ pub struct Timeline {
     started: bool,
     ended: bool,
     state: Option<(bool, Instant)>,
+    loading: StreamLoading,
     plex_threshold: Option<u8>,
     reached: bool,
 }
@@ -1408,6 +1410,7 @@ impl Timeline {
                 started: false,
                 ended: false,
                 state: None,
+                loading: StreamLoading::default(),
                 plex_threshold,
                 reached: false,
             },
@@ -1441,6 +1444,12 @@ impl Timeline {
         );
         if self.clock.pending >= UPDATE_INTERVAL {
             self.flush_clock();
+        }
+
+        let loads_again = self.loading.begins_again(now, snapshot.buffered_until);
+
+        if let Some(remote) = remote {
+            remote.playback.set_loading(self.loading.goes_on(now));
         }
 
         let position = if snapshot.phase == PlaybackPhase::Ended {
@@ -1515,9 +1524,10 @@ impl Timeline {
         if seeked {
             self.send(PlaybackEvent::Seeked);
             self.state = Some((paused, Instant::now()));
-        } else if self
-            .state
-            .is_some_and(|(_, last)| last.elapsed() >= UPDATE_INTERVAL)
+        } else if loads_again
+            || self
+                .state
+                .is_some_and(|(_, last)| last.elapsed() >= UPDATE_INTERVAL)
         {
             self.send_state(paused);
         }
@@ -1634,6 +1644,7 @@ mod timeline_tests {
             started: true,
             ended: false,
             state: None,
+            loading: StreamLoading::default(),
             plex_threshold,
             reached: false,
         };

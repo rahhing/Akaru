@@ -89,7 +89,7 @@ impl SettingsHub {
     }
 }
 
-pub(super) fn mobile_data_row(rule: MobileData) -> SettingRow {
+fn mobile_data_row(rule: MobileData) -> SettingRow {
     toggle(
         MOBILE_DATA,
         "",
@@ -121,7 +121,10 @@ fn parse_free_space(label: &str) -> Option<u64> {
     number.parse::<u64>().ok()?.checked_mul(scale)
 }
 
-pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
+pub(crate) fn download_rows(
+    settings: &EngineSettings,
+    mobile_data: Option<MobileData>,
+) -> Vec<SettingRow> {
     let folder = settings.custom_root.as_ref().map_or_else(
         || "Akaru’s own downloads folder".to_owned(),
         |root| root.display().to_string(),
@@ -147,6 +150,7 @@ pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
         ));
     }
 
+    downloads.extend(mobile_data.map(mobile_data_row));
     downloads.extend(rows(LIMITS, settings));
     downloads
 }
@@ -181,7 +185,7 @@ mod tests {
                 min_free_bytes: bytes,
                 ..defaults.clone()
             };
-            let row = download_rows(&settings)
+            let row = download_rows(&settings, None)
                 .into_iter()
                 .find(|row| row.id == "downloads.free")
                 .unwrap();
@@ -193,5 +197,18 @@ mod tests {
 
         assert_eq!(parse_free_space("18446744073709551615 GB"), None);
         assert_eq!(parse_free_space("1 invalid"), None);
+    }
+    #[test]
+    fn mobile_data_is_offered_in_the_open_on_a_phone_only() {
+        let settings = EngineSettings::default();
+        let place = |rows: &[SettingRow], id: &str| rows.iter().position(|row| row.id == id);
+
+        let phone = download_rows(&settings, Some(MobileData::OnlyWifi));
+        let computer = download_rows(&settings, None);
+        let first_hidden = phone.iter().position(|row| !row.belongs_to.is_empty());
+
+        assert!(place(&phone, MOBILE_DATA) < first_hidden);
+        assert!(place(&phone, MOBILE_DATA).is_some());
+        assert_eq!(place(&computer, MOBILE_DATA), None);
     }
 }

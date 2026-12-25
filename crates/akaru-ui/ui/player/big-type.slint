@@ -177,7 +177,7 @@ export component BigTypeControls inherits ControlsLayout {
                 glyph: root.glyph;
             }
 
-            if !VideoData.tight && !Form.touch: PictureButton {
+            if Form.touch ? VideoData.small-window-offered : !VideoData.tight: PictureButton {
                 size: root.hit;
                 glyph: root.glyph;
             }

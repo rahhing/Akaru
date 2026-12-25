@@ -47,6 +47,8 @@ mod reminders;
 mod search;
 mod sections;
 mod sharing;
+#[cfg(mobile)]
+mod small_window;
 mod sources;
 mod streaming;
 mod table;
@@ -55,7 +57,6 @@ pub(crate) use autodl::auto_download_rows;
 pub use controller::SettingsController;
 use device::Device;
 pub(crate) use downloads::download_rows;
-use downloads::mobile_data_row;
 use layout::{home_choices, home_rows};
 pub(crate) use look::appearance_rows;
 use playback::playback;
@@ -1130,8 +1131,12 @@ impl SettingsHub {
             SettingsPanel::Home => home_rows(state),
             SettingsPanel::Player => {
                 let (binge, settings) = playback(state);
+                let rows = player_rows(&binge, &settings);
 
-                player_rows(&binge, &settings)
+                #[cfg(mobile)]
+                let rows = small_window::offered_among(rows, app);
+
+                rows
             }
             SettingsPanel::Library => {
                 let connected = app.servers().is_ok_and(|servers| !servers.is_empty());
@@ -1149,10 +1154,10 @@ impl SettingsHub {
             SettingsPanel::Streaming => {
                 let mut rows = streaming_rows(&state.settings.streaming);
 
-                rows.extend(download_rows(&app.download_settings()));
-                if app.device().is_handheld() {
-                    rows.push(mobile_data_row(app.mobile_data()));
-                }
+                rows.extend(download_rows(
+                    &app.download_settings(),
+                    app.device().is_handheld().then(|| app.mobile_data()),
+                ));
                 rows.extend(auto_download_rows(
                     &app.auto_download_snapshot()
                         .map(|snapshot| snapshot.settings)
@@ -1241,6 +1246,11 @@ impl SettingsHub {
     }
 
     fn change_table(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
+        #[cfg(mobile)]
+        if self.change_small_window(ui, id, value) {
+            return true;
+        }
+
         self.change_playback(ui, id, value)
             || self.change_look(ui, id, value)
             || self.change_reading(ui, id, value)

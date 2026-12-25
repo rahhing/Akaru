@@ -5,7 +5,7 @@ final class PlacesTests: FingerTest {
     let places = [
       ("Stats", "Time spent watching"),
       ("Extensions", "No extensions installed"),
-      ("Match inbox", "Files Akaru couldn’t place on its own"),
+      ("Match inbox", "Library folders"),
       ("Libraries", "On this device"),
       ("Discover", "Placeholder title 1"),
       ("Schedule", "Following"),
