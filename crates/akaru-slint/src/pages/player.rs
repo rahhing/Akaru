@@ -1165,7 +1165,7 @@ impl PlayerController {
             }
         };
 
-        data.on_back(with(|controller| controller.ctx.back()));
+        data.on_back(with(|controller| controller.control(BACK)));
         data.on_toggle_pause(with(|controller| {
             controller.apply(PlayerAction::TogglePause)
         }));
@@ -2109,6 +2109,7 @@ impl PlayerController {
             tight: data.get_tight(),
             skip: !data.get_skip_label().is_empty(),
             up_next: !data.get_up_next().is_empty(),
+            compact: data.get_compact(),
             in_sheet: data.get_trailer() && !data.get_fullscreen() && !data.get_compact(),
         }
     }
@@ -2300,8 +2301,13 @@ impl PlayerController {
         match action {
             PlayerAction::TogglePause => self.flash(&ui),
             PlayerAction::ToggleFullscreen if self.pip_compact() => {
-                self.toggle_pip();
-                self.set_fullscreen(&ui, true);
+                self.restore_compact(
+                    &ui,
+                    WindowMode {
+                        fullscreen: true,
+                        ..self.entry_mode
+                    },
+                );
             }
             PlayerAction::ToggleFullscreen => {
                 self.set_fullscreen(&ui, !ui.window().is_fullscreen())
@@ -2323,6 +2329,10 @@ impl PlayerController {
                 self.ctx.toast("There is no other episode.");
             }
             PlayerAction::TogglePictureInPicture => self.toggle_pip(),
+            PlayerAction::ToggleEpisodes
+            | PlayerAction::CharacterStrip
+            | PlayerAction::Statistics
+                if self.pip_compact() => {}
             PlayerAction::ToggleEpisodes => self.toggle_episodes(),
             PlayerAction::CharacterStrip => self.toggle_cast(),
             PlayerAction::Statistics => self.toggle_statistics(),
@@ -2844,6 +2854,7 @@ impl PlayerController {
         let data = ui.global::<VideoData>();
 
         match key {
+            BACK if self.pip_compact() => self.ctx.back_or(crate::navigation::Page::Home),
             BACK => self.ctx.back(),
             PLAY => self.apply(PlayerAction::TogglePause),
             PREVIOUS => self.apply(PlayerAction::PreviousEpisode),
@@ -3186,6 +3197,11 @@ impl PlayerController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+
+        if ui.global::<VideoData>().get_window_transition() {
+            return;
+        }
+
         let Some(host) = &self.host else {
             self.ctx.toast("Picture in picture doesn’t work here.");
             return;
@@ -3219,12 +3235,22 @@ impl PlayerController {
     }
 
     fn enter_compact(&self, ui: &AppWindow, video: (u32, u32)) {
-        match pip::Compact::enter(ui, pip::aspect(video)) {
+        self.close_episodes();
+        self.close_cast();
+        ui.global::<VideoData>().set_facts_open(false);
+        match pip::Compact::enter(ui, pip::aspect(video), self.me.clone()) {
             Some(compact) => {
                 self.pip.replace(Some(pip::Pip::Compact(compact)));
                 self.show_controls();
             }
             None => self.ctx.toast("Picture in picture doesn’t work here."),
+        }
+    }
+
+    fn restore_compact(&self, ui: &AppWindow, mode: WindowMode) {
+        if let Some(pip::Pip::Compact(compact)) = self.pip.take() {
+            compact.exit(ui, Some(mode));
+            self.show_controls();
         }
     }
 
@@ -3239,7 +3265,7 @@ impl PlayerController {
                 native.stop();
                 ui.global::<VideoData>().set_pip_active(false);
             }
-            pip::Pip::Compact(compact) => compact.exit(&ui),
+            pip::Pip::Compact(compact) => compact.exit(&ui, None),
         }
 
         self.show_controls();
@@ -3258,8 +3284,17 @@ impl PlayerController {
                 native.sync(pip::Playback::of(snapshot), pip::video_size(snapshot));
             }
 
-            #[cfg(not(target_os = "macos"))]
-            let _ = active;
+            match active {
+                pip::Pip::Compact(compact) => {
+                    if snapshot.video.is_some()
+                        && let Some(ui) = self.ctx.ui.upgrade()
+                    {
+                        compact.sync(&ui, pip::aspect(pip::video_size(snapshot)));
+                    }
+                }
+                #[cfg(target_os = "macos")]
+                pip::Pip::Native(_) => {}
+            }
 
             let last_part = self.part.get() + 1 >= playback.parts.len();
             let nothing_next = self
@@ -3352,6 +3387,18 @@ impl Controller for PlayerController {
         self.disturb();
         self.show_controls();
 
+        let action = pressed.chord().and_then(|chord| self.keymap.resolve(chord));
+
+        if self.pip_compact()
+            && matches!(
+                action,
+                Some(PlayerAction::TogglePictureInPicture | PlayerAction::Escape)
+            )
+        {
+            self.toggle_pip();
+            return Some(true);
+        }
+
         if self.tracks_open() && self.change_track_column(ui, pressed) {
             return Some(true);
         }
@@ -3362,9 +3409,7 @@ impl Controller for PlayerController {
             return None;
         }
 
-        let action = pressed
-            .chord()
-            .and_then(|chord| self.keymap.resolve(chord))?;
+        let action = action?;
 
         if matches!(action, PlayerAction::VolumeUp | PlayerAction::VolumeBoostUp) {
             self.nudge_volume(VOLUME_STEP, pressed.repeat);
@@ -3444,9 +3489,11 @@ impl Controller for PlayerController {
     }
 
     fn leave(&self) {
-        let pip = self.pip.borrow_mut().take();
+        let compact = self.pip_compact();
 
-        if let Some(pip) = pip {
+        if compact && let Some(ui) = self.ctx.ui.upgrade() {
+            self.restore_compact(&ui, self.entry_mode);
+        } else if let Some(pip) = self.pip.take() {
             self.end_pip(pip);
         }
 
@@ -3494,7 +3541,9 @@ impl Controller for PlayerController {
         }
 
         if let Some(ui) = self.ctx.ui.upgrade() {
-            self.entry_mode.restore(&ui);
+            if !compact {
+                self.entry_mode.restore(&ui);
+            }
 
             let video = ui.global::<VideoData>();
 

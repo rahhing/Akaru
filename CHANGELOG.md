@@ -6,6 +6,9 @@
   asleep after a few seconds and the first moment was lost while it woke up.
 - Made the player move smoothly when the episode list opens or closes. The film is no
   longer drawn again for every step, and film and controls move in the same step.
+- Fixed picture in picture staying large after full screen or a maximized window.
+  The small player keeps the shape of the video and stays above other windows on
+  Windows, X11 and KDE Plasma Wayland when the desktop allows it.
 - Made the manga reader show two pages side by side when the window is wide enough,
   one page when it is not, and one long strip for webtoons. "Automatic" is the new
   default, and the other modes can still be chosen.

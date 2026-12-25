@@ -134,6 +134,18 @@ pub fn connect(ui: &AppWindow) {
 
                 if let Some(ui) = weak.upgrade() {
                     show_sight(&ui, &sight.borrow());
+
+                    let data = ui.global::<VideoData>();
+
+                    if (matches!(
+                        event,
+                        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+                    ) && data.get_compact())
+                        || (matches!(event, WindowEvent::RedrawRequested)
+                            && data.get_window_transition())
+                    {
+                        data.invoke_compact_window_changed();
+                    }
                 }
 
                 match event {

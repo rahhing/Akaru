@@ -76,6 +76,7 @@ windows = {
         "Storage_Streams",
         "Win32_System_Power",
         "Win32_System_WinRT",
+        "Win32_Graphics_Gdi",
         "Win32_Foundation"
     ]
 }
