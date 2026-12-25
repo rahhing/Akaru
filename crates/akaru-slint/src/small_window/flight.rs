@@ -36,6 +36,7 @@ pub enum Then {
 }
 
 impl Flight {
+    #[cfg(target_os = "ios")]
     pub fn is_landed(self) -> bool {
         self == Self::Landed
     }
