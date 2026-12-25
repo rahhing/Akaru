@@ -78,8 +78,9 @@ class WatchTest(StageTest):
         self.leave_the_app()
         self.rest(2)
         self.come_back()
+        self.rest(1)
         self.show_controls()
-        self.until("the pause after leaving", lambda: self.shown("Play"))
+        self.until("the film that went on in a small window", lambda: self.shown("Pause"))
         self.leave_film()
 
         def is_reported():

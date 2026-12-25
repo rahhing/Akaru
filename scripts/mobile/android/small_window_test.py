@@ -15,9 +15,12 @@ SYSTEM = "com.android.systemui"
 SETTINGS = "com.android.settings"
 PERMISSION = "PICTURE_IN_PICTURE"
 SWITCH = "Small window when you leave Akaru"
+NEXT_BY_ITSELF = "Play the next episode automatically"
 SWITCH_APPS = 187
 PLAYING = "3"
 A_BLINK = 2.5
+NEAR_THE_END = 0.8
+ALBUM = "Low Orbit"
 
 
 class SmallWindow(StageTest):
@@ -226,6 +229,14 @@ class FilmTest(SmallWindow):
         self.assertTrue(self.shown("Play"))
         self.assertAlmostEqual(self.place, place, delta=1)
 
+    def test_the_window_closes_when_the_film_is_over(self):
+        self.watch()
+        self.seek(0.94)
+        self.leave_for_small()
+        self.until("the end of the small window", lambda: not self.small, 20)
+        self.assertNotEqual(self.on_top, APP)
+        self.assertFalse(self.plays)
+
     def test_a_paused_film_opens_no_small_window(self):
         self.watch()
         self.pause()
@@ -287,6 +298,15 @@ class FilmTest(SmallWindow):
 
 
 class EpisodeTest(SmallWindow):
+    def switch(self, setting):
+        self.go_to("Settings")
+        self.press("Playback")
+        self.reach(setting)
+        self.keep("setting")
+        self.press(setting)
+        self.rest(0.6)
+        self.go_back()
+
     def watch(self):
         self.open_series()
         self.play(0)
@@ -294,33 +314,32 @@ class EpisodeTest(SmallWindow):
 
     def test_the_server_hears_of_the_small_window_and_the_next_episode_plays_there(self):
         self.begin("Jellyfin")
+        self.switch(NEXT_BY_ITSELF)
         self.watch()
-        self.tell_stage("forget")
+        self.seek(NEAR_THE_END)
+        self.until("the new place", lambda: abs(self.progress - NEAR_THE_END) < 0.06)
         self.leave_for_small()
+        self.tell_stage("forget")
+        self.press_small("Pause")
         self.until(
             "a report while the window is small",
             lambda: self.told("jellyfin", "/Sessions/Playing/Progress"),
-            40,
+            8,
         )
-        self.assertTrue(self.small)
-        self.press_small("Next")
-        self.until("the next episode", lambda: self.plays and 0 < self.place < 8, 20)
+        self.wait_for_menu_to_leave()
+        self.press_small("Play")
+        self.until("the next episode", lambda: self.plays and 0 < self.place < 12, 45)
         self.see_small_film(self.small)
         self.keep("next episode")
         self.come_back()
         self.wait_for_large()
+        self.assertTrue(self.plays)
         self.show_controls()
         self.assertTrue(self.says(EPISODES[1]))
 
     def test_nothing_opens_by_itself_when_it_is_turned_off(self):
         self.begin("Jellyfin")
-        self.go_to("Settings")
-        self.press("Playback")
-        self.reach(SWITCH)
-        self.keep("setting")
-        self.press(SWITCH)
-        self.rest(0.6)
-        self.go_back()
+        self.switch(SWITCH)
         self.watch()
         self.leave_the_app()
         self.rest(A_BLINK)
@@ -330,3 +349,25 @@ class EpisodeTest(SmallWindow):
         self.go_on()
         self.press_control("Picture in picture")
         self.see_small_film(self.wait_for_small())
+
+
+class MusicTest(SmallWindow):
+    def find_album(self):
+        return next(
+            (thing.name for thing in self.things if thing.is_button and thing.name.startswith(ALBUM)),
+            None,
+        )
+
+    def test_music_opens_no_small_window(self):
+        self.begin("Jellyfin")
+        self.go_to("Music")
+        self.press("Albums")
+        self.rest(1)
+        self.press(self.until("the album", self.find_album))
+        self.rest(1)
+        self.press("Play")
+        self.until("the song", lambda: self.plays)
+        self.leave_the_app()
+        self.rest(A_BLINK)
+        self.assertIsNone(self.small)
+        self.assertTrue(self.plays)
