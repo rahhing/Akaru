@@ -11,6 +11,7 @@ RULES_PAGE = "Auto downloader"
 BROKEN = "akaru://settings/../../etc/hosts"
 REFUSAL = "This link leads to a page that doesn’t exist."
 TURN_ON_FIRST = "Turn on Akaru Link first, then use the invite again."
+NO_INVITE = "This invite doesn’t work. Create a new one."
 ADDRESS = "Invite address"
 CODE = "Pairing code"
 
@@ -128,8 +129,28 @@ class LinksTest(StageTest):
 
         self.open_link(link)
         self.until("the invite", lambda: self.field(ADDRESS))
+        self.check_the_invite("invite")
+
+    def test_the_code_a_computer_shows_opens_akaru(self):
+        self.begin()
+        self.go_to("Settings")
+        self.press("Accounts and sharing")
+        self.press("Use Akaru Link")
+        self.wait("Paired devices")
+        self.device.shell(f"am force-stop {APP}")
+        self.until("the end of Akaru", lambda: not self.runs)
+
+        self.open_link(invite())
+        self.until("the invite", lambda: self.field(ADDRESS), 40)
+        self.check_the_invite("scanned")
+
+        self.open_link("akaru-link:1:nothing")
+        self.wait(NO_INVITE)
+        self.check_the_invite("not an invite")
+
+    def check_the_invite(self, name):
         self.rest(3)
-        self.keep("invite")
+        self.keep(name)
         self.assertEqual(self.field(ADDRESS).value, invite())
         self.assertIsNone(self.field(CODE))
         self.assertTrue(self.shown("Continue"))
