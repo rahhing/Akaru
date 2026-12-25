@@ -199,7 +199,7 @@ fn fills_in_an_invite(size: PhysicalSize) {
 
     let scanned = invites();
 
-    system.opens(&format!("akaru://link?invite={}", scanned.scanned));
+    system.opens(&scanned.scanned);
     live.until("the other invite", || {
         link.get_join_address() == scanned.scanned
     });

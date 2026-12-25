@@ -247,6 +247,9 @@ Both systems open Akaru for an `akaru://` link, from a browser, a chat or the ca
 - `akaru://link?invite=…` fills an invite into Akaru Link and does nothing else: the person presses
   "Continue", and both devices ask before they are paired. An invite waits while the profiles or the
   first steps are open.
+- The QR code a computer shows under "Pair a device" holds the bare invite, `akaru-link:1:…`. Phones
+  take that as a link too, so a camera that opens links of other apps opens Akaru with the invite
+  filled in.
 - Android hands the link to `AkaruActivity`, which forgets it once Akaru has read it, and at a start
   from the list of apps. So it is opened once.
 - On an iPhone and iPad a link arrives at the delegate of the scene. Slint's own is empty, and
@@ -955,7 +958,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
-| `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite is only filled in |
+| `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite, as a link or as the text of a computer's QR code, is only filled in |
 | `motor_test` | holds a card, pulls a page, turns a switch and seeks past chapters, and reads in Android's own list what the motor did; a film that plays and a device with touch feedback off leave it still |
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
