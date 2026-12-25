@@ -51,18 +51,48 @@ pub fn keep_in_every_profile(app: &Arc<App>, runtime: &Handle, folder: PathBuf) 
 
 #[cfg(test)]
 mod tests {
-    use std::{error::Error, sync::Arc, time::Duration};
+    use std::{error::Error, path::Path, sync::Arc, time::Duration};
 
-    use akaru_app::{App, MemorySecretStore, ProfilePin, StartConfig};
-    use tokio::{runtime::Handle, time::timeout};
+    use akaru_app::{
+        App, LocalLibraryError, MemorySecretStore, ProfileId, ProfilePin, StartConfig,
+    };
+    use tokio::{
+        runtime::Handle,
+        time::{sleep, timeout},
+    };
 
     use super::{keep, keep_in_every_profile};
 
     const PIN: &str = "4271";
     const LONG_ENOUGH: Duration = Duration::from_secs(10);
+    const MOMENT: Duration = Duration::from_millis(20);
+
+    async fn opens_with_the_folder(
+        app: &App,
+        profile: ProfileId,
+        pin: Option<ProfilePin>,
+        folder: &Path,
+    ) -> Result<(), Box<dyn Error>> {
+        app.switch_profile(profile, pin).await?;
+        timeout(LONG_ENOUGH, async {
+            while app.library_roots()?.is_empty() {
+                sleep(MOMENT).await;
+            }
+
+            Ok::<_, LocalLibraryError>(())
+        })
+        .await??;
+
+        let roots = app.library_roots()?;
+
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].directory, folder);
+
+        Ok(())
+    }
 
     #[tokio::test]
-    async fn a_locked_profile_gets_the_folder_once_it_is_opened() -> Result<(), Box<dyn Error>> {
+    async fn every_profile_gets_the_folder_once_it_is_opened() -> Result<(), Box<dyn Error>> {
         let place = tempfile::tempdir()?;
         let folder = place.path().join("Documents");
         let config = StartConfig {
@@ -74,11 +104,12 @@ mod tests {
         std::fs::create_dir_all(&folder)?;
 
         let app = App::start(config.clone(), secrets.clone()).await?;
-        let profile = app.create_profile("Robin".into(), None).await?.id;
+        let locked = app
+            .set_profile_pin(Some(ProfilePin::new(PIN.into())))
+            .await?
+            .id;
 
-        app.switch_profile(profile.clone(), None).await?;
-        app.set_profile_pin(Some(ProfilePin::new(PIN.into())))
-            .await?;
+        app.shutdown().await;
         drop(app);
 
         let app = Arc::new(App::start(config, secrets).await?);
@@ -88,24 +119,12 @@ mod tests {
         keep(&app, &folder).await?;
         keep_in_every_profile(&app, &Handle::current(), folder.clone());
 
-        let mut events = app.subscribe_events();
+        let pin = ProfilePin::new(PIN.into());
 
-        app.switch_profile(profile, Some(ProfilePin::new(PIN.into())))
-            .await?;
-        timeout(LONG_ENOUGH, async {
-            while app.library_roots()?.is_empty() {
-                events.recv().await?;
-            }
+        opens_with_the_folder(&app, locked, Some(pin), &folder).await?;
 
-            Ok::<_, Box<dyn Error>>(())
-        })
-        .await??;
+        let second = app.create_profile("Robin".into(), None).await?.id;
 
-        let roots = app.library_roots()?;
-
-        assert_eq!(roots.len(), 1);
-        assert_eq!(roots[0].directory, folder);
-
-        Ok(())
+        opens_with_the_folder(&app, second, None, &folder).await
     }
 }
