@@ -77,7 +77,7 @@ export component PlayerPage inherits Rectangle {
     animate shrink { duration: Motion.enter; easing: Tokens.ease-calm; }
     animate over { duration: Motion.base; easing: Tokens.ease-calm; }
 
-    property <bool> still-blurs: PlayerStage.blur > 0px && !VideoData.pip-active;
+    property <bool> still-blurs: root.full && PlayerStage.blur > 0px && !VideoData.pip-active;
     property <bool> held: root.full && ((PlayerStage.held && root.presence > 0) || tracks.held || rows.held || list.held);
     property <bool> tight: root.width < 900px;
     property <string> skip-words;
@@ -261,6 +261,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         list := EpisodeList {
+            visible: root.full && self.presence > 0;
             open: VideoData.episodes-open && root.full && !root.embedded;
             x: root.width - root.margin - self.width + (1 - self.presence) * (Motion.on ? 48px : 0px);
             y: 88px;
@@ -269,6 +270,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         facts := FactSheet {
+            visible: root.full && self.presence > 0;
             open: VideoData.facts-open && root.full && !VideoData.pip-active;
             x: root.frame.x + root.margin;
             y: root.over + self.rise;
@@ -276,6 +278,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         cast := CastStrip {
+            visible: root.full && self.presence > 0;
             open: VideoData.cast-open && root.full && !VideoData.pip-active;
             x: root.frame.x + (root.frame.width - self.width) / 2;
             y: root.over + self.rise;
@@ -289,6 +292,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         rows := RowsMenu {
+            visible: root.full && self.presence > 0;
             open: root.menu-open && !root.tracks-open && root.full;
             x: root.width - PlayerStage.side - self.width;
             y: root.height - PlayerStage.floor - self.height + self.rise;
@@ -296,6 +300,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         tracks := TracksMenu {
+            visible: root.full && self.presence > 0;
             open: root.tracks-open && root.full;
             room: root.width - 2 * root.margin;
             x: root.width - max(PlayerStage.side, root.margin) - self.width;
@@ -333,6 +338,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         volume := VolumeHint {
+            visible: root.full && self.presence > 0;
             allowed: root.full && !(VolumeTone.open && root.shown);
             x: root.frame.x + (root.frame.width - self.width) / 2;
             y: root.over + cast.presence * (cast.height + 8px);

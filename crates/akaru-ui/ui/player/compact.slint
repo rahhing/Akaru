@@ -13,9 +13,12 @@ export component CompactControls inherits Rectangle {
     property <length> pad: Tokens.chip-gap;
     property <length> room: (root.width - play.width) / 2 - 2 * root.pad;
 
+    property <bool> held: close.hovered || restore.hovered || play.hovered;
+    changed held => { VideoData.pointer-on-controls = root.held; }
+
     background: Overlay.dark.with-alpha(0.44);
 
-    GlyphButton {
+    close := GlyphButton {
         x: root.pad;
         y: root.pad - root.lift;
         size: root.button;
@@ -25,7 +28,7 @@ export component CompactControls inherits Rectangle {
         clicked => { VideoData.back(); }
     }
 
-    GlyphButton {
+    restore := GlyphButton {
         x: parent.width - self.width - root.pad;
         y: root.pad - root.lift;
         size: root.button;
