@@ -76,10 +76,17 @@ class WatchTest(StageTest):
         self.turn(UPRIGHT)
         self.rest(0.8)
         self.leave_the_app()
+
+        window = self.until("the small window", lambda: self.small_window)
+
         self.rest(2)
+        self.see_film(self.small_window or window)
+        self.keep("small window")
         self.come_back()
+        self.until("the end of the small window", lambda: not self.small_window)
+        self.see_film()
         self.show_controls()
-        self.until("the pause after leaving", lambda: self.shown("Play"))
+        self.until("the film to go on", lambda: self.shown("Pause"))
         self.leave_film()
 
         def is_reported():
@@ -179,13 +186,18 @@ class ListenTest(StageTest):
         if self.says("Play"):
             self.press("Play")
 
-        def words_move():
+        moves = 0
+
+        def words_moved():
+            nonlocal moves
+
             before = self.look(second.frame)
             self.rest(0.8)
+            moves += self.difference(before, self.look(second.frame)) > 1
 
-            return self.difference(before, self.look(second.frame)) > 1
+            return moves >= 3 and self.shown("Pause")
 
-        self.until("the marked words", lambda: words_move() and words_move(), 60)
+        self.until("the marked words", words_moved, 60)
         self.keep("reading the tapped line")
         self.press("Stop reading aloud")
         self.wait_until_gone("Stop reading aloud")

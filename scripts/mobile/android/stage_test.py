@@ -8,7 +8,6 @@ from device import APP, Frame
 from finger_test import FingerTest
 
 EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
-TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 SHARED = f"/sdcard/Android/data/{APP}/files"
 TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 
@@ -110,6 +109,7 @@ class StageTest(FingerTest):
         self.keep("mobile data")
         self.press("Use mobile data")
         self.wait_until_gone("Use mobile data")
+        self.rest(1)
 
     def connect_anilist(self):
         self.go_to("Settings")
@@ -175,19 +175,6 @@ class StageTest(FingerTest):
         self.wait_until_gone("Where to start")
         self.rest(1)
 
-    def connect_anilist(self):
-        self.go_to("Settings")
-        self.press("Accounts and sharing")
-        self.press("Profiles and accounts, Manage")
-        self.wait("Media servers")
-        self.rest(0.8)
-        self.press("Paste a token instead")
-        self.write(TOKEN, "Token")
-        self.press("Sign in")
-        self.wait("Sign out")
-        self.wait_until_keyboard_leaves()
-        self.rest(0.6)
-
     @staticmethod
     def name_of(episode):
         return f"Episode {episode + 1}, {EPISODES[episode]}"
@@ -244,15 +231,30 @@ class StageTest(FingerTest):
 
         return Frame(width * 0.2, middle - film / 2, width * 0.6, film)
 
-    def see_film(self):
+    def see_film(self, place=None):
+        place = place or self.film_place
+
         def is_lit():
-            before = self.look(self.film_place)
+            before = self.look(place)
             self.rest(0.5)
-            after = self.look(self.film_place)
+            after = self.look(place)
 
             return max(after) > 60 and self.difference(before, after) > 0.3
 
         self.until("a moving picture", is_lit, 20)
+
+    @property
+    def small_window(self):
+        windows = re.split(r"(?=RootTask id|Stack id)", self.device.shell("am stack list"))
+        window = next((words for words in windows if "=pinned" in words and APP in words), "")
+        edges = re.search(r"bounds=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", window)
+
+        if not edges:
+            return None
+
+        left, top, right, bottom = (int(edge) / self.device.density for edge in edges.groups())
+
+        return Frame(left, top, right - left, bottom - top)
 
     def wait_for_next(self, episode):
         def plays():

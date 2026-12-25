@@ -780,6 +780,13 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
 | `flows_test.ListenTest` | puts a book into Akaru's folder and lets the device read it from a tapped line, and then a voice that is fetched first |
+| `services_test.StreamTest` | installs a stream site and a torrent site, connects a debrid service and plays an episode from each |
+| `services_test.PlexTest` | signs in to Plex through the browser, plays an episode and skips its opening |
+| `services_test.TrackTest` | changes an entry of AniList in the editor, and lets a watched episode reach AniList, Trakt, Simkl and MDBList |
+| `services_test.NovelTest` | installs an extension for web novels, opens the parts of a novel and reads a chapter |
+| `services_test.AskTest` | connects Seerr and requests a season |
+| `services_test.PairTest` | pairs a computer through Akaru Link and plays a film of its library |
+| `services_test.OwnTest` | puts a film and a manga into Akaru's folder, names the film, plays it, and finds the manga at its page after a new start |
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
