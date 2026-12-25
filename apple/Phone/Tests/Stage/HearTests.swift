@@ -76,7 +76,13 @@ final class HearTests: StageTest {
     wait(for: "Close")
     rest(0.8)
     keep("programme")
-    press("Close")
+    if isTablet {
+      press("Close")
+    } else {
+      let title = shown("Close")[0].frame
+      XCTAssertGreaterThan(shown("Record")[0].frame.midY, screen.height * 0.75)
+      drag(from: at(CGPoint(x: screen.midX, y: title.midY)), down: 180)
+    }
     waitUntilGone("Close")
     press("Channels")
     press("Watch Island One")
