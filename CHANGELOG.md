@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Brought the sound back together with the picture after a pause. The sound output fell
+  asleep after a few seconds and the first moment was lost while it woke up.
 - Made the manga reader show two pages side by side when the window is wide enough,
   one page when it is not, and one long strip for webtoons. "Automatic" is the new
   default, and the other modes can still be chosen.

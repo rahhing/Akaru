@@ -10,6 +10,7 @@ pub mod loudness;
 pub mod markers;
 pub mod media;
 pub mod mpv;
+pub mod output_rest;
 pub mod policy;
 pub mod profile;
 pub mod render;

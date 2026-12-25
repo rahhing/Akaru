@@ -7,6 +7,7 @@ use crate::{
     markers::{Marker, active_marker, next_segment_start, previous_segment_start},
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::PropertyValue,
+    profile::KEEP_OUTPUT_AWAKE,
     snapshot::PlayerSnapshot,
     tracks::{TrackChoice, TrackId, TrackKind, TrackPlan, TrackSelection},
 };
@@ -549,6 +550,28 @@ fn compile_alone(
         PlayerCommand::ReloadAudioOutput => CommandPlan::ops(vec![MpvOp::command(&["ao-reload"])]),
     };
     Ok(plan)
+}
+
+pub(crate) fn release_output() -> CommandPlan {
+    CommandPlan::ops(vec![
+        MpvOp::set(KEEP_OUTPUT_AWAKE, PropertyValue::Flag(false)),
+        MpvOp::tolerant(&["ao-reload"]),
+    ])
+}
+
+pub(crate) fn reopen_output() -> CommandPlan {
+    CommandPlan::ops(vec![
+        MpvOp::set(KEEP_OUTPUT_AWAKE, PropertyValue::Flag(true)),
+        MpvOp::tolerant(&["ao-reload"]),
+    ])
+}
+
+pub(crate) fn wake_output() -> CommandPlan {
+    let mut plan = reopen_output();
+
+    plan.ops
+        .push(MpvOp::tolerant(&["seek", "0", "relative+exact"]));
+    plan
 }
 
 pub(crate) const ADD_SUBTITLE: &str = "sub-add";
