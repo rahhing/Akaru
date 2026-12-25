@@ -224,6 +224,8 @@ impl App {
             "windows" => "Akaru on Windows",
             "macos" => "Akaru on Mac",
             "linux" => "Akaru on Linux",
+            "android" => "Akaru on Android",
+            "ios" => "Akaru on iOS",
             _ => "Akaru device",
         };
         let identity = SecretId::new(format!("akaru-link/identity/{}", profile.id.as_str()))
