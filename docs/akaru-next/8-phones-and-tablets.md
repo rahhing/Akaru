@@ -298,6 +298,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   error and leaves its loop, which would end Akaru. `run` in `mobile/android.rs` enters the loop again
   and waits for the next window. Sixty lost drawings without a new window in between are a real fault
   and still end it.
+- With the window of Android Slint throws away its measured texts, and with them the way a width
+  hears that its text has changed. A time or the words of a button then kept the width of before and
+  were cut off. Whenever there is a new window, `form::measure_texts_again` names a scale that is a
+  thousandth larger and then the right one, which makes Slint ask for every width again.
 - A Back key reaches an Android app twice: its press as a key, its release as a call to the
   activity, which is also what the gesture of the system makes. Akaru listens to the call only
   (`AkaruActivity.listenForBack`), and `Form.takes-back` lets the page drop the key. Before
