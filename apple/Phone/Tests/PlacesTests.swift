@@ -30,6 +30,45 @@ final class PlacesTests: FingerTest {
     }
   }
 
+  private func height(of words: String) -> CGFloat? {
+    things.first { $0.name.contains(words) || $0.value.contains(words) }?.frame.minY
+  }
+
+  func testAPulledPageReturnsToItsTop() {
+    let pages = [
+      ("Stats", "Watched in Akaru"),
+      ("Schedule", "Following"),
+      ("My lists", "Watching"),
+      ("Libraries", "On this device"),
+      ("Home", "Continue watching"),
+    ]
+
+    start()
+    wait(for: "Glass Harbor", seconds: 40)
+
+    for (place, words) in pages {
+      var top: CGFloat?
+
+      go(to: place)
+      until("the bar of \(place)") { title()?.name == place }
+      until("\(place) at rest") {
+        let before = top
+
+        top = height(of: words)
+        return top != nil && top == before
+      }
+
+      guard let top else { return }
+
+      for pull in 1...3 {
+        drag(from: at(0.5, 0.35), down: 0.5 * screen.height)
+        until("the top of \(place) after pull \(pull)") {
+          height(of: words).map { abs($0 - top) < 1 } ?? false
+        }
+      }
+    }
+  }
+
   func testEverySettingsSectionOpensAndBackReturns() {
     let sections = [
       ("Look and feel", "Cards to swipe through"),
