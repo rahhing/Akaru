@@ -116,8 +116,9 @@ pub const COMMON_OPTIONS: &[(&str, &str)] = &[
     ("screenshot-format", "png"),
 ];
 
-pub const LUA_OPTIONS: &[&str] = &["osc", "ytdl"];
+pub const NOT_IN_EVERY_MPV: &[&str] = &["osc", "ytdl", IN_PIECES_WITH_CURL];
 pub(crate) const IN_PIECES: &str = "stream-lavf-o";
+const IN_PIECES_WITH_CURL: &str = "curl-max-request-size";
 
 impl StartupProfile {
     pub fn headless() -> Self {
@@ -284,6 +285,7 @@ impl StartupProfile {
                 IN_PIECES.into(),
                 format!("multiple_requests=1,request_size={bytes}"),
             ));
+            options.push((IN_PIECES_WITH_CURL.into(), bytes.to_string()));
         }
 
         options.push((
@@ -371,6 +373,7 @@ mod tests {
             value(&options, "stream-lavf-o"),
             Some("multiple_requests=1,request_size=1048576")
         );
+        assert_eq!(value(&options, "curl-max-request-size"), Some("1048576"));
     }
 
     #[test]

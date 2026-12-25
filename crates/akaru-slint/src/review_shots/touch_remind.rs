@@ -209,8 +209,9 @@ fn feels_the_end_of_an_intro(size: PhysicalSize) {
     felt.borrow_mut().clear();
 
     for (from, to, expected) in [
-        (0.9, 0.5, [].as_slice()),
-        (0.5, 0.1, &[MotorTap::Step]),
+        (0.9, 0.5, [MotorTap::Step].as_slice()),
+        (0.5, 0.7, &[]),
+        (0.7, 0.1, &[MotorTap::Step]),
         (0.1, 0.2, &[]),
         (0.2, 0.6, &[MotorTap::Step]),
     ] {

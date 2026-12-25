@@ -517,7 +517,9 @@ impl PlayerHost {
         let weak = Rc::downgrade(&controller);
 
         presenter.when_ready(move || {
-            if let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) {
+            if let Some(controller) = weak.upgrade().filter(|page| !page.left.get())
+                && !controller.reopen()
+            {
                 controller.load_part(controller.part.get());
             }
         });
@@ -2274,9 +2276,7 @@ impl PlayerController {
         if data.get_episodes_available() != episodes {
             data.set_episodes_available(episodes);
         }
-        if self.shown_controls.get()
-            != Self::controls_shown(data, form::is_touched(&self.ctx.ui))
-        {
+        if self.shown_controls.get() != Self::controls_shown(data, form::is_touched(&self.ctx.ui)) {
             self.rebuild(self.menu_open());
         }
     }
