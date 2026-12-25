@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::{
     hall::{Answer, Asked, Hall},
-    words::{EPISODES, FILM, SERIES},
+    words::{EPISODES, FILM, LATER_EPISODE, SERIES},
 };
 
 const ACCOUNT_TOKEN: &str = "test-token";
@@ -81,7 +81,7 @@ fn at_home(hall: &Hall, asked: &Asked) -> Answer {
 
             return Answer::picture(hall.props.art(wanted));
         }
-        ["library", rest @ ..] => library(rest, page, millis),
+        ["library", rest @ ..] => library(rest, page, millis, hall.is_continued()),
         _ => None,
     };
 
@@ -131,6 +131,38 @@ fn season() -> Value {
     })
 }
 
+fn later_season() -> Value {
+    let mut later = season();
+
+    later["ratingKey"] = json!("22");
+    later["title"] = json!("Season 2");
+    later["index"] = json!(2);
+    later["leafCount"] = json!(1);
+    later["thumb"] = json!("/library/metadata/22/thumb/1");
+    later
+}
+
+fn all_seasons(continued: bool) -> Vec<Value> {
+    let mut seasons = vec![season()];
+
+    if continued {
+        seasons.push(later_season());
+    }
+    seasons
+}
+
+fn later_episode(millis: u64) -> Value {
+    let mut later = episode(0, millis);
+
+    later["ratingKey"] = json!("40");
+    later["title"] = json!(LATER_EPISODE);
+    later["parentIndex"] = json!(2);
+    later["parentRatingKey"] = json!("22");
+    later["thumb"] = json!("/library/metadata/40/thumb/1");
+    later["Media"] = part("40", millis);
+    later
+}
+
 fn episode(index: usize, millis: u64) -> Value {
     let id = (FIRST_EPISODE + index).to_string();
 
@@ -155,6 +187,8 @@ fn title(id: &str, millis: u64) -> Option<Value> {
         "9" => Some(film(millis)),
         "20" => Some(series()),
         "21" => Some(season()),
+        "22" => Some(later_season()),
+        "40" => Some(later_episode(millis)),
         _ => id
             .parse::<usize>()
             .ok()?
@@ -164,7 +198,7 @@ fn title(id: &str, millis: u64) -> Option<Value> {
     }
 }
 
-fn library(parts: &[&str], page: usize, millis: u64) -> Option<Value> {
+fn library(parts: &[&str], page: usize, millis: u64, continued: bool) -> Option<Value> {
     let episodes = || {
         (0..EPISODES.len())
             .map(|index| episode(index, millis))
@@ -185,8 +219,9 @@ fn library(parts: &[&str], page: usize, millis: u64) -> Option<Value> {
         | ["metadata", _, "related" | "extras" | "similar"] => Vec::new(),
         ["sections", "1", "all"] => vec![film(millis)],
         ["sections", "2", "all"] => vec![series()],
-        ["metadata", "20", "children"] => vec![season()],
+        ["metadata", "20", "children"] => all_seasons(continued),
         ["metadata", "21", "children"] | ["metadata", "20", "allLeaves"] => episodes(),
+        ["metadata", "22", "children"] => vec![later_episode(millis)],
         ["metadata", id] => vec![title(id, millis)?],
         ["all"] => Vec::new(),
         _ => return None,

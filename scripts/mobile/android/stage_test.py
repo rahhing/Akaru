@@ -8,6 +8,7 @@ from device import APP, Frame
 from finger_test import FingerTest
 
 EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
+LATER_EPISODE = "The Tide Returns"
 ASKS_ABOUT_NOTIFICATIONS = 33
 ALLOW, REFUSE = "Allow", "Don’t allow"
 WIFI, INTERNET_CHECK = "AndroidWifi", "captive_portal_mode"

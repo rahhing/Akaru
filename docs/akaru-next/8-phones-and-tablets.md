@@ -1124,12 +1124,13 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one |
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
-| `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
+| `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga; saves a chapter, watches its ring and reads it with the source gone |
 | `flows_test.ListenTest` | puts a book into Akaru's folder and lets the device read it from a tapped line, and then a voice that is fetched first |
 | `small_window_test.FilmTest` | leaves a film with Home, the app switcher, another app and the button, upright and on its side; presses the buttons of the small window and its cross, darkens the screen, takes a call, turns the device and unfolds it under the small window, leaves a paused film, lets one end there, and forbids small windows |
 | `small_window_test.EpisodeTest` | lets the next episode play in the small window while the server hears of it, and turns the setting off |
 | `small_window_test.ChannelTest` | leaves a channel and changes to the next one with a button of the small window |
 | `small_window_test.MusicTest` | leaves an album, which opens no small window |
+| `services_test.BrowseTest` | turns the seasons of a series from Jellyfin and from Plex, and goes from a followed title of the schedule to its related titles and characters |
 | `services_test.StreamTest` | installs a stream site and a torrent site, connects a debrid service and plays an episode from each |
 | `services_test.PlexTest` | signs in to Plex through the browser, plays an episode and skips its opening |
 | `services_test.TrackTest` | changes an entry of AniList in the editor, and lets a watched episode reach AniList, Trakt, Simkl and MDBList |

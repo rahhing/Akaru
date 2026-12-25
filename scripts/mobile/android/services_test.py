@@ -5,9 +5,11 @@ import zlib
 from pathlib import Path
 
 from device import APP
-from stage_test import StageTest
+from stage_test import EPISODES, LATER_EPISODE, StageTest
 
 ANIME = "Fixture Anime"
+RELATED = "Lanterns at Low Tide"
+HERO = "Isa Holm"
 OWN = "Akaru’s folder"
 COLORS = [
     (232, 65, 60), (60, 179, 90), (50, 110, 220), (240, 200, 60),
@@ -191,6 +193,55 @@ class PlexTest(StageTest):
         self.assertEqual(report["query"]["ratingKey"], "30")
         self.assertGreater(int(report["query"]["time"]), 33_000)
         self.check_understood("plex", "strangers")
+
+
+class BrowseTest(StageTest):
+    def turn_the_seasons(self, server):
+        self.tell_stage("season")
+        self.begin(server)
+        self.open_series()
+        self.press(self.starting("Season 2"))
+        self.wait(LATER_EPISODE)
+        self.until("the end of the first season", lambda: not self.says(EPISODES[0]))
+        self.rest(0.8)
+        self.keep("second season")
+        self.press(self.starting("Season 1"))
+        self.wait(EPISODES[0])
+        self.rest(0.8)
+        self.keep("first season")
+        self.check_understood(server.lower(), "strangers")
+
+    def test_the_seasons_of_jellyfin_answer(self):
+        self.turn_the_seasons("Jellyfin")
+
+    def test_the_seasons_of_plex_answer(self):
+        self.turn_the_seasons("Plex")
+
+    def test_a_followed_title_leads_to_its_relatives(self):
+        self.begin()
+        self.connect_anilist()
+        self.go_to("Schedule")
+        self.press("Following")
+        self.wait(ANIME)
+        self.rest(1)
+        self.keep("schedule of followed titles")
+        self.press(self.until("the followed title", self.followed))
+        self.wait("Related")
+        self.rest(1)
+        self.press("Related")
+        self.wait(RELATED)
+        self.rest(1)
+        self.keep("related titles")
+        self.press("Characters")
+        self.wait(HERO)
+        self.rest(1)
+        self.keep("characters")
+        self.check_understood("anilist", "dubs", "strangers")
+
+    def followed(self):
+        return next(
+            (thing.name for thing in self.things if ANIME in thing.name and thing.is_button), None
+        )
 
 
 class AskTest(StageTest):

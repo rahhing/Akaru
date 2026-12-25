@@ -187,7 +187,18 @@ class SaveTest(StageTest):
 
 
 class ReadTest(StageTest):
-    def test_a_manga_chapter_is_read(self):
+    @property
+    def saving_ring(self):
+        return next(
+            (
+                thing
+                for thing in self.things
+                if thing.name.endswith("% · Open Downloads") and not thing.name.startswith("0%")
+            ),
+            None,
+        )
+
+    def open_the_chapters(self):
         self.begin()
         self.install("Harbour Manga", "manga")
         self.connect_anilist()
@@ -199,9 +210,8 @@ class ReadTest(StageTest):
         self.reach("Download")
         self.rest(0.6)
 
-        chapter = self.find("Download")
-
-        self.tap(self.screen.width * 0.4, chapter.frame.middle[1])
+    def read_two_pages(self, row):
+        self.tap(self.screen.width * 0.4, row)
         self.wait("Reader settings")
         self.rest(2)
         self.keep("manga page")
@@ -216,7 +226,26 @@ class ReadTest(StageTest):
         )
         self.rest(0.8)
         self.keep("manga second page")
+
+    def test_a_manga_chapter_is_read(self):
+        self.open_the_chapters()
+        self.read_two_pages(self.find("Download").frame.middle[1])
         self.check_understood("market", "strangers")
+
+    def test_a_saved_chapter_is_read_without_its_source(self):
+        self.open_the_chapters()
+        self.tell_stage("slow/on")
+
+        x, y = self.spot(self.topmost("Download"))
+
+        self.tap(x, y)
+        self.until("the ring", lambda: self.saving_ring)
+        self.keep("manga ring")
+        self.until("the saved chapter", lambda: not self.saving_ring and self.says("aved"), 40)
+        self.rest(1)
+        self.keep("manga saved")
+        self.tell_stage("close/pages")
+        self.read_two_pages(y)
 
 
 class ListenTest(StageTest):
