@@ -14,6 +14,7 @@ import { GlowText } from "components/glow.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { BackdropSpotlight } from "components/hero.slint";
 import { MediaBackdrop } from "components/banner.slint";
+import { PictureFoot } from "components/picture.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
@@ -355,6 +356,8 @@ export component DiscoverPage inherits Rectangle {
                 else { root.preview(id); }
             }
         }
+
+        if Form.phone && root.has-feature && !root.waiting: PictureFoot { edge: root.feature-end; }
 
         seerr := SeerrRails {
             free-height: root.free-height;

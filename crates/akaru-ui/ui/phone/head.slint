@@ -1,4 +1,5 @@
 import { Motion } from "../components/motion.slint";
+import { PictureFoot } from "../components/picture.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -178,6 +179,8 @@ export component PhoneHead inherits Rectangle {
 
         Rectangle { background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 24%, Theme.background.with-alpha(0) 42%, Theme.background.with-alpha(0.82) 82%, Theme.background 100%); }
     }
+
+    if root.covering: PictureFoot { edge: root.art-height; }
 
     if root.listed: Rectangle {
         x: Form.margin;

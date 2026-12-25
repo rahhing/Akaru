@@ -56,6 +56,14 @@ export component FillPicture inherits Rectangle {
     }
 }
 
+export component PictureFoot inherits Rectangle {
+    in property <length> edge;
+
+    y: root.edge - 1px;
+    height: 2px;
+    background: Theme.background;
+}
+
 export component TurningPicture inherits Rectangle {
     in property <image> source;
     in property <PictureWords> words;

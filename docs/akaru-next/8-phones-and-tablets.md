@@ -80,6 +80,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
   iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
   the chosen place in a bar does.
+- **A picture that fades into the page ends with a `PictureFoot`**, a strip of two points in the colour of
+  the page. On Android a point is often not a whole number of pixels. The lowest row of the picture is then
+  covered only in part, by the picture as well as by its fade, and shows as a thin line.
 - A notification that pops up goes with a flick to a side or upwards.
 - Offline mode ends with one tap on the page itself: with a finger every notice about it, the line on
   Home and "Why won't this play?" offer "Go online" (`Notices.action`, `go_online` in

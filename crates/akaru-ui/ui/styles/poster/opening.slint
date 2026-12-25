@@ -1,5 +1,6 @@
 import { Reveal } from "../../components/motion.slint";
-import { WordsAt } from "../../components/picture.slint";
+import { PictureFoot, WordsAt } from "../../components/picture.slint";
+import { Form } from "../../form.slint";
 import { Theme } from "../../generated/theme.slint";
 import { HomeFeature, HomePicture } from "../../home/feature.slint";
 import { OpeningFrame } from "../../home/opening.slint";
@@ -36,6 +37,8 @@ export component StyleOpening inherits OpeningFrame {
             y: 0px;
             background: @linear-gradient(180deg, Theme.background.with-alpha(0.6) 0%, Theme.background.with-alpha(0) 100%);
         }
+
+        if Form.touch: PictureFoot { edge: root.art-height; }
     }
 
     Reveal {

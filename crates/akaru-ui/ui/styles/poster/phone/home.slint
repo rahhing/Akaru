@@ -1,3 +1,4 @@
+import { PictureFoot } from "../../../components/picture.slint";
 import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
@@ -66,6 +67,8 @@ export component StyleHome inherits PhoneHome {
             open(id) => { Feed.open-title(id); }
             choose(index) => { Feed.choose(index); }
         }
+
+        PictureFoot { edge: root.stage-height; }
 
         FeatureActions {
             x: (root.width - self.width) / 2;
