@@ -130,6 +130,20 @@ class WritingTest(FingerTest):
         self.press("Details")
         self.wait("0 of 12 watched")
 
+    def test_the_keyboard_corrects_no_address(self):
+        self.start("--route", "settings")
+        self.wait("Library and servers", 40)
+        self.press("Library and servers")
+        self.reach("Requests, Manage", across=0.7 if self.is_tablet else 0.5)
+        self.press("Requests, Manage")
+        self.tap_field("Server address")
+        self.tap_out("jellyfin ")
+        self.until(
+            "the word as it was written",
+            lambda: self.holds_letters("Server address", "jellyfin "),
+        )
+        self.keep("a word no dictionary has")
+
 
 class TurningTest(FingerTest):
     def test_a_turn_keeps_what_is_open(self):
