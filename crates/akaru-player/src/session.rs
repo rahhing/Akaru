@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     ffi::{CStr, c_void},
-    io,
+    io, mem,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -27,7 +27,7 @@ use crate::{
     },
     policy::{
         AudioOutputTransition, AudioRecoveryState, AudioReloadReason, ErrorEndFileHold,
-        HangVerdict, OperationKind, hang_verdict, next_hang_deadline,
+        HangVerdict, OperationKind, SignsOfLife, hang_verdict, next_hang_deadline,
     },
     profile::StartupProfile,
     render::{GlRenderContext, GlRenderOptions, SwRenderContext},
@@ -42,6 +42,7 @@ const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP err
 const SIDE_FILE_REFUSED: &str = "Can not open external file";
 const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
 const ENDS_ELSEWHERE: bool = cfg!(target_os = "ios");
+const DO_NOTHING: &str = "ignore";
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -263,6 +264,10 @@ impl RenderSource {
 
 impl Drop for PlayerSession {
     fn drop(&mut self) {
+        if self.snapshot.load().phase == PlaybackPhase::Condemned {
+            mem::forget(Arc::clone(&self.core));
+        }
+
         let _ = self.core.command_async(NOBODY_WAITS, &["stop".to_owned()]);
 
         self.shutdown.store(true, Ordering::Release);
@@ -320,6 +325,7 @@ struct EventLoop {
     hold: ErrorEndFileHold<PlayerEvent>,
     audio: AudioRecoveryState,
     plays_aloud: bool,
+    signs: SignsOfLife,
     condemned: bool,
 }
 
@@ -349,6 +355,7 @@ impl EventLoop {
             hold: ErrorEndFileHold::default(),
             audio: AudioRecoveryState::new(Instant::now()),
             plays_aloud: config.profile.plays_aloud(),
+            signs: SignsOfLife::new(config.profile.may_wait_for_a_decoder(), Instant::now()),
             condemned: false,
         }
     }
@@ -389,10 +396,20 @@ impl EventLoop {
         let now = Instant::now();
         let hang = next_hang_deadline(self.pending.values().map(|op| (op.kind, &op.submitted)));
         let audio = self.audio.next_deadline();
+        let sign = self.next_question();
+
         hang.into_iter()
             .chain(audio)
+            .chain(sign)
             .min()
             .map(|deadline| deadline.saturating_duration_since(now))
+    }
+
+    fn next_question(&self) -> Option<Instant> {
+        let plays =
+            self.working.phase == PlaybackPhase::Ready && !self.working.paused && !self.condemned;
+
+        self.signs.ask_at(plays, !self.pending.is_empty())
     }
 
     fn drain_requests(&mut self) {
@@ -618,7 +635,7 @@ impl EventLoop {
         {
             self.side_files = Some(SideFiles {
                 entry,
-                waiting: std::mem::take(&mut group.side_files),
+                waiting: mem::take(&mut group.side_files),
             });
         }
 
@@ -636,6 +653,10 @@ impl EventLoop {
             for held in self.hold.release() {
                 self.deliver(&held);
             }
+        }
+
+        if !matches!(event, MpvEvent::None) {
+            self.signs.heard(Instant::now());
         }
 
         match event {
@@ -815,6 +836,20 @@ impl EventLoop {
             self.condemn(waited);
             return;
         }
+        if self.next_question().is_some_and(|due| now >= due) {
+            let question = MpvOp::Command {
+                args: vec![DO_NOTHING.into()],
+                tolerate_failure: true,
+            };
+
+            self.submit(
+                CommandPlan {
+                    ops: vec![question],
+                    local: None,
+                },
+                GroupDone::Internal,
+            );
+        }
 
         if let Some(action) = self.audio.next_reload(now) {
             if action.reason == AudioReloadReason::GiveUp {
@@ -881,7 +916,7 @@ impl EventLoop {
             return;
         }
         self.working.revision += 1;
-        self.working.changes = std::mem::take(&mut self.changes);
+        self.working.changes = mem::take(&mut self.changes);
         self.cell.publish(self.working.clone());
     }
 

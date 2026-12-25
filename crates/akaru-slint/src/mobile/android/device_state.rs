@@ -17,6 +17,11 @@ extern "system" fn runs_hot(_env: *mut JNIEnv, _class: jclass, hot: jboolean) {
     known().heat(hot);
 }
 
+#[unsafe(export_name = "Java_app_akaru_mobile_DeviceState_losesNetwork")]
+extern "system" fn loses_network(_env: *mut JNIEnv, _class: jclass) {
+    known().lose_network();
+}
+
 #[unsafe(export_name = "Java_app_akaru_mobile_DeviceState_usesNetwork")]
 extern "system" fn uses_network(
     _env: *mut JNIEnv,

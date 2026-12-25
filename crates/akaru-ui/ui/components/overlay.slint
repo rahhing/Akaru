@@ -116,7 +116,7 @@ export component StatusPopout inherits Rectangle {
     property <string> held;
     property <string> words: root.text != "" ? root.text : root.held;
 
-    height: max(34px, whole.preferred-height + 14px);
+    height: Form.touch ? max(34px, whole.preferred-height + 14px) : 34px;
     init => { root.held = root.text; }
     changed text => { if root.text != "" { root.held = root.text; } }
 
@@ -141,7 +141,8 @@ export component StatusPopout inherits Rectangle {
             color: Theme.ink;
             horizontal-alignment: center;
             vertical-alignment: center;
-            wrap: word-wrap;
+            wrap: Form.touch ? word-wrap : no-wrap;
+            overflow: elide;
         }
     }
 }
@@ -266,6 +267,7 @@ export component Modal inherits Rectangle {
     property <length> gap: Form.slim ? 8px : 16px;
     property <length> above: Form.touch ? Form.safe.top : 0px;
     out property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
+    out property <bool> by-key: !Form.touch || FocusState.visible;
     property <length> foot: Form.slim ? max(0px, Form.safe.bottom - Form.keyboard) : 0px;
 
     arrival := Presence { open: root.active; }

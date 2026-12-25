@@ -96,6 +96,31 @@ pub fn next_hang_deadline<'a>(
         .min()
 }
 
+pub const SILENCE_LIMIT: Duration = Duration::from_secs(2);
+
+#[derive(Debug)]
+pub struct SignsOfLife {
+    watched: bool,
+    heard: Instant,
+}
+
+impl SignsOfLife {
+    pub fn new(watched: bool, now: Instant) -> Self {
+        Self {
+            watched,
+            heard: now,
+        }
+    }
+
+    pub fn heard(&mut self, now: Instant) {
+        self.heard = now;
+    }
+
+    pub fn ask_at(&self, plays: bool, is_asked: bool) -> Option<Instant> {
+        (self.watched && plays && !is_asked).then(|| self.heard + SILENCE_LIMIT)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AudioReloadReason {
     Resume,
@@ -406,6 +431,23 @@ mod tests {
             }
         );
         assert_eq!(deadline, Some(write_submitted + WRITE_HANG_LIMIT));
+    }
+
+    #[test]
+    fn only_a_silent_film_that_should_move_is_asked_for_a_sign() {
+        let start = Instant::now();
+        let mut signs = SignsOfLife::new(true, start);
+
+        assert_eq!(signs.ask_at(true, false), Some(start + SILENCE_LIMIT));
+        assert_eq!(signs.ask_at(false, false), None);
+        assert_eq!(signs.ask_at(true, true), None);
+
+        let later = start + Duration::from_secs(1);
+
+        signs.heard(later);
+
+        assert_eq!(signs.ask_at(true, false), Some(later + SILENCE_LIMIT));
+        assert_eq!(SignsOfLife::new(false, start).ask_at(true, false), None);
     }
 
     fn loaded_null_state(now: Instant) -> AudioRecoveryState {

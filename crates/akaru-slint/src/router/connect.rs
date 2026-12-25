@@ -224,6 +224,7 @@ impl Router {
             }
             Command::Reset(page) => self.reset(page),
             Command::Replace(page) => self.start(page),
+            Command::PlayAgain => self.play_again(),
             Command::Reload => self.reload(),
             Command::ToggleSpoilers => {
                 if let Some(ui) = self.ctx.ui.upgrade() {

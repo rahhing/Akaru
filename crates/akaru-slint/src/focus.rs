@@ -7,7 +7,7 @@ use akaru_focus::{
 use slint::{ComponentHandle, Timer};
 
 use crate::{
-    AppWindow, FocusState, Ids, NavigationEdge, Notice, Notices, ShellLayout,
+    AppWindow, FocusState, Form, Ids, NavigationEdge, Notice, Notices, ShellLayout,
     keys::Pressed,
     navigation_look::{self, Links},
     pages::notice,
@@ -42,6 +42,12 @@ pub struct PageFocus {
     exit: Exit,
     notice: Notice,
     roams: bool,
+}
+
+pub fn show_after_a_touch(ui: &AppWindow) {
+    if ui.global::<Form>().get_touch() {
+        ui.global::<FocusState>().set_visible(true);
+    }
 }
 
 pub fn section(id: i32) -> SectionId {

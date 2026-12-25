@@ -94,7 +94,7 @@ fn mobile_data_row(rule: MobileData) -> SettingRow {
         MOBILE_DATA,
         "",
         "Download over mobile data",
-        "Automatic downloads always wait for Wi-Fi.",
+        "Automatic downloads always wait for Wi‑Fi.",
         rule == MobileData::Allowed,
     )
     .words("cellular wifi wi-fi metered roaming data")

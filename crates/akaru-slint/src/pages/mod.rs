@@ -116,7 +116,7 @@ pub trait Controller {
 
     fn save(&self) -> Saved {
         Saved {
-            scroll: self.scroll(),
+            scroll: self.scroll().min(0.0),
             focus: self.focus().borrow().focus(),
         }
     }
@@ -145,6 +145,7 @@ pub enum Command {
     BackOr(Page),
     Reset(Page),
     Replace(Page),
+    PlayAgain,
     Reload,
     ToggleSpoilers,
     ConcealedChanged,
@@ -279,6 +280,10 @@ impl Context {
         self.command(Command::BackOr(page));
     }
 
+    pub fn play_again(&self) {
+        self.command(Command::PlayAgain);
+    }
+
     pub fn reload(&self) {
         self.command(Command::Reload);
     }
@@ -367,4 +372,44 @@ pub fn logical_width(ui: &AppWindow) -> f32 {
     let window = ui.window();
 
     window.size().width as f32 / window.scale_factor()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Pulled {
+        focus: RefCell<PageFocus>,
+        scroll: f32,
+    }
+
+    impl Pulled {
+        fn at(scroll: f32) -> Self {
+            Self {
+                focus: RefCell::new(PageFocus::bare(crate::focus::section(1))),
+                scroll,
+            }
+        }
+    }
+
+    impl Controller for Pulled {
+        fn focus(&self) -> &RefCell<PageFocus> {
+            &self.focus
+        }
+
+        fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
+            false
+        }
+
+        fn scroll(&self) -> f32 {
+            self.scroll
+        }
+    }
+
+    #[test]
+    fn a_page_pulled_down_past_its_top_is_kept_at_its_top() {
+        assert_eq!(Pulled::at(185.0).save().scroll, 0.0);
+        assert_eq!(Pulled::at(0.0).save().scroll, 0.0);
+        assert_eq!(Pulled::at(-640.0).save().scroll, -640.0);
+    }
 }

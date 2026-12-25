@@ -171,21 +171,30 @@ pub struct Summary {
 
 impl PlayerHost {
     pub fn start(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+        Self::with(ui, Self::profile(ui))
+    }
+
+    pub fn start_in_software(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+        Self::with(ui, Self::profile(ui).decoding_in_software())
+    }
+
+    fn profile(ui: &AppWindow) -> StartupProfile {
         let form = ui.global::<Form>();
         let is_tablet = !form.get_phone() || form.get_roomy();
 
-        Self::with(
-            ui,
-            if cfg!(target_os = "ios") {
-                StartupProfile::avfoundation_layer()
-            } else if cfg!(target_os = "android") && is_tablet {
-                StartupProfile::surface_view().with_subtitles_sized_by_the_film()
-            } else if cfg!(target_os = "android") {
-                StartupProfile::surface_view()
-            } else {
-                StartupProfile::render_api()
-            },
-        )
+        if cfg!(target_os = "ios") {
+            StartupProfile::avfoundation_layer()
+        } else if cfg!(target_os = "android") && is_tablet {
+            StartupProfile::surface_view().with_subtitles_sized_by_the_film()
+        } else if cfg!(target_os = "android") {
+            StartupProfile::surface_view()
+        } else {
+            StartupProfile::render_api()
+        }
+    }
+
+    pub fn is_stuck(&self) -> bool {
+        cfg!(target_os = "android") && self.session.snapshot().phase == PlaybackPhase::Condemned
     }
 
     pub fn for_a_trailer(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
@@ -811,6 +820,7 @@ pub struct PlayerController {
     seeks: Arc<AtomicU8>,
     selected: Cell<bool>,
     failure_shown: Cell<bool>,
+    gave_up: Cell<bool>,
     previous_entry: Cell<Option<i64>>,
     track_memory: RefCell<track_memory::Memory>,
     left: Cell<bool>,
@@ -1110,6 +1120,7 @@ impl PlayerController {
             seeks,
             selected: Cell::new(false),
             failure_shown: Cell::new(false),
+            gave_up: Cell::new(false),
             previous_entry: Cell::new(None),
             track_memory: RefCell::default(),
             left: Cell::new(false),
@@ -3270,6 +3281,13 @@ impl PlayerController {
 
                 crate::playback_failure::stopped(&self.ctx, &playback, index, reached);
             }
+        }
+
+        if self.host.as_ref().is_some_and(|host| host.is_stuck()) && !self.gave_up.replace(true) {
+            self.ctx.toast(
+                "This device’s video decoder stopped answering. Akaru plays without it now.",
+            );
+            self.ctx.play_again();
         }
 
         self.ctx.power.player(

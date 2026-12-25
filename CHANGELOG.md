@@ -17,14 +17,15 @@
 - Let a film go on in the small window of the system when Akaru is left, on Android, iPhone and
   iPad, with buttons to pause and to jump back and forth. The player has a button for it too, and
   Settings has a switch.
-- Let a phone load films in bursts and rest its radio in between, so it is awake for about 90
+- Let a phone load films in bursts and rest its radio in between, so it is awake for 90 to 115
   of 300 seconds instead of all the time.
 - Let Akaru rest when a phone leaves it: connections close, a film that was paused lets go of
   its stream after a minute, and everything is back on return.
 - Kept downloads on a phone for Wi-Fi. Akaru asks once before it uses mobile data, and Settings
   has a switch for it. On mobile data it plays a smaller version of a film when the server has
   one.
-- Let a download on a phone wait out a tunnel or a lift: it tries again for about ten minutes.
+- Let a download on a phone wait out a tunnel, a lift or flight mode, and go on as soon as there
+  is a network again.
 - Let downloads on Android go on by themselves when the Wi-Fi is back, also after a longer time and
   without opening Akaru.
 - Stopped decorative motion and blur, and loaded less ahead, while a phone saves power.

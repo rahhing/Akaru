@@ -18,7 +18,7 @@ ALLOWED, REFUSED = "Allow", "Don"
 QUESTIONS, SYSTEM = "permission", "com.android.systemui"
 MOBILE_DATA = "Download over mobile data?"
 WAITING, WIFI_IS_BACK = "Waiting for Wi-Fi", "Wi-Fi is back. Open Akaru to go on"
-RESTING = "Waiting to try again"
+CUT_OFF, RESTING = "Waiting for a connection", "Waiting to try again"
 SPEECH = 420
 
 
@@ -246,16 +246,19 @@ class BackgroundTest(StageTest):
         self.answer_the_question(answer)
 
     def download(self, episode):
-        row = self.reach(f"Play {self.name_of(episode)}").frame
-
-        self.press("Download episode", lambda thing: row.holds(thing.frame.middle))
-        self.rest(1)
+        self.choose_to_download(episode)
 
         if self.says(MOBILE_DATA):
             self.assertIsNone(self.button_elsewhere(QUESTIONS, ALLOWED))
             self.keep("mobile data")
             self.press("Use mobile data")
             self.rest(1)
+
+    def choose_to_download(self, episode):
+        row = self.reach(f"Play {self.name_of(episode)}").frame
+
+        self.press("Download episode", lambda thing: row.holds(thing.frame.middle))
+        self.rest(1)
 
     def wait_for_downloads(self, count):
         self.until("the finished downloads", lambda: self.finished_downloads() == count, 100)
@@ -487,6 +490,7 @@ class WifiTest(BackgroundTest):
         self.join_the_wifi()
 
     def tearDown(self):
+        self.fly(False)
         self.forget_the_wifi()
         super().tearDown()
 
@@ -508,6 +512,46 @@ class WifiTest(BackgroundTest):
         self.assertTrue(self.notice_says(WAITING))
         self.rest(25)
         self.assertEqual(self.finished_downloads(), 0)
+
+    def test_a_download_that_never_began_starts_by_itself_on_wifi(self):
+        self.device.shell("svc wifi disable")
+        self.until("no Wi-Fi", lambda: not self.has_wifi)
+        self.begin("Jellyfin")
+        self.open_series()
+        self.choose_to_download(0)
+        self.wait(MOBILE_DATA)
+        self.press("Wait for Wi-Fi")
+        self.rest(1)
+        self.leave_the_app()
+        self.lock()
+        self.until("the job", lambda: self.has_job)
+        self.assertEqual(self.notices, [])
+        self.assertEqual(self.locks, [])
+        self.assertEqual(self.finished_downloads(), 0)
+        self.join_the_wifi()
+        self.until("the finished download", lambda: self.finished_downloads() == 1, 100)
+        self.until("the end of the job", lambda: not self.has_job)
+        self.check_that_nothing_is_held()
+
+    def test_a_download_outlasts_the_flight_mode(self):
+        self.begin_a_slow_download(ALLOWED)
+        self.leave_the_app()
+        self.until("the service", lambda: self.holds(DOWNLOADS))
+        self.lock()
+        self.fly(True)
+        self.until("the words of the waiting", lambda: self.notice_says(CUT_OFF), 30)
+        self.until("the end of the service", lambda: not self.holds(DOWNLOADS), 90)
+        self.until("the job", lambda: self.has_job)
+        self.assertTrue(self.notice_says(CUT_OFF))
+        self.assertEqual(self.locks, [])
+        self.fly(False)
+        self.join_the_wifi()
+        self.until("the finished download", lambda: self.finished_downloads() == 1, 160)
+        self.until("the end of the job", lambda: not self.has_job)
+        self.check_that_nothing_is_held()
+
+    def fly(self, flies):
+        self.device.shell(f"cmd connectivity airplane-mode {'enable' if flies else 'disable'}")
 
     def test_a_download_goes_on_by_itself_when_the_wifi_is_back(self):
         self.lose_the_wifi_for_long()

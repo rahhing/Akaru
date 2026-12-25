@@ -4,6 +4,7 @@ import { KeptNumber, Slots } from "components/kept.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
 import { Form } from "form.slint";
+import { EdgeHold } from "phone/edge.slint";
 import { RoundAction, WideAction } from "phone/parts.slint";
 import { Motion, Reveal, Veil } from "components/motion.slint";
 import { ScrollView } from "components/scroll.slint";
@@ -1093,6 +1094,8 @@ component NowPlaying inherits Rectangle {
                 value: MusicData.progress;
                 enabled: MusicData.seekable;
                 set(value) => { MusicData.seek(value); }
+
+                if Form.touch: EdgeHold { active: MusicData.expanded; }
             }
 
             HorizontalLayout {

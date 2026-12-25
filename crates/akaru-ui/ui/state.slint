@@ -46,6 +46,7 @@ export global FocusState {
 
 export global PagePlace {
     out property <bool> at-top: true;
+    out property <bool> pulled;
     out property <length> travelled;
     in-out property <string> name;
     out property <int> returns;
@@ -55,6 +56,7 @@ export global PagePlace {
     public function moved(position: length) {
         let top = position > -24px;
         self.travelled = clamp(0px - position, 0px, 160px);
+        self.pulled = position >= 1px;
         if top != self.at-top { self.at-top = top; }
     }
 }

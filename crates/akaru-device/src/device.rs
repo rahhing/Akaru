@@ -110,8 +110,13 @@ impl Device {
         self.change(|condition| condition.hot = hot);
     }
 
+    pub fn lose_network(&self) {
+        self.change(|condition| condition.cut_off = true);
+    }
+
     pub fn follow_network(&self, metered: bool, low_data: bool) {
         self.change(|condition| {
+            condition.cut_off = false;
             condition.metered = metered;
             condition.low_data = low_data;
         });
@@ -223,6 +228,20 @@ mod tests {
                 ..Condition::default()
             }
         );
+    }
+
+    #[tokio::test]
+    async fn a_device_is_cut_off_until_it_uses_a_network_again() {
+        let device = Device::default();
+
+        device.follow_network(true, false);
+        device.lose_network();
+
+        assert!(device.condition().cut_off);
+
+        device.follow_network(false, false);
+
+        assert_eq!(device.condition(), Condition::default());
     }
 
     #[tokio::test]

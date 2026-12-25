@@ -5,7 +5,7 @@ use akaru_focus::{Direction, Intent};
 use slint::ComponentHandle;
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::{AppWindow, MobileDataQuestion, keys::Pressed, pages::Context};
+use crate::{AppWindow, MobileDataQuestion, focus, keys::Pressed, pages::Context};
 
 fn waits_for_wifi(job: &DownloadJob) -> bool {
     job.state
@@ -114,6 +114,8 @@ pub(crate) fn key(ui: &AppWindow, pressed: &Pressed) -> bool {
         return false;
     }
     if !pressed.repeat {
+        focus::show_after_a_touch(ui);
+
         match pressed.routed().intent {
             Some(Intent::Move(Direction::Left)) => question.set_agree_selected(false),
             Some(Intent::Move(Direction::Right)) => question.set_agree_selected(true),
