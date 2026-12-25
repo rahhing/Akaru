@@ -43,9 +43,12 @@ class FingerTest(unittest.TestCase):
         self.assertEqual(crashes, "", "the app ended by itself")
 
     def crashes(self):
-        return self.device.shell(
-            "logcat -d -b crash -v brief; logcat -d -v brief RustStdoutStderr:V '*:S' | grep -A3 panicked || true"
+        crash = self.device.shell("logcat -d -b crash -v brief").strip()
+        panic = self.device.shell(
+            "logcat -d -v brief RustStdoutStderr:V '*:S' | grep -A3 panicked || true"
         ).strip()
+
+        return f"{crash if APP in crash else ''}\n{panic}".strip()
 
     def start(self, *more):
         self.device.start(["--silent", *self.arguments, *more])
