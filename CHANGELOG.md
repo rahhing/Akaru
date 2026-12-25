@@ -37,6 +37,7 @@
   one row.
 - Made small buttons, tabs and the rows of menus easier to hit with a finger.
 - Ended offline mode with one tap on "Go online" on a phone or tablet, on the page that asks for it.
+- Let a phone open `akaru://` links, and the QR code of Akaru Link when its camera reads it.
 - Put a notification that pops up away with a flick.
 - Took a page back to its top with a tap at the clock of an iPhone.
 - Added a lock against stray touches to the player on a phone, a drag on the left for the

@@ -158,14 +158,14 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   (`AkaruActivity.openSignIn`), and close by themselves. Other links open in the browser.
 - The screen of an iPhone or iPad stays on while something downloads and Akaru is on show, because
   a download would stop with it. Where the system carries the downloads (8.5) it turns off as usual.
-- The motor of a phone answers with a light tap: firm when a held card opens its menu, a held
-  chapter or picture answers, or a pulled page lets go; a small step when a switch turns, a slider
-  with up to 24 steps moves by one, or a finger on the seek bar passes one of its gaps, which is a
-  chapter or the end of an intro; a warning when a video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
-  `motor.rs` lets 50 ms pass between two of them, and `mobile/*/motor.rs` asks the system. Only a
-  finger causes one, never a film that plays by itself, and a slider whose value changes from
-  elsewhere stays silent. Akaru has no switch for it: iOS and Android each have one for all apps,
-  and both are kept to.
+- The motor of a phone answers with a light tap: firm when a held card opens its menu, a held chapter
+  or picture answers, or a pulled page lets go; a small step when a switch turns, a slider with up to
+  24 steps moves by one, or a finger on the seek bar passes one of its gaps, which is a chapter or the
+  end of an intro; a warning when a video can't be played. A page calls `Motor.tap(MotorTap.…)`
+  (`crates/akaru-ui/ui/motor.slint`), `motor.rs` lets 50 ms pass between two of them, and
+  `mobile/*/motor.rs` asks the system. Only a finger causes one, never a film that plays by itself,
+  and a slider whose value changes from elsewhere stays silent. Akaru has no switch for it: iOS and
+  Android each have one for all apps, and both are kept to.
 
 ## 8.4 What a phone leaves out
 
@@ -336,11 +336,11 @@ Some things differ on a real phone from every simulator, and only this keeps the
 ### Power, mobile data and memory
 
 `akaru-device` is the one place that knows the state of the phone. `app.device().condition()` says
-whether Akaru is on show, whether somebody left it for longer than three seconds (`away`), whether
-the device saves power, is too hot, is on a metered network or in low data mode. While a film goes on
-in a small window (`small_window`) nobody has left, but `shown` is still false, so the interface
-rests and the film doesn't. `watch` tells every change, `watch_memory` every warning that memory is short. On a desktop `is_handheld` is false, the
-condition never changes, and nothing below happens.
+whether Akaru is on show, whether somebody left it for longer than three seconds (`away`), whether the
+device saves power, is too hot, is on a metered network or in low data mode. While a film goes on in a
+small window (`small_window`) nobody has left, but `shown` is still false, so the interface rests and
+the film doesn't. `watch` tells every change, `watch_memory` every warning that memory is short. On a
+desktop `is_handheld` is false, the condition never changes, and nothing below happens.
 
 | | iPhone and iPad (`mobile/ios/device_state.rs`) | Android (`DeviceState.java`) |
 |---|---|---|
@@ -356,8 +356,9 @@ What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares
 - **Away**: Akaru Link closes its connection unless a party runs, the watch over the library folders
   rests, looking for new episodes, refreshing AniList and trying to reach a server again wait, and a
   paused film gives back its decoder, its stream and its preview pictures after a minute
-  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. On return Link connects again and folders and servers are looked at
-  once. Music, Read Aloud, a party and what downloads go on.
+  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. On return Link
+  connects again and folders and servers are looked at once. Music, Read Aloud, a party and what
+  downloads go on.
 - **Saving power or too hot**: `Motion.calm` stops movement that only decorates, `Veil` draws a plain
   surface where there was blur, only the next page is loaded ahead, seek pictures are made only when
   asked for, and pauses between refreshes are four times as long.
@@ -583,8 +584,9 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The screen hears how many pictures the film has each second (`Surface.setFrameRate`), so that a
   screen with 120 pictures can show each one equally long.
 - The blur behind the controls doesn't reach the film; they stay dark glass. The menus of a phone lie
-  over Akaru's own words and buttons as well, so they are all but solid there (`PlayerStage.sheet`). Beside the list of
-  episodes on a tablet the film has square corners, and the interface draws a ring over them.
+  over Akaru's own words and buttons as well, so they are all but solid there (`PlayerStage.sheet`).
+  Beside the list of episodes on a tablet the film has square corners, and the interface draws a ring
+  over them.
 - If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
   (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
   `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
