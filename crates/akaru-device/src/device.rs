@@ -157,7 +157,7 @@ impl Device {
                 .is_err()
             {
                 self.change(|condition| condition.away = !condition.is_watched());
-                self.until(Condition::is_watched).await;
+                self.until(|condition| !condition.away).await;
             }
         }
     }
@@ -281,6 +281,22 @@ mod tests {
 
         assert!(back.shown && !back.away);
         assert_eq!(back.visit, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_look_too_short_to_be_seen_is_followed_by_a_new_absence() {
+        let device = watched_device();
+
+        device.show(false);
+        sleep(MINUTE).await;
+        device.show(true);
+        device.show(false);
+
+        assert!(!device.condition().away);
+
+        sleep(MINUTE).await;
+
+        assert!(device.condition().away);
     }
 
     #[tokio::test(start_paused = true)]
