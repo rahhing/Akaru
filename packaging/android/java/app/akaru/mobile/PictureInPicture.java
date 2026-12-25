@@ -19,6 +19,7 @@ import android.provider.Settings;
 import android.util.Log;
 import android.util.Rational;
 import android.view.View;
+import android.view.Window;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -36,6 +37,8 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
 
     private static final boolean SYSTEM_OPENS_IT =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+    private static final boolean STAYS_WITHOUT_A_SURFACE =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q;
     private static final Rational USUAL = new Rational(16, 9);
     private static final String ITS_PAGE = "android.settings.PICTURE_IN_PICTURE_SETTINGS";
     private static final long GROWN_AT_LAST = 600;
@@ -123,7 +126,18 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
 
     void started() {
         stopped = false;
+
+        if (STAYS_WITHOUT_A_SURFACE && activity.isInMultiWindowMode()) {
+            askForASurface();
+        }
+
         heard(STARTED);
+    }
+
+    private void askForASurface() {
+        Window window = activity.getWindow();
+
+        window.setAttributes(window.getAttributes());
     }
 
     void resumed() {

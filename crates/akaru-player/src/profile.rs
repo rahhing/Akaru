@@ -220,6 +220,10 @@ impl StartupProfile {
         }
     }
 
+    pub fn with_subtitles_sized_by_the_film(self) -> Self {
+        self.with_option("sub-scale-with-window", "no")
+    }
+
     pub fn with_option(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.extra.push((name.into(), value.into()));
         self

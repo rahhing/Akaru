@@ -14,4 +14,7 @@ pub use self::{
     node::{MAX_NODE_BYTES, MAX_NODE_DEPTH, MAX_NODE_ENTRIES, NodeValue},
     stream::{ProtocolStream, ReadSeek},
 };
-pub(crate) use self::{event::MpvEvent, handle::MpvHandle};
+pub(crate) use self::{
+    event::MpvEvent,
+    handle::{MpvHandle, NOBODY_WAITS},
+};

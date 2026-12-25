@@ -574,7 +574,7 @@ component PickerTile inherits VerticalLayout {
     Rectangle {
         width: root.size;
         height: root.size;
-        transform-scale: touch.pressed ? Motion.press-scale : 1;
+        transform-scale: touch.pressed || below.pressed ? Motion.press-scale : 1;
         accessible-role: button;
         accessible-label: root.locked ? root.name + ", locked" : root.name;
         accessible-action-default => { root.clicked(); }
@@ -641,6 +641,11 @@ component PickerTile inherits VerticalLayout {
         overflow: elide;
 
         animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        below := TouchArea {
+            enabled: Form.touch;
+            clicked => { root.clicked(); }
+        }
     }
 }
 

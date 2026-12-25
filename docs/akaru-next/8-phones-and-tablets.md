@@ -179,7 +179,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Stage and Magazine on phones | they need a wide window |
 | Discord presence | Discord offers it to desktop programs only |
 | Playing pasted web links | the helper is a program of its own, which iOS and Android do not allow. Spotlight offers to open the link in the browser |
-| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start. Settings and the match inbox call it Akaru’s folder, and it can't be removed |
+| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device becomes a library folder of each profile when that profile is opened. Settings and the match inbox call it Akaru’s folder, and it can't be removed |
 | Sharing one's own library over Akaru Link | a phone has no folders to share. It opens what a paired computer shares and joins its parties |
 | Private watching | on the desktop it hides what is played from Discord, which phones do not have |
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
@@ -260,7 +260,9 @@ Both systems open Akaru for an `akaru://` link, from a browser, a chat or the ca
 - Android hands the link to `AkaruActivity`, which forgets it once Akaru has read it, and at a start
   from the list of apps. So it is opened once.
 - On an iPhone and iPad a link arrives at the delegate of the scene. Slint's own is empty, and
-  `apple/Phone/project.yml` names Akaru's in its place (`mobile/ios/links.rs`).
+  `apple/Phone/project.yml` names Akaru's in its place (`mobile/ios/links.rs`). Apple's header promises
+  a set of links at every start, but there is none when Akaru was started without a link, so the
+  delegate asks for something that may be missing.
 
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
@@ -274,7 +276,9 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - iOS puts an app to sleep a few seconds after it is left, and Akaru has to be awake to hear the
   answer of a sign-in. A question to a server that was under way then goes unheard, so a sign-in
   that waits for a server asks again up to five times.
-- iOS opens a link only from the main thread, so `mobile/ios/web_page.rs` goes there first.
+- iOS opens a link only from the main thread, so `mobile/ios/web_page.rs` goes there first. It asks iOS
+  itself, because Slint opens only `http` and `https` there, and Apple's settings have an address of
+  their own.
 - An iPhone gives an app 256 open files, and a torrent with a whole season may need more. Akaru asks
   for 4,096 at its start. It also ends an app that takes too much memory, so a phone keeps at most
   192 MB of pictures, half as much as a desktop.
@@ -325,6 +329,17 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - A keyboard of Android may hold back the word that is being written. Slint keeps such a word out of
   `text`, so a search would wait for the space behind it. `mobile/android/typing.rs` takes the place
   of the method Slint's Java class calls with each letter, and writes the whole text into the field.
+- Slint answers every letter with the text of the field. On a slow device such an answer comes after
+  the next letter was typed. It then puts the older text back, the keyboard loses the word it is
+  writing and writes it a second time ("OrbOrbit"). `packaging/android/slint-typing.patch` changes
+  Slint's Java class: while letters are on their way to Akaru it puts its answers aside, and takes
+  the last one when `typedIsWritten` says that the newest letter is in the field. It also tells the
+  keyboard which word that is when the cursor moves, or an old keyboard deletes at the end of the word
+  instead of the cursor; and it starts the keyboard anew when Akaru replaces the word, as Android's
+  own fields do, or the word comes back into a field that was cleared. The app brings the
+  changed class along, and Android takes it because the class loader of Slint asks the one of the app
+  first. `AkaruActivity` logs which of the two runs, and `typing_test` looks for that line. Of its
+  twenty words, 15 came out wrong on Android 9 without the patch and none with it.
 - Android 9 to 12 name no folder for temporary files. `AkaruActivity` names one in `TMPDIR` before
   anything of Akaru runs. When the start fails, the activity ends its task as well, or Android would
   start Akaru again and again.
@@ -548,7 +563,17 @@ Xcode 27.3. It builds for a real iPhone and iPad and has not run on one yet, whi
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
 Rust code can't ask of Android itself gets a class beside it. The icon and the first picture of the
-app are in `packaging/android/res`. The script takes these variables:
+app are in `packaging/android/res`.
+
+The script also takes the Java class of the Slint version in `Cargo.lock` and applies
+`packaging/android/slint-typing.patch` to a copy of it. When Slint was updated and the patch no longer
+fits, the script stops. Then look at `setText` and `update` in the new
+`java/SlintAndroidJavaHelper.java` of `i-slint-backend-android-activity`. If Slint still lets an older
+answer replace newer letters, make the same change there and write the patch anew with `diff -u`; if
+it doesn't, leave out the patch, `typedIsWritten` and the count in `mobile/typed.rs`. `typing_test` on
+Android 9 shows which of the two it is.
+
+The script takes these variables:
 
 | Variable | What it does |
 |---|---|
@@ -612,6 +637,9 @@ when something in it changes. That is what keeps a phone cool during a film.
   until then. Whenever Akaru is left, Slint's window goes, and mpv then puts the picture track away.
   With the next window the presenter switches the track off and on again
   (`RenderSource::show_the_picture_again`), because mpv still takes it for chosen.
+- A track that is switched on while the film is paused shows no picture if the next one lies more than
+  50 milliseconds ahead, as in a film with fewer than 20 a second. So a paused film is sent to the same
+  place once more (`MpvHandle::seek_to_the_same_place`), as on iPhones.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
@@ -654,6 +682,10 @@ which shape the window gets, where the picture lies in the player, and what the 
   film too small otherwise.
 - The surface of the window may be gone when Android says that the small window ended. Handing it on
   then ends the app, so `AkaruActivity.catchUp` asks first.
+- Android 9 takes the surface of a small window when the screen goes dark and never gives it another
+  one: after the light the window was empty, and a film that went on could only be heard. The half of a
+  split screen that nobody touched last fares the same. `PictureInPicture.askForASurface` sets the
+  attributes of the window again, and Android makes one.
 - Android 9 and 10 give a small window a shadow, make its surface larger by 27 pixels on every side for
   it, and never take that back. Slint fills the whole surface, so everything stayed 5 percent too large
   afterwards. `AkaruActivity` lays its root view far below its place (`setTranslationZ`): then there is
@@ -704,7 +736,8 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   than a minute away, the service ends at once, so that it doesn't hold the processor for nothing.
   The notification says "Waiting to try again", and the job begins at that time, on any network if
   downloads may use mobile data. When a job begins, the downloads look at the clock again: the timer
-  of the next try stands still while the phone sleeps.
+  of the next try stands still while the phone sleeps. With the screen off Android bundles such jobs,
+  so it may begin minutes late.
 - The job is held open while downloads move, and the notification then says how far they are. Akaru
   takes no lock of its own for it. Android ends a job after about ten minutes and begins it again by
   itself. A job in which nothing moves for half a minute is given back and tried again later. It is
@@ -878,7 +911,8 @@ The second line starts them by itself.
 use a folder made elsewhere. `--voices FOLDER` offers the files that
 `scripts/mobile/fetch-voices.sh FOLDER` downloads. While it runs, `GET /stage/heard/SERVICE` lists
 what a service was asked, and `POST /stage/again` starts from the beginning; `close/SERVICE`,
-`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens.
+`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens. After
+`busy/SECONDS` a film's file is refused with that `Retry-After`, until `busy/0`.
 
 A phone build with the feature takes `--stage http://127.0.0.1:4700` and, because no page connects
 the smaller trackers yet, `--every-tracker`, which signs in to all four. A desktop build never takes
@@ -970,8 +1004,10 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 | `AskTests` | asks Seerr for a season |
 | `PairTests` | pairs with a computer over Akaru Link and plays from its library |
 | `GuardTests` | locks a profile with a PIN and opens it again |
+| `RemindTests` | takes the offer of the schedule to tell about new episodes, allows it and refuses it when iOS asks, taps the notification of an episode, and goes from Akaru to Apple's settings, which have no page for notifications in a Simulator |
+| `LinkTests` | opens `akaru://` links over a title and with Akaru closed, plays a title from its link, meets a profile with a PIN, and gets an invite filled in that asks before it pairs |
 | `VisitTests` | opens every place with all services there, pulls a page down to refresh it, and goes back from a title, a library and a manga with the Back sign of an iPad on its side |
-| `OwnTests` | names a film in Akaru’s folder and plays it, reads a manga of one's own, and finds both again after the app's folder has moved |
+| `OwnTests` | names a film in Akaru’s folder and plays it, reads a manga of one's own, and finds both again after the app's folder has moved; starts with a locked profile and finds the folder in a second one |
 
 They inherit `StageTest`, which tells the services to begin again and gives each test an empty home
 of its own. That home lies behind a link, as the one of a real iPhone does. `begin()` goes through
@@ -980,7 +1016,13 @@ was asked, `checkUnderstood(by:)` fails when it did not understand something, an
 `tellStage("close/jellyfin")` closes it. `moveHome()` moves the app's folder as an update does.
 `announce("call")`, `"hang-up"` and `"unplug"` let `OnlyThisMac` tell the app about a call and about
 headphones that were pulled out, and `state()` reads what the lock screen shows, whether the screen
-stays on, and how many files the app may open.
+stays on, how many files the app may open, and which notifications wait. `OnlyThisMac` takes the
+sound away from every notification, and `announce("hurry")` lets the next one come in ten seconds.
+`start(opening:)` starts Akaru with a link.
+
+iOS asks only once after an installation whether Akaru may send notifications. `AKARU_FRESH=1` takes
+Akaru off the Simulator before the tests, together with the pictures it has kept. Without it
+`RemindTests` goes on with the answer of the last time and skips the refusal.
 
 AniList sends its answer to port 43230 of the Mac, which all Simulators share. Run
 `TrackTests/testAniListIsConnectedInItsSheet` on one Simulator at a time, and give each a port of its
@@ -1018,8 +1060,9 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | Tests | What the finger does |
 |---|---|
 | `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key and with a swipe from the edge, turns the device, leaves and returns, also after Android ended Akaru, and looks at Home and the keyboard with a light and a dark system |
+| `typing_test` | writes twenty words with the keys of the keyboard and a pause inside each, deletes a letter in the middle of a word, takes a suggestion of the keyboard, clears Search while a word is being written, and writes a password and a number |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
-| `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
+| `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one, also after Akaru was ended |
 | `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |
 | `player_test` | jumps with two taps, seeks with a drag, hurries with a held finger, pulls the picture down, fills the screen and locks the controls, and plays with each look of the controls |
 | `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one |
@@ -1036,12 +1079,12 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `services_test.TrackTest` | changes an entry of AniList in the editor, and lets a watched episode reach AniList, Trakt, Simkl and MDBList |
 | `services_test.NovelTest` | installs an extension for web novels, opens the parts of a novel and reads a chapter |
 | `services_test.AskTest` | connects Seerr and requests a season |
-| `services_test.PairTest` | pairs a computer through Akaru Link and plays a film of its library |
+| `services_test.PairTest` | opens the invite of a computer as a link, writes its code, confirms the device, and plays a film of its library |
 | `services_test.OwnTest` | puts a film and a manga into Akaru's folder, names the film, plays it, and finds the manga at its page after a new start |
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
-| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop" |
+| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop"; refuses a download for a hundred seconds and looks that the phone may sleep until then |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
 | `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite, as a link or as the text of a computer's QR code, is only filled in |

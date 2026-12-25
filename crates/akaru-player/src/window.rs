@@ -30,7 +30,17 @@ impl WindowOutput {
         self.core.set_property("vo", OUTPUT)?;
         self.core.set_property("vid", "auto")?;
 
+        if self.is_paused() {
+            let _picture = self.core.seek_to_the_same_place();
+        }
+
         self.window()
+    }
+
+    fn is_paused(&self) -> bool {
+        self.core
+            .get_property_node("pause")
+            .is_ok_and(|paused| paused.as_bool() == Some(true))
     }
 
     pub fn window(&self) -> Result<FilmWindow, PlayerError> {

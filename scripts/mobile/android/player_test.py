@@ -88,7 +88,7 @@ class PlayerTest(StageTest):
         self.wait("Unlock the controls")
         self.keep("locked")
         self.assertFalse(self.shown("Pause"))
-        self.press("Unlock the controls")
+        self.until("the open lock", self.unlocks)
         self.press_control("Exit full screen")
         self.until("the upright player", lambda: not self.is_wide())
         self.rest(1)
@@ -120,6 +120,15 @@ class PlayerTest(StageTest):
         self.see_film()
         self.assertFalse(self.is_wide(), "the tablet stayed turned")
         self.keep("out of the full screen")
+
+    def unlocks(self):
+        button = self.shown("Unlock the controls")
+        place = self.spot(button[-1]) if button else self.at(0.5, 0.5)
+
+        self.tap(*place)
+        self.rest(0.4)
+
+        return not self.says("The controls are locked")
 
     def has_the_whole_screen(self):
         window = next(iter(self.things), None)

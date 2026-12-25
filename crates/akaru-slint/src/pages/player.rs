@@ -171,10 +171,14 @@ pub struct Summary {
 
 impl PlayerHost {
     pub fn start(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+        let is_tablet = !ui.global::<Form>().get_phone();
+
         Self::with(
             ui,
             if cfg!(target_os = "ios") {
                 StartupProfile::avfoundation_layer()
+            } else if cfg!(target_os = "android") && is_tablet {
+                StartupProfile::surface_view().with_subtitles_sized_by_the_film()
             } else if cfg!(target_os = "android") {
                 StartupProfile::surface_view()
             } else {

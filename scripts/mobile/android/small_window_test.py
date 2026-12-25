@@ -16,11 +16,12 @@ SETTINGS = "com.android.settings"
 PERMISSION = "PICTURE_IN_PICTURE"
 SWITCH = "Small window when you leave Akaru"
 NEXT_BY_ITSELF = "Play the next episode automatically"
+PLAY = 126
 SWITCH_APPS = 187
 PLAYING = "3"
 SILENCE, SOUND = ["--silent"], []
 A_BLINK = 2.5
-NEAR_THE_END = 0.8
+NEAR_THE_END = 0.7
 ALBUM = "Low Orbit"
 CHANNELS = ["Island One", "Tide TV"]
 CALLER = "5550100"
@@ -136,6 +137,15 @@ class SmallWindow(StageTest):
             if thing["package"] == SYSTEM and thing["name"]
         }
 
+    def wait_until_small_rests(self):
+        def rests():
+            frame = self.small_window
+            self.rest(0.5)
+
+            return frame and frame == self.small_window
+
+        self.until("the small window at rest", rests)
+
     def press_small(self, *names):
         def shown():
             buttons = self.buttons()
@@ -152,6 +162,7 @@ class SmallWindow(StageTest):
 
             return shown()
 
+        self.wait_until_small_rests()
         self.tap(*self.until(f"the system's button {names[0]}", opened).middle)
 
     def wait_for_menu_to_leave(self):
@@ -271,13 +282,16 @@ class FilmTest(SmallWindow):
         self.until("the upright screen", lambda: self.device.screen == upright)
 
     def test_a_dark_screen_pauses_the_small_window(self):
-        self.watch()
-        self.leave_for_small()
+        self.watch(SOUND)
+        small = self.leave_for_small()
         self.device.shell(f"input keyevent {SLEEP}")
         self.until("the pause", lambda: not self.plays, 4)
         self.device.shell(f"input keyevent {WAKE}; wm dismiss-keyguard")
         self.rest(A_BLINK)
         self.assertFalse(self.plays)
+        self.device.shell(f"input keyevent {PLAY}")
+        self.until("the film to go on", lambda: self.plays, 6)
+        self.see_small_film(small)
 
     def test_the_app_switcher_leads_to_the_small_window(self):
         self.watch()

@@ -54,7 +54,7 @@ bind_java_type! {
         fn end(),
         fn listen_for_back() -> jboolean,
         fn listen_for_typing(),
-        fn hold_word(text: JString, from: jint, to: jint, count: jint),
+        fn typed_is_written(count: jint),
         fn keep_screen_on(on: jboolean),
         fn open_sign_in(address: JString) -> jboolean,
         fn take_link(longest: jint) -> JString,

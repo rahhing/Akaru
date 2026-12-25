@@ -38,7 +38,10 @@ class FingerTest: XCTestCase {
     XCUIDevice.shared.orientation = .portrait
   }
 
-  func start(_ more: String..., file: StaticString = #filePath, line: UInt = #line) {
+  func start(
+    _ more: String..., opening link: String? = nil, file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
     guard let fence = Bundle(for: FingerTest.self).path(
       forResource: "OnlyThisMac", ofType: nil, inDirectory: "Frameworks/OnlyThisMac.framework")
     else {
@@ -49,7 +52,11 @@ class FingerTest: XCTestCase {
     app.launchArguments = ["--silent"] + arguments + more
     app.launchEnvironment = environment
     app.launchEnvironment["DYLD_INSERT_LIBRARIES"] = fence
-    app.launch()
+    if let address = link.flatMap(URL.init(string:)) {
+      app.open(address)
+    } else {
+      app.launch()
+    }
   }
 
   var screen: CGRect { app.frame }

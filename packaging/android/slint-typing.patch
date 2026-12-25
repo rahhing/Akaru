@@ -1,0 +1,75 @@
+--- a/SlintAndroidJavaHelper.java
++++ b/SlintAndroidJavaHelper.java
+@@ -142,6 +142,8 @@
+     private int mInBatch = 0;
+     private boolean mPending = false;
+     private boolean mHasPreedit = false;
++    private boolean mIsWriting = false;
++    private Runnable mLateText = null;
+     private SlintEditable mEditable;
+ 
+     private InputHandle mCursorHandle;
+@@ -183,6 +185,7 @@
+             int composingStart = BaseInputConnection.getComposingSpanStart(this);
+             int composingEnd = BaseInputConnection.getComposingSpanEnd(this);
+             mHasPreedit = composingStart != composingEnd;
++            mIsWriting = true;
+             SlintAndroidJavaHelper.updateText(mText, mCursorPosition, mAnchorPosition, composingStart, composingEnd);
+         }
+ 
+@@ -269,7 +272,18 @@
+         boolean typeChanged = mInputType != inputType;
+         boolean textChanged = !mText.equals(text);
+         boolean selectionChanged = mCursorPosition != cursorPosition || mAnchorPosition != anchorPosition;
++        boolean replacesWord = textChanged && BaseInputConnection.getComposingSpanStart(mEditable) != -1;
+ 
++        if (mIsWriting && !typeChanged) {
++            mLateText = () -> setText(text, cursorPosition, anchorPosition, preeditStart, preeditEnd, inputType);
++            return;
++        }
++        if (!typeChanged && !textChanged && !selectionChanged) {
++            return;
++        }
++
++        mIsWriting = false;
++        mLateText = null;
+         mText = text;
+         mCursorPosition = cursorPosition;
+         mAnchorPosition = anchorPosition;
+@@ -294,8 +308,24 @@
+                 mInBatch -= 1;
+                 mPending = false;
+             }
++            if (replacesWord) {
++                getContext().getSystemService(InputMethodManager.class).restartInput(this);
++                return;
++            }
+             getContext().getSystemService(InputMethodManager.class)
+-                    .updateSelection(this, cursorPosition, anchorPosition, preeditStart, preeditEnd);
++                    .updateSelection(this, cursorPosition, anchorPosition,
++                            BaseInputConnection.getComposingSpanStart(mEditable),
++                            BaseInputConnection.getComposingSpanEnd(mEditable));
++        }
++    }
++
++    void textIsWritten() {
++        Runnable late = mLateText;
++
++        mIsWriting = false;
++        mLateText = null;
++        if (late != null) {
++            late.run();
+         }
+     }
+ 
+@@ -603,6 +633,10 @@
+         mActivity.runOnUiThread(mActivity::finish);
+     }
+ 
++    public static void textIsWritten(View input) {
++        ((SlintInputView) input).textIsWritten();
++    }
++
+     public static native void updateText(String text, int cursorPosition, int anchorPosition, int preeditStart,
+             int preeditEnd);
+ 

@@ -38,7 +38,7 @@ class FingerTest(unittest.TestCase):
     def tearDown(self):
         crashes = self.crashes()
 
-        self.device.shell(f"am force-stop {APP}")
+        self.end_the_app()
         self.assertEqual(crashes, "", "the app ended by itself")
 
     def crashes(self):
@@ -294,13 +294,16 @@ class FingerTest(unittest.TestCase):
         self.rest(0.8)
 
     def press_key(self, key):
-        self.device.ask(do="press", key=key)
+        self.device.shell(f"input keyevent {key}")
 
     def go_back(self):
-        self.device.shell(f"input keyevent {BACK}")
+        self.press_key(BACK)
+
+    def end_the_app(self):
+        self.device.shell(f"am force-stop {APP}")
 
     def leave_the_app(self):
-        self.device.shell(f"input keyevent {HOME}")
+        self.press_key(HOME)
 
     def come_back(self):
         self.device.shell(f"am start -W -n {APP}/.AkaruActivity")

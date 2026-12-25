@@ -21,6 +21,9 @@ use crate::{
     profile::{NOT_IN_EVERY_MPV, StartupProfile},
 };
 
+pub(crate) const NOBODY_WAITS: u64 = 0;
+const SEEK_TO_THE_SAME_PLACE: [&str; 3] = ["seek", "0", "relative+exact"];
+
 #[cfg(any(target_os = "linux", target_os = "android"))]
 const LC_NUMERIC: c_int = 1;
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
@@ -172,6 +175,14 @@ impl MpvHandle {
         MpvErrorCode::check(unsafe {
             sys::mpv_command_async(self.as_ptr(), userdata, pointers.as_mut_ptr())
         })
+    }
+
+    pub(crate) fn seek_to_the_same_place(&self) -> Result<(), PlayerError> {
+        self.command_async(NOBODY_WAITS, &SEEK_TO_THE_SAME_PLACE.map(str::to_owned))
+            .map_err(|code| PlayerError::CommandFailed {
+                command: SEEK_TO_THE_SAME_PLACE.join(" "),
+                code,
+            })
     }
 
     pub(crate) fn set_property_async(

@@ -264,6 +264,7 @@ export component AppWindow inherits Window {
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
         || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && (NovelsData.entry || NovelsData.grid)) || root.shown-page == PageKind.books
         || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts
+        || root.shown-page == PageKind.auto-downloader
         || (root.shown-page == PageKind.music && MusicData.mode != MusicMode.library);
     changed nested => { Form.back-shown = root.nested; }
     changed shown-page => { Feed.page = root.shown-page; Deed.page = root.shown-page; }

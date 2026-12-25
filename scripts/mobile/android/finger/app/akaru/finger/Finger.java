@@ -33,7 +33,7 @@ public final class Finger extends Instrumentation {
         service.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
         automation.setServiceInfo(service);
 
-        Hand hand = new Hand(this, automation);
+        Hand hand = new Hand(automation);
         Eye eye = new Eye(automation);
 
         try (LocalServerSocket door = new LocalServerSocket(PLACE)) {
@@ -73,7 +73,6 @@ public final class Finger extends Instrumentation {
                 case "keys" -> reply.put("keys", eye.keys());
                 case "touch" -> hand.touch(wish.getJSONArray("fingers"));
                 case "type" -> hand.type(wish.getString("text"));
-                case "press" -> hand.press(wish.getInt("key"));
                 case "turn" -> hand.turn(wish.getInt("side"));
                 default -> reply.put("refused", line);
             }

@@ -185,6 +185,7 @@ pub(crate) enum Answer {
     Sent(Response),
     Absent,
     Refused,
+    Later { seconds: u32 },
     Unknown,
 }
 
@@ -214,6 +215,11 @@ impl Answer {
             Self::Text(text) => text.into_response(),
             Self::Sent(response) => response,
             Self::Refused => StatusCode::UNAUTHORIZED.into_response(),
+            Self::Later { seconds } => (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, seconds.to_string())],
+            )
+                .into_response(),
             Self::Absent | Self::Unknown => StatusCode::NOT_FOUND.into_response(),
         }
     }
@@ -231,6 +237,7 @@ pub(crate) struct Hall {
     #[cfg(feature = "link")]
     pub(crate) computer: tokio::sync::Mutex<Option<crate::peer::Computer>>,
     pub(crate) slow: Arc<AtomicBool>,
+    busy: AtomicU32,
     continued: AtomicBool,
     open: Mutex<BTreeSet<Service>>,
     heard: Mutex<Vec<Heard>>,
@@ -251,6 +258,7 @@ impl Hall {
             computer: tokio::sync::Mutex::default(),
             continued: AtomicBool::new(false),
             slow: Arc::default(),
+            busy: AtomicU32::new(0),
             open: Mutex::default(),
             heard: Mutex::default(),
         }
@@ -266,6 +274,13 @@ impl Hall {
 
     pub(crate) fn send_slowly(&self, slow: bool) {
         self.slow.store(slow, Ordering::Relaxed);
+    }
+
+    pub(crate) fn film(&self, asked: &Asked) -> Answer {
+        match self.busy.load(Ordering::Relaxed) {
+            0 => asked.slow_part_of(&self.props.clip.bytes, &self.slow),
+            seconds => Answer::Later { seconds },
+        }
     }
 
     pub(crate) fn add_a_season(&self) {
@@ -290,6 +305,7 @@ impl Hall {
         self.sign_in_checks.store(0, Ordering::Relaxed);
         self.continued.store(false, Ordering::Relaxed);
         self.send_slowly(false);
+        self.busy.store(0, Ordering::Relaxed);
         self.open.lock().extend(Service::ALL);
         self.forget();
     }
@@ -348,6 +364,10 @@ impl Hall {
                 None => return Answer::Unknown,
             },
             ("POST", ["slow", state]) => self.send_slowly(*state == "on"),
+            ("POST", ["busy", seconds]) => match seconds.parse() {
+                Ok(seconds) => self.busy.store(seconds, Ordering::Relaxed),
+                Err(_) => return Answer::Unknown,
+            },
             ("POST", ["invite"]) => return self.show_invite().await,
             ("POST", ["season"]) => self.add_a_season(),
             ("POST", ["forget"]) => self.forget(),
