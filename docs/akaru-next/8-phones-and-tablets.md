@@ -232,6 +232,10 @@ the interface (`crates/akaru-present/src/avfoundation.rs`):
   would have to draw each picture again for them.
 - mpv writes the subtitles into a second layer beside the first, in the size of the screen. They don't
   turn with a film that its file turns.
+- Subtitles bring two fonts along (`mobile/ios/subtitles.rs`): Inter, and the Chinese and Japanese
+  characters of Noto Sans SC under the same family name, so libass takes the one that has a character.
+  For any other writing it asks the system. The system would answer with PingFang for a Chinese
+  character, whose outlines the FreeType inside mpv can't read: it drew boxes.
 - Glass over a film is a blurred view of the system behind the interface. A page tells where its glass
   lies through `VideoData.frost-changed`, as on Linux.
 - iOS does not let an app decode a film while it is not on show, so mpv gives its picture up when Akaru
