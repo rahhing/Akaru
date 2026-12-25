@@ -67,6 +67,12 @@ public final class DownloadService extends Service {
         });
     }
 
+    static void showAgain() {
+        if (running != null) {
+            running.show();
+        }
+    }
+
     static void leave() {
         MAIN.post(() -> {
             wanted = false;

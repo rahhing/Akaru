@@ -84,6 +84,12 @@ public final class AkaruActivity extends NativeActivity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int asked, String[] permissions, int[] answers) {
+        super.onRequestPermissionsResult(asked, permissions, answers);
+        DownloadService.showAgain();
+    }
+
+    @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         smallWindow.leaves();

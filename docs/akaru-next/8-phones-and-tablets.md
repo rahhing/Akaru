@@ -780,7 +780,8 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
   do, and would leave Android 9 to 13 on the service anyway.
-- Akaru asks to show notifications when the first download begins. After a "no" it doesn't ask again;
+- Akaru asks to show notifications when the first download begins, and shows the one of that download
+  as soon as they are allowed (`DownloadService.showAgain`). After a "no" it doesn't ask again;
   a question that was only closed comes back with the next download. Turning on "New episodes" asks
   for the same permission. Everything else works without them. The buttons of music are shown either
   way.
