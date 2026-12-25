@@ -141,7 +141,10 @@ component PhoneEpisodes inherits Rectangle {
 
 component UprightControls inherits Rectangle {
     in property <length> picture-end;
+    in property <length> covered-from;
     out property <length> moves-end: main.y + main.height;
+    property <length> moves-height: 72px;
+    property <length> gap: 8px;
     property <length> inner: root.width - 2 * Form.margin;
     property <bool> loud: VideoData.style == PlayerStyle.big-type;
 
@@ -150,7 +153,12 @@ component UprightControls inherits Rectangle {
         height: root.height - self.y;
     }
 
+    above := Presence { open: root.covered-from >= root.moves-end - root.moves-height - root.gap; }
+    moving := Presence { open: root.covered-from >= root.moves-end; }
+
     main := VerticalLayout {
+        visible: above.mounted;
+        opacity: above.amount;
         x: Form.margin;
         y: root.picture-end + 16px;
         width: root.inner;
@@ -189,14 +197,17 @@ component UprightControls inherits Rectangle {
             }
         }
 
-        Rectangle { height: 8px; }
+        Rectangle { height: root.gap; }
 
         HorizontalLayout {
+            visible: moving.mounted;
+            opacity: moving.amount;
             alignment: center;
 
             PlayerSheet {
+                presence: moving.amount;
                 width: moves.preferred-width;
-                height: 72px;
+                height: root.moves-height;
 
                 moves := HorizontalLayout {
                     padding-left: 14px;
@@ -541,6 +552,10 @@ export component PhonePlayerPage inherits Rectangle {
     property <length> bar-and-title: VideoData.style == PlayerStyle.big-type ? 134px : 54px;
     property <length> button-height: 44px;
     property <length> offer-height: 157px;
+    property <length> offer-foot: 68px + max(8px, Form.safe.bottom);
+    property <length> offer-top: root.height - root.offer-foot - root.offer-height;
+    property <length> offer-lowered: root.offer-top < root.moves-end ? 12px : 0px;
+    property <length> moves-end;
     property <length> unlock-height: 48px;
     property <length> unlock-foot: max(24px, Form.safe.bottom);
     property <bool> offers-next: VideoData.up-next != "" && !root.menu-open;
@@ -590,6 +605,7 @@ export component PhonePlayerPage inherits Rectangle {
     }
 
     function leave-room(moves-end: length) {
+        root.moves-end = moves-end;
         PlayerTouch.free-top = !root.upright ? 0px : Form.slim ? root.picture-top + root.picture-height : moves-end;
     }
 
@@ -685,6 +701,7 @@ export component PhonePlayerPage inherits Rectangle {
         width: root.width;
         height: root.height;
         picture-end: root.picture-top + root.picture-height;
+        covered-from: root.offers-next ? root.offer-top + root.offer-lowered : root.height;
         opacity: 1 - min(0.7, touch.pulled / 300px);
     }
 
@@ -721,7 +738,7 @@ export component PhonePlayerPage inherits Rectangle {
         slot: 4;
         presence: next.amount;
         x: root.upright ? (root.width - self.width) / 2 : root.right-edge - self.width;
-        y: root.upright ? root.height - 68px - max(8px, Form.safe.bottom) - self.height : root.action-end - self.height;
+        y: root.upright ? root.height - root.offer-foot - self.height + root.offer-lowered : root.action-end - self.height;
         width: min(root.width - 24px, 400px);
         background: PlayerStage.sheet;
     }
