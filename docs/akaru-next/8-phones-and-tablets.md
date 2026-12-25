@@ -179,7 +179,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Stage and Magazine on phones | they need a wide window |
 | Discord presence | Discord offers it to desktop programs only |
 | Playing pasted web links | the helper is a program of its own, which iOS and Android do not allow. Spotlight offers to open the link in the browser |
-| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start. Settings and the match inbox call it Akaru’s folder, and it can't be removed |
+| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device becomes a library folder of each profile when that profile is opened. Settings and the match inbox call it Akaru’s folder, and it can't be removed |
 | Sharing one's own library over Akaru Link | a phone has no folders to share. It opens what a paired computer shares and joins its parties |
 | Private watching | on the desktop it hides what is played from Discord, which phones do not have |
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |

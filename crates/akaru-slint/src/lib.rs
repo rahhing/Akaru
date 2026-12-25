@@ -34,6 +34,8 @@ mod native_media;
 mod navigation;
 mod navigation_look;
 mod notifications;
+#[cfg(any(mobile, test))]
+mod own_folder;
 mod pages;
 mod picker;
 mod picture_queue;
@@ -299,7 +301,14 @@ pub fn start_session(
         system_secrets()?
     };
 
+    #[cfg(mobile)]
+    let shared_folder = (!offline).then(mobile::shared_folder).flatten();
+
     std::fs::create_dir_all(&directory).map_err(LaunchError::DataDirectory)?;
+    #[cfg(mobile)]
+    if let Some(folder) = &shared_folder {
+        std::fs::create_dir_all(folder).map_err(LaunchError::DataDirectory)?;
+    }
 
     let app = runtime.block_on(async {
         let app = App::start_with(
@@ -341,8 +350,8 @@ pub fn start_session(
             app.add_library_root(root).await?;
         }
         #[cfg(mobile)]
-        if !offline && let Some(folder) = mobile::shared_folder() {
-            keep_library_root(&app, folder).await?;
+        if let Some(folder) = &shared_folder {
+            own_folder::keep(&app, folder).await?;
         }
         #[cfg(target_os = "ios")]
         if !offline {
@@ -357,26 +366,12 @@ pub fn start_session(
         Ok::<_, LaunchError>(Arc::new(app))
     })?;
 
+    #[cfg(mobile)]
+    if let Some(folder) = shared_folder {
+        own_folder::keep_in_every_profile(&app, runtime.handle(), folder);
+    }
+
     bind_session(ui, options, video, runtime, app, offline_data)
-}
-
-#[cfg(mobile)]
-async fn keep_library_root(app: &App, folder: PathBuf) -> Result<(), LaunchError> {
-    std::fs::create_dir_all(&folder).map_err(LaunchError::DataDirectory)?;
-
-    let (kept, moved): (Vec<_>, Vec<_>) = app
-        .library_roots()?
-        .into_iter()
-        .partition(|root| root.directory == folder);
-
-    for root in moved {
-        app.remove_library_root(root.id).await?;
-    }
-    if kept.is_empty() {
-        app.add_library_root(folder).await?;
-    }
-
-    Ok(())
 }
 
 #[cfg(target_os = "ios")]
