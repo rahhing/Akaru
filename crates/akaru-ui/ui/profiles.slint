@@ -624,12 +624,13 @@ component PickerTile inherits VerticalLayout {
         }
 
         touch := TouchArea {
+            height: parent.height + (Form.touch ? root.spacing + label.height : 0px);
             mouse-cursor: pointer;
             clicked => { root.clicked(); }
         }
     }
 
-    Text {
+    label := Text {
         width: root.size;
         height: 40px;
         text: root.name;

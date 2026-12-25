@@ -1,5 +1,6 @@
 use akaru_app::{App, ProfileError, ProfilePin, SettingsTab};
 use akaru_stage::{Service, words::SERIES};
+use i_slint_core::lengths::LogicalSize;
 use slint::{ComponentHandle, Model, PhysicalSize};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
@@ -12,6 +13,7 @@ use crate::{
 const ALONE: &str = "links";
 const LOCKED: &str = "Kids";
 const PIN: &str = "4271";
+const TO_THE_NAME: f32 = 24.0;
 
 struct System<'a> {
     live: &'a Live,
@@ -154,7 +156,11 @@ fn asks_who_is_there(size: PhysicalSize) {
     assert_eq!(live.ui.get_page(), PageKind::Profiles);
     assert!(!link.get_open());
 
-    live.press_named(&format!("{LOCKED}, locked"));
+    let circle = live.named(&format!("{LOCKED}, locked")).unwrap();
+
+    live.press(
+        circle.origin + LogicalSize::new(circle.width() / 2.0, circle.height() + TO_THE_NAME),
+    );
     live.until("the question", || profiles.get_unlocking() >= 0);
     live.wait(MOVEMENT);
     live.write("Four digits", PIN);
