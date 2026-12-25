@@ -321,6 +321,10 @@ voice that can read it, unless somebody picks one for that language too.
   reads it, three voices in all, and only then does the sheet say that none answers. A voice that
   refused is passed over until Akaru is started again (`TriedVoices`), and nothing of it is stored. A
   voice somebody picked is never replaced, and neither is one that has already read a line.
+- Android reports an engine's error for `synthesizeToFile` only if the engine calls `done()` after
+  it. `SpeechEngine` therefore queues a silence of a millisecond behind each line: when the silence
+  starts and the line has not ended, the voice refused. A voice that says nothing at all within the
+  time below counts as one that refused, too.
 - An engine that has just been started lists only the voices on its servers at first, and takes its
   time for the first line. Akaru waits up to six seconds for a voice it can use and up to 25 seconds
   for that line, and says "Getting the voice ready…" when opening takes longer than most of a
