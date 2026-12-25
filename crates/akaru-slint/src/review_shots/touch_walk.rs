@@ -1649,13 +1649,8 @@ fn a_film_on_a_phone_offers_no_next_episode() {
     assert!(walk.named("Forward 10 seconds").is_some());
 }
 
-#[test]
-fn subtitles_make_room_for_the_controls_of_a_phone() {
-    if !runs_alone("subtitles_make_room_for_the_controls_of_a_phone") {
-        return;
-    }
-
-    let mut walk = Walk::new(TURNED);
+fn subtitles_make_room(size: PhysicalSize, upright: PhysicalSize) {
+    let mut walk = Walk::new(size);
     let lifted = Rc::new(Cell::new(1.0_f32));
 
     walk.settle();
@@ -1683,10 +1678,20 @@ fn subtitles_make_room_for_the_controls_of_a_phone() {
         video.set_controls_visible(true);
         walk.wait(Duration::from_millis(600));
 
-        let bar = walk.words("24:00").unwrap();
-        let end_of_the_words = walk.size.height as f32 * (1.0 - lifted.get());
+        let height = walk.size.height as f32;
+        let end_of_the_words = height * (1.0 - lifted.get());
+        let top_of_the_bar = clickables(&every_item(&walk.ui))
+            .iter()
+            .map(|clickable| clickable.rect.min_y())
+            .chain(walk.words("24:00").map(|time| time.min_y()))
+            .filter(|top| *top > height / 2.0)
+            .min_by(f32::total_cmp)
+            .unwrap();
 
-        assert!(end_of_the_words < bar.min_y(), "{style:?}: {bar:?}");
+        assert!(
+            end_of_the_words < top_of_the_bar,
+            "{style:?}: {end_of_the_words} {top_of_the_bar}"
+        );
 
         video.set_controls_visible(false);
         walk.wait(Duration::from_millis(600));
@@ -1695,10 +1700,24 @@ fn subtitles_make_room_for_the_controls_of_a_phone() {
     }
 
     walk.ui.global::<VideoData>().set_controls_visible(true);
-    walk.turn(PHONE);
+    walk.turn(upright);
     walk.wait(Duration::from_millis(600));
 
     assert_eq!(lifted.get(), 0.0);
+}
+
+#[test]
+fn subtitles_make_room_for_the_controls_of_a_phone() {
+    if runs_alone("subtitles_make_room_for_the_controls_of_a_phone") {
+        subtitles_make_room(TURNED, PHONE);
+    }
+}
+
+#[test]
+fn subtitles_make_room_for_the_controls_of_a_tablet() {
+    if runs_alone("subtitles_make_room_for_the_controls_of_a_tablet") {
+        subtitles_make_room(LAID_TABLET, TABLET);
+    }
 }
 
 #[test]

@@ -137,10 +137,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.
-- With the phone on its side the subtitles stand above the bar of the controls while it shows, and
-  lower again when it goes. The page tells which share of its height the bar covers
+- With the phone or tablet on its side the subtitles stand above the bar of the controls while it
+  shows, and lower again when it goes. The page tells which share of its height the bar covers
   (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the controls lie
-  below the picture, so the subtitles stay where they are, and so they do on a tablet and a PC.
+  below the picture, so the subtitles stay where they are, and so they do on a PC.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
 - Turning the device keeps what is open, the page of a manga, the paragraph of a book and the titles

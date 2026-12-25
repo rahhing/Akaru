@@ -77,6 +77,8 @@ export component PlayerPage inherits Rectangle {
         - list.presence * (root.list-width + root.margin - PlayerStage.side + (root.shrinks ? 56px : 16px));
     property <length> over: root.shown && root.full ? PlayerStage.ceiling : 28px;
     property <length> lowest: min(root.height - PlayerStage.floor, root.frame.y + root.frame.height - root.shrink * 20px);
+    property <length> covered: root.shown && root.full && !root.shrinks ? PlayerStage.floor : 0px;
+    property <float> lifted: root.covered / max(1px, root.height);
 
     animate shrink { duration: Motion.enter; easing: Tokens.ease-calm; }
     animate over { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -113,6 +115,10 @@ export component PlayerPage inherits Rectangle {
         if !Form.touch { VideoData.pointer-moved(x, y); }
     }
 
+    function lift() {
+        if Form.touch { VideoData.subtitles-lifted(root.lifted); }
+    }
+
     init => {
         VideoData.tight = root.tight;
         VideoData.pointer-on-controls = false;
@@ -120,7 +126,9 @@ export component PlayerPage inherits Rectangle {
         PlayerTouch.locked = false;
         root.skip-words = VideoData.skip-label;
         root.place();
+        root.lift();
     }
+    changed lifted => { root.lift(); }
     changed seen => { if Form.touch { PlayerTouch.hold-light(root.seen); } }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
     changed tight => { VideoData.tight = root.tight; }
