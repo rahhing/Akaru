@@ -128,7 +128,7 @@ final class OwnTests: StageTest {
     wait(for: "Who’s watching?", seconds: 40)
     rest(1)
     keep("start with a locked profile")
-    if let tile = find("Add profile", { $0.kind == .button }) { at(spot(of: tile)).tap() }
+    if let name = find("Add profile", { $0.kind == .staticText }) { at(spot(of: name)).tap() }
     introduce("Sasha")
     openFolders()
     keep("own folder of a second profile")
