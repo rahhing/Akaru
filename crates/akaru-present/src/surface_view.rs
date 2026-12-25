@@ -56,6 +56,10 @@ impl Canvas {
     fn take(&self, surface: View) {
         let outcome = self.output.show(surface.as_raw() as i64);
 
+        if let Err(error) = &outcome {
+            eprintln!("akaru-present: the view cannot show the video: {error}");
+        }
+
         *self.surface.lock() = Some(surface);
 
         {
