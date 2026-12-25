@@ -107,12 +107,11 @@ impl Router {
 
 #[cfg(test)]
 mod tests {
-    use akaru_player::keymap::Modifiers;
-    use slint::{ComponentHandle, platform::Key};
+    use slint::ComponentHandle;
 
     use crate::{
         NovelsData, Options,
-        keys::Pressed,
+        keys::{MOUSE_BACK, Pressed},
         navigation::{Page, Place},
         router::{Router, Video},
         screenshot::review_shots::review_window,
@@ -132,13 +131,7 @@ mod tests {
         let session = crate::start_session(&ui, &options, Video::Headless).unwrap();
         let router = &session.router;
         let novels = ui.global::<NovelsData>();
-        let back = Pressed {
-            modifiers: Modifiers {
-                alt: true,
-                ..Modifiers::default()
-            },
-            ..Pressed::plain(char::from(Key::LeftArrow))
-        };
+        let back = Pressed::plain(MOUSE_BACK);
 
         router.reset(Page::Home);
         router.open(Page::Novels);

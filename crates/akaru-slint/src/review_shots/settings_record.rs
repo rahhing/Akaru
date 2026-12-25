@@ -3,6 +3,14 @@ use std::path::Path;
 use super::review_window;
 use crate::pages::settings::record::Recorder;
 
+const KEYS_OF_A_MAC: [(&str, &str); 2] = [("⌘+[", "Alt+Left"), ("⌘+]", "Alt+Right")];
+
+fn as_on_other_systems(rows: String) -> String {
+    KEYS_OF_A_MAC
+        .iter()
+        .fold(rows, |rows, (key, other)| rows.replace(key, other))
+}
+
 fn compare(name: &str, actual: &str) -> bool {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src/pages/settings/record")
@@ -63,7 +71,7 @@ fn every_settings_row_change_and_search_matches_the_record() {
     ]);
 
     let same = [
-        compare("rows.txt", &rows.join("\n")),
+        compare("rows.txt", &as_on_other_systems(rows.join("\n"))),
         compare("changes.txt", &changes.join("\n")),
         compare("searches.txt", &recorder.record_searches()),
     ];

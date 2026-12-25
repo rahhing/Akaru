@@ -9,9 +9,9 @@ use slint::{
 };
 
 use super::{
-    Options, Pump,
+    HistoryStep, Options, Pump,
     find::{all_labelled, click, labelled, middle},
-    review_window,
+    review_window, walk_history,
 };
 use crate::{
     AppWindow, BackdropSpotlightData, FieldFocus, FocusState, HomeData, HomeRail, Ids, LibraryData,
@@ -612,15 +612,8 @@ fn a_title_reached_by_going_back_lights_the_link_it_was_opened_from_in_every_sty
     let title = Page::Title(crate::synthetic_key("1"));
     let settings = Page::Settings(akaru_app::SettingsTab::Appearance);
 
-    let step = |arrow| {
-        ui.invoke_key(
-            named(arrow).unwrap().into(),
-            false,
-            false,
-            false,
-            !cfg!(target_os = "macos"),
-            cfg!(target_os = "macos"),
-        );
+    let step = |direction| {
+        walk_history(&ui, direction);
         pump.run_for(Duration::from_millis(80));
     };
     let click = |button| {
@@ -650,12 +643,12 @@ fn a_title_reached_by_going_back_lights_the_link_it_was_opened_from_in_every_sty
 
             assert_eq!(lit(), Place::Settings.key(), "{}: settings", style.name);
 
-            step("left");
+            step(HistoryStep::Back);
 
             assert_eq!(session.router.current(), title, "{}", style.name);
             assert_eq!(lit(), link.key(), "{}: back", style.name);
 
-            step("right");
+            step(HistoryStep::Forward);
 
             assert_eq!(session.router.current(), settings, "{}", style.name);
             assert_eq!(lit(), Place::Settings.key(), "{}: forward", style.name);
