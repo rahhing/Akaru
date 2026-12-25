@@ -127,7 +127,7 @@ class StreamTest(StageTest):
         self.keep(f"sources {tab}")
         self.tap(*self.spot(self.topmost(button)))
         self.wait_for_film(0.02)
-        self.rest(0.6)
+        self.see_film()
         self.keep(f"film {tab}")
         self.press_control("Back")
         self.until("the title page", lambda: not self.shown("Seek") and self.has_sources())
