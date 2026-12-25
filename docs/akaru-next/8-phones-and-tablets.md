@@ -316,6 +316,11 @@ desktop looks and works as it did:
   its picture again and uploads it. A light that is already dark takes no time to fall
   (`Glow` in `components/glow.slint`), otherwise the row under a lifted finger would be drawn anew
   for as long as the light fades.
+- **A fade starts only when its value changes.** Slint starts an animated property over whenever
+  something it reads is touched, even when the value stays the same, and a kept drawing around it is
+  drawn anew until the fade is over. `FocusRing` therefore keeps its state in a property of its own
+  that a `changed` handler sets; before, every card that came into a library drew its ring for
+  180 ms.
 - **Long lists keep their places.** A row that leaves at the top is used for the one that comes at
   the bottom (`Slots`), and what depends on the scroll is a whole number that only changes when a
   row does (`KeptNumber`), so nothing is shaped or uploaded twice.
