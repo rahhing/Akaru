@@ -13,7 +13,9 @@ export component CompactControls inherits Rectangle {
     property <length> pad: Tokens.chip-gap;
     property <length> room: (root.width - play.width) / 2 - 2 * root.pad;
 
-    property <bool> held: close.hovered || restore.hovered || play.hovered;
+    property <bool> held: close.hovered || restore.hovered || play.hovered
+        || (cancel.visible && cancel.hovered) || (skip.visible && skip.hovered)
+        || (VideoData.can-seek && line.hovering);
     changed held => { VideoData.pointer-on-controls = root.held; }
 
     background: Overlay.dark.with-alpha(0.44);
@@ -47,7 +49,8 @@ export component CompactControls inherits Rectangle {
         PlayGlyph { }
     }
 
-    if root.next: PillButton {
+    cancel := PillButton {
+        visible: root.next;
         x: root.pad;
         width: min(root.room, Tokens.rail-width);
         height: root.button;
@@ -57,7 +60,8 @@ export component CompactControls inherits Rectangle {
         clicked => { VideoData.cancel-next(); }
     }
 
-    if root.next || VideoData.skip-label != "": PillButton {
+    skip := PillButton {
+        visible: root.next || VideoData.skip-label != "";
         x: parent.width - self.width - root.pad;
         width: min(root.room, Tokens.hero-compact-cover-width);
         height: root.button;
@@ -72,7 +76,8 @@ export component CompactControls inherits Rectangle {
         }
     }
 
-    if VideoData.can-seek: Rectangle {
+    Rectangle {
+        visible: VideoData.can-seek;
         y: parent.height - self.height + root.lift;
         height: root.short ? Tokens.button-sm : Tokens.button-lg;
         property <length> inset: max(elapsed.preferred-width, total.preferred-width) + 3 * root.pad;
@@ -83,7 +88,7 @@ export component CompactControls inherits Rectangle {
             font-size: Tokens.text-xs;
         }
 
-        SeekLine {
+        line := SeekLine {
             x: parent.inset;
             width: max(1px, parent.width - 2 * parent.inset);
             height: parent.height;

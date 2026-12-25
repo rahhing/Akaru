@@ -297,6 +297,11 @@ fn compact_player_at_320_pixels_keeps_the_buttons_and_line_apart() {
     frames(&pump, 20);
 
     let check = |x, y, expected| {
+        point(&ui, x, y);
+        frames(&pump, 2);
+
+        assert!(video.get_pointer_on_controls(), "{expected}");
+
         click(&ui, x, y);
 
         assert_eq!(action.replace(""), expected);

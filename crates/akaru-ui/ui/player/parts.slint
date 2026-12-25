@@ -126,6 +126,7 @@ export component PillButton inherits Rectangle {
     in property <bool> primary;
     in property <bool> focused;
     in property <bool> fluid: false;
+    out property <bool> hovered: touch.has-hover || touch.pressed;
     callback clicked();
 
     accessible-role: button;
@@ -195,7 +196,7 @@ export component SeekLine inherits Rectangle {
     in property <bool> previews: true;
     in property <length> rest: 5px;
     property <bool> scrubbing: touch.pressed;
-    property <bool> hovering: touch.has-hover || touch.pressed;
+    out property <bool> hovering: touch.has-hover || touch.pressed;
     property <float> pointed: clamp(touch.mouse-x / max(1px, root.width), 0, 1);
     property <float> hover-fraction: self.hovering ? root.pointed : -1;
     property <float> shown: root.scrubbing ? root.pointed : VideoData.progress;
