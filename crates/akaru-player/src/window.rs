@@ -6,6 +6,7 @@ use crate::{
 };
 
 const OUTPUT: &str = "gpu";
+const SWITCH_OF_THE_DESKTOP: &str = "taskbar-progress";
 
 #[derive(Clone)]
 pub struct WindowOutput {
@@ -32,6 +33,16 @@ impl WindowOutput {
     pub fn resize(&self, width: i32, height: i32) -> Result<(), PlayerError> {
         self.core
             .set_property("android-surface-size", &format!("{width}x{height}"))
+    }
+
+    pub fn draw_again(&self) -> Result<(), PlayerError> {
+        let is_on = self
+            .core
+            .get_property_node(SWITCH_OF_THE_DESKTOP)
+            .is_ok_and(|value| value == NodeValue::Flag(true));
+
+        self.core
+            .set_property(SWITCH_OF_THE_DESKTOP, if is_on { "no" } else { "yes" })
     }
 
     pub fn release(&self) -> Result<(), PlayerError> {
