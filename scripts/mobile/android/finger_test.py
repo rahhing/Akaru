@@ -39,6 +39,7 @@ class FingerTest(unittest.TestCase):
     def tearDown(self):
         crashes = self.crashes()
 
+        self.turn(UPRIGHT)
         self.end_the_app()
         self.assertEqual(crashes, "", "the app ended by itself")
 
@@ -81,6 +82,15 @@ class FingerTest(unittest.TestCase):
     @property
     def top(self):
         return self.screen.y + 110
+
+    @property
+    def page(self):
+        return Frame(
+            self.screen.width * 0.2,
+            self.screen.height * 0.25,
+            self.screen.width * 0.6,
+            self.screen.height * 0.5,
+        )
 
     @property
     def things(self):
