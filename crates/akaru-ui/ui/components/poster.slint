@@ -374,7 +374,9 @@ export component PosterRail inherits Rectangle {
 
     changed reset-scroll-key => { strip.scroll-to(0px); }
 
-    leftmost := KeptNumber { exact: floor(-strip.content-x / root.pitch); }
+    leftmost := KeptNumber { exact: floor((root.gap - strip.bleed - strip.content-x) / root.pitch); }
+
+    rightmost := KeptNumber { exact: ceil((root.width + strip.bleed - strip.content-x) / root.pitch) - 1; }
 
     Timer {
         interval: Tokens.carousel-interval;
@@ -406,7 +408,7 @@ export component PosterRail inherits Rectangle {
         for poster[index] in root.posters: PosterCard {
             property <int> column: floor((index - root.skipped) / root.lanes);
 
-            near: self.column >= leftmost.number - 1 && self.column <= leftmost.number + root.visible-count + 1;
+            near: self.column >= leftmost.number && self.column <= rightmost.number;
             empty-icon: root.empty-icon;
             x: round(self.column * root.pitch / 1px) * 1px;
             y: mod(max(0, index - root.skipped), root.lanes) * (root.card-height + root.lane-gap);
