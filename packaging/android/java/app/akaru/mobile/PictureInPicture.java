@@ -127,7 +127,7 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
     void started() {
         stopped = false;
 
-        if (small && STAYS_WITHOUT_A_SURFACE) {
+        if (STAYS_WITHOUT_A_SURFACE && activity.isInMultiWindowMode()) {
             askForASurface();
         }
 
