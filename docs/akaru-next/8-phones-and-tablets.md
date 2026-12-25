@@ -637,6 +637,10 @@ which shape the window gets, where the picture lies in the player, and what the 
   film too small otherwise.
 - The surface of the window may be gone when Android says that the small window ended. Handing it on
   then ends the app, so `AkaruActivity.catchUp` asks first.
+- Android 9 and 10 give a small window a shadow, make its surface larger by 27 pixels on every side for
+  it, and never take that back. Slint fills the whole surface, so everything stayed 5 percent too large
+  afterwards. `AkaruActivity` lays its root view far below its place (`setTranslationZ`): then there is
+  no shadow and no edge.
 - Somebody can forbid small windows for one app, and some makers do it for every new app. The button
   then opens the page of the system where it is allowed, or the page of the app if a maker left the
   first one out.

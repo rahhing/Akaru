@@ -31,6 +31,7 @@ public final class AkaruActivity extends NativeActivity {
     private static final String SLINT_INPUT = "dev.slint.android.SlintInputView";
     private static final Set<String> SCHEMES = Set.of("akaru", "akaru-link");
     private static final String AS_A_TAB = "android.support.customtabs.extra.SESSION";
+    private static final float WITHOUT_A_SHADOW = -1000;
 
     @SuppressWarnings("deprecation")
     private static final int WITHOUT_BARS = View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -66,6 +67,7 @@ public final class AkaruActivity extends NativeActivity {
         nameFolders();
         DeviceState.follow(this);
         super.onCreate(state);
+        getWindow().getDecorView().setTranslationZ(WITHOUT_A_SHADOW);
         smallWindow.show(VideoSurface.attach(this));
     }
 
