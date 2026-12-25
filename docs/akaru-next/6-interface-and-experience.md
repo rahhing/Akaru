@@ -550,6 +550,14 @@ Over live video both desktop presenters blur only those shapes, with a quarter-r
 Gaussian filter that follows each shape and its strength as it moves. Over a still picture or
 software video the window blurs them itself. The fill also reads well without any blur. When the
 film shrinks beside the episode list, a blurred and darkened copy of it fills the space behind.
+While anything lies over the film, the presenters keep mpv's last picture in a texture. A step of
+an animation only composes that texture again; mpv draws when the film, the window size or the
+colour output changes. The place of the film and its glass shapes reach the video thread when the
+window draws, once per picture, so film and controls show the same step.
+
+In the player, never put a changing size on a rounded clip and never fade a piece as large as the
+window: both cost a new window-sized layer per picture. Each glass piece fades by itself, and what
+only the software path needs is left out when there is no still.
 
 Desktop menus, dropdown lists, sheets, drawers, toasts and tooltips share one surface, `Popout`:
 `paper` at 62 % over a 28 px live backdrop blur, a 1 px `ink` border at 12 %, and a soft black

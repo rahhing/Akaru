@@ -160,8 +160,7 @@ export component PlayerPage inherits Rectangle {
             backdrop-blur: 64px;
         }
 
-        Rectangle {
-            visible: !VideoData.pip-active;
+        if VideoData.still.width > 0 && !VideoData.pip-active: Rectangle {
             x: root.frame.x;
             y: root.frame.y;
             width: root.frame.width;
@@ -238,7 +237,6 @@ export component PlayerPage inherits Rectangle {
 
         if root.full: StyledControls {
             visible: root.presence > 0;
-            opacity: root.presence;
             width: root.width;
             height: root.height;
             presence: root.presence;
@@ -306,7 +304,6 @@ export component PlayerPage inherits Rectangle {
         next := UpNextCard {
             visible: root.next-presence > 0;
             presence: root.next-presence;
-            opacity: root.next-presence;
             x: root.right-edge - self.width + (1 - root.next-presence) * (Motion.on ? 24px : 0px);
             y: max(4px, root.lowest - self.height - 6px);
             width: clamp(root.width - 32px, 0px, 432px);

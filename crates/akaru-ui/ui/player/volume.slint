@@ -250,7 +250,6 @@ export component VolumeStrip inherits VolumeReveal {
         visible: root.presence > 0;
         slot: root.slot;
         presence: root.presence;
-        opacity: root.presence;
     }
 
     zone := TouchArea {
@@ -309,7 +308,6 @@ export component VolumeColumn inherits VolumeReveal {
             visible: root.presence > 0;
             slot: root.slot;
             presence: root.presence;
-            opacity: root.presence;
             y: (1 - root.presence) * Motion.rise;
             height: root.tall;
             border-radius: 36px;

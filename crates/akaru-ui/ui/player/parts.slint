@@ -17,11 +17,12 @@ export component Glass inherits Rectangle {
         ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
         : {};
 
+    opacity: root.presence;
     border-radius: self.height / 2;
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.13);
     background: PlayerStage.glass;
-    backdrop-blur: root.presence * PlayerStage.blur;
+    backdrop-blur: PlayerStage.blur > 0px ? root.presence * PlayerStage.blur : 0px;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: Overlay.dark.with-alpha(0.5);

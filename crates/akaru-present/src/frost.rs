@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use akaru_player::GlTarget;
 use glow::HasContext;
 
 const FINE_DOWNSAMPLE: i32 = 4;
@@ -122,6 +123,33 @@ pub(crate) struct FrostFrame {
     pub(crate) format: u32,
 }
 
+impl FrostFrame {
+    fn target(self) -> GlTarget {
+        gl_target(self.framebuffer, self.size)
+    }
+}
+
+fn gl_target(framebuffer: Option<glow::NativeFramebuffer>, [width, height]: [i32; 2]) -> GlTarget {
+    GlTarget {
+        framebuffer: framebuffer.map_or(0, |framebuffer| framebuffer.0.get() as i32),
+        width,
+        height,
+        flip_y: true,
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Effects<'a> {
+    pub(crate) placed: Option<VideoFrame>,
+    pub(crate) regions: &'a [FrostRegion],
+}
+
+impl Effects<'_> {
+    fn is_empty(self) -> bool {
+        self.placed.is_none() && self.regions.is_empty()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Rect {
     left: i32,
@@ -219,6 +247,7 @@ impl Placement {
         }
 
         let [width, height] = frame.size.map(|edge| edge as f32);
+
         let source_per_pixel = (width / video.width).min(height / video.height);
         let left = video.x - frame.origin[0];
         let top = height - (video.y - frame.origin[1]);
@@ -236,6 +265,7 @@ impl Placement {
 
     fn surround(&self, frame: FrostFrame) -> Sample {
         let [right, top] = frame.size;
+
         let whole = Rect {
             left: 0,
             bottom: 0,
@@ -634,8 +664,46 @@ impl Drop for Pipeline {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct FilmShape {
+    size: [i32; 2],
+    format: u32,
+}
+
+impl From<FrostFrame> for FilmShape {
+    fn from(frame: FrostFrame) -> Self {
+        Self {
+            size: frame.size,
+            format: frame.format,
+        }
+    }
+}
+
+struct Film {
+    target: Target,
+    surround: Target,
+    drawn: Option<FilmShape>,
+    surround_drawn: bool,
+}
+
+impl Film {
+    fn new(gl: &Rc<glow::Context>) -> Result<Self, FrostError> {
+        Ok(Self {
+            target: Target::new(gl)?,
+            surround: Target::new(gl)?,
+            drawn: None,
+            surround_drawn: false,
+        })
+    }
+
+    fn holds(&self, frame: FrostFrame) -> bool {
+        self.drawn == Some(frame.into())
+    }
+}
+
 struct VideoFrost {
     pipeline: Pipeline,
+    film: Film,
     captures: Vec<Target>,
     reduced: Target,
     scratch: Target,
@@ -647,6 +715,7 @@ impl VideoFrost {
     fn new(gl: &Rc<glow::Context>) -> Result<Self, FrostError> {
         Ok(Self {
             pipeline: Pipeline::new(gl)?,
+            film: Film::new(gl)?,
             captures: Vec::new(),
             reduced: Target::new(gl)?,
             scratch: Target::new(gl)?,
@@ -724,6 +793,51 @@ impl VideoFrost {
         self.scratch.reserve(sample.reduced_size(), format)
     }
 
+    fn film_target(&mut self, frame: FrostFrame) -> Result<GlTarget, FrostError> {
+        self.film.drawn = None;
+        self.film.surround_drawn = false;
+        self.film.target.reserve(frame.size, frame.format)?;
+
+        Ok(gl_target(Some(self.film.target.framebuffer), frame.size))
+    }
+
+    fn copy_film(&self, frame: FrostFrame) {
+        let gl = &self.pipeline.gl;
+        let [width, height] = frame.size;
+
+        unsafe {
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.film.target.framebuffer));
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, frame.framebuffer);
+            gl.blit_framebuffer(
+                0,
+                0,
+                width,
+                height,
+                0,
+                0,
+                width,
+                height,
+                glow::COLOR_BUFFER_BIT,
+                glow::NEAREST,
+            );
+        }
+    }
+
+    fn compose(&mut self, frame: FrostFrame, effects: Effects<'_>) -> Result<(), FrostError> {
+        self.begin(frame);
+
+        match effects
+            .placed
+            .and_then(|video| Placement::new(video, frame))
+        {
+            Some(placement) => self.place(frame, &placement)?,
+            None => self.copy_film(frame),
+        }
+
+        self.check_copy(frame)?;
+        self.draw(frame, effects.regions)
+    }
+
     fn use_program(&self) {
         let gl = &self.pipeline.gl;
 
@@ -733,24 +847,36 @@ impl VideoFrost {
         }
     }
 
-    fn place(&mut self, frame: FrostFrame, video: VideoFrame) -> Result<(), FrostError> {
-        let Some(placement) = Placement::new(video, frame) else {
-            return Ok(());
-        };
+    fn place(&mut self, frame: FrostFrame, placement: &Placement) -> Result<(), FrostError> {
         let surround = placement.surround(frame);
 
-        self.begin(frame);
-        self.reserve_blur(&surround, frame.format)?;
-        self.copy(0, surround.crop, frame)?;
-        self.check_copy(frame)?;
+        if !self.film.surround_drawn {
+            self.film
+                .surround
+                .reserve(surround.reduced_size(), frame.format)?;
+            self.scratch
+                .reserve(surround.reduced_size(), frame.format)?;
+        }
+
         self.use_program();
 
-        let capture = &self.captures[0];
+        if !self.film.surround_drawn {
+            self.pipeline.filter(
+                &self.film.target,
+                &self.film.surround,
+                &self.scratch,
+                &surround,
+            );
+            self.film.surround_drawn = true;
+        }
 
-        self.pipeline
-            .filter(capture, &self.reduced, &self.scratch, &surround);
-        self.pipeline
-            .place(capture, &self.reduced, &placement, &surround, frame);
+        self.pipeline.place(
+            &self.film.target,
+            &self.film.surround,
+            placement,
+            &surround,
+            frame,
+        );
         Ok(())
     }
 
@@ -806,43 +932,62 @@ impl FrostPass {
         self.blur.as_ref().is_some_and(Result::is_err)
     }
 
-    pub(crate) fn draw(
+    pub(crate) fn draw<E>(
         &mut self,
         gl: &Rc<glow::Context>,
         frame: FrostFrame,
-        video: Option<VideoFrame>,
-        regions: &[FrostRegion],
-    ) {
-        if (regions.is_empty() && video.is_none())
-            || frame.size.iter().any(|&edge| edge <= 0)
-            || self.blur.as_ref().is_some_and(Result::is_err)
-        {
-            return;
+        effects: Effects<'_>,
+        film_changed: bool,
+        draw_film: impl Fn(GlTarget) -> Result<(), E>,
+    ) -> Result<(), E> {
+        if effects.is_empty() || frame.size.iter().any(|&edge| edge <= 0) {
+            self.forget_film();
+            return draw_film(frame.target());
         }
 
         unsafe { gl.active_texture(glow::TEXTURE0) };
 
-        let result = match self.blur.get_or_insert_with(|| VideoFrost::new(gl)) {
-            Ok(blur) => video
-                .map_or(Ok(()), |video| blur.place(frame, video))
-                .and_then(|()| blur.draw(frame, regions)),
-            Err(FrostError::UnsupportedContext) => return,
-            Err(_) => Ok(()),
+        let Ok(blur) = self.blur.get_or_insert_with(|| VideoFrost::new(gl)) else {
+            return draw_film(frame.target());
         };
 
-        if let Err(error) = result {
-            self.blur = Some(Err(error));
+        if film_changed || !blur.film.holds(frame) {
+            match blur.film_target(frame) {
+                Ok(target) => {
+                    draw_film(target)?;
+                    blur.film.drawn = Some(frame.into());
+                }
+                Err(error) => {
+                    self.blur = Some(Err(error));
+                    return draw_film(frame.target());
+                }
+            }
         }
 
+        let composed = blur.compose(frame, effects);
+
         unsafe {
-            gl.bind_texture(glow::TEXTURE_2D, None);
             gl.active_texture(glow::TEXTURE1);
             gl.bind_texture(glow::TEXTURE_2D, None);
             gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, None);
             gl.bind_vertex_array(None);
             gl.use_program(None);
             gl.bind_framebuffer(glow::FRAMEBUFFER, frame.framebuffer);
             gl.viewport(0, 0, frame.size[0], frame.size[1]);
+        }
+
+        if let Err(error) = composed {
+            self.blur = Some(Err(error));
+            return draw_film(frame.target());
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn forget_film(&mut self) {
+        if let Some(Ok(blur)) = &mut self.blur {
+            blur.film.drawn = None;
         }
     }
 }
@@ -912,5 +1057,252 @@ mod tests {
         assert_eq!(half.strength, 0.5);
         assert!(Sample::new(region(0.0), WINDOW).is_none());
         assert_eq!(Sample::new(region(1.4), WINDOW).unwrap().strength, 1.0);
+    }
+
+    #[cfg(target_os = "linux")]
+    mod drawing {
+        use std::{cell::RefCell, convert::Infallible, ffi::c_void, num::NonZeroU32, rc::Rc};
+
+        use akaru_player::GlTarget;
+        use glow::HasContext;
+        use khronos_egl as egl;
+
+        use super::super::{Effects, FrostFrame, FrostPass, FrostRegion, Target, VideoFrame};
+
+        const PLATFORM_SURFACELESS: egl::Enum = 0x31dd;
+        const SIZE: [i32; 2] = [640, 360];
+        const FILM: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
+        const FILM_PIXEL: [u8; 4] = [0, 255, 0, 255];
+
+        struct Stage {
+            gl: Rc<glow::Context>,
+            window: Target,
+            frost: FrostPass,
+            drawn: RefCell<Vec<GlTarget>>,
+            api: egl::DynamicInstance<egl::EGL1_5>,
+            display: egl::Display,
+            context: egl::Context,
+        }
+
+        impl Stage {
+            fn open() -> Option<Self> {
+                let api = unsafe { egl::DynamicInstance::<egl::EGL1_5>::load_required() }.ok()?;
+                let display = unsafe {
+                    api.get_platform_display(
+                        PLATFORM_SURFACELESS,
+                        egl::DEFAULT_DISPLAY,
+                        &[egl::ATTRIB_NONE],
+                    )
+                }
+                .ok()?;
+
+                api.initialize(display).unwrap();
+                api.bind_api(egl::OPENGL_API).unwrap();
+
+                let config = api
+                    .choose_first_config(
+                        display,
+                        &[
+                            egl::SURFACE_TYPE,
+                            egl::PBUFFER_BIT,
+                            egl::RENDERABLE_TYPE,
+                            egl::OPENGL_BIT,
+                            egl::NONE,
+                        ],
+                    )
+                    .unwrap()
+                    .unwrap();
+                let context = api
+                    .create_context(
+                        display,
+                        config,
+                        None,
+                        &[
+                            egl::CONTEXT_MAJOR_VERSION,
+                            3,
+                            egl::CONTEXT_MINOR_VERSION,
+                            3,
+                            egl::NONE,
+                        ],
+                    )
+                    .unwrap();
+
+                api.make_current(display, None, None, Some(context))
+                    .unwrap();
+
+                let gl = Rc::new(unsafe {
+                    glow::Context::from_loader_function(|name| {
+                        api.get_proc_address(name)
+                            .map_or(std::ptr::null(), |function| function as *const c_void)
+                    })
+                });
+                let mut window = Target::new(&gl).unwrap();
+
+                window.reserve(SIZE, glow::RGBA8).unwrap();
+
+                Some(Self {
+                    gl,
+                    window,
+                    frost: FrostPass::default(),
+                    drawn: RefCell::default(),
+                    api,
+                    display,
+                    context,
+                })
+            }
+
+            fn draw(&mut self, size: [i32; 2], effects: Effects<'_>, film_changed: bool) {
+                let frame = FrostFrame {
+                    framebuffer: Some(self.window.framebuffer),
+                    size,
+                    origin: [0.0; 2],
+                    format: glow::RGBA8,
+                };
+                let (gl, drawn) = (&self.gl, &self.drawn);
+
+                let done = self.frost.draw(gl, frame, effects, film_changed, |target| {
+                    drawn.borrow_mut().push(target);
+                    unsafe {
+                        gl.bind_framebuffer(
+                            glow::FRAMEBUFFER,
+                            NonZeroU32::new(target.framebuffer as u32).map(glow::NativeFramebuffer),
+                        );
+                        gl.clear_color(FILM[0], FILM[1], FILM[2], FILM[3]);
+                        gl.clear(glow::COLOR_BUFFER_BIT);
+                    }
+                    Ok::<_, Infallible>(())
+                });
+
+                assert!(done.is_ok());
+                assert!(!self.frost.failed());
+            }
+
+            fn pixel(&self, x: i32, y: i32) -> [u8; 4] {
+                let mut pixel = [0; 4];
+
+                unsafe {
+                    self.gl
+                        .bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.window.framebuffer));
+                    self.gl.read_pixels(
+                        x,
+                        y,
+                        1,
+                        1,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        glow::PixelPackData::Slice(Some(&mut pixel)),
+                    );
+                }
+
+                pixel
+            }
+
+            fn films(&self) -> usize {
+                self.drawn.borrow().len()
+            }
+        }
+
+        impl Drop for Stage {
+            fn drop(&mut self) {
+                self.frost = FrostPass::default();
+
+                let _ = self.api.destroy_context(self.display, self.context);
+            }
+        }
+
+        fn moved(shrink: f32) -> Effects<'static> {
+            Effects {
+                placed: Some(VideoFrame {
+                    x: 60.0 * shrink,
+                    y: 40.0 * shrink,
+                    width: 640.0 - 240.0 * shrink,
+                    height: 360.0 - 135.0 * shrink,
+                    radius: 18.0 * shrink,
+                }),
+                regions: &[],
+            }
+        }
+
+        #[test]
+        fn moving_the_film_draws_it_once() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+
+            for step in 0..12 {
+                stage.draw(SIZE, moved(step as f32 / 11.0), false);
+            }
+
+            assert_eq!(stage.films(), 1);
+            assert_eq!(stage.pixel(200, 200), FILM_PIXEL);
+            assert!(stage.pixel(620, 20)[1] < 120);
+        }
+
+        #[test]
+        fn a_new_picture_or_a_new_size_draws_the_film_again() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+
+            stage.draw(SIZE, moved(0.5), false);
+            stage.draw(SIZE, moved(0.6), true);
+
+            assert_eq!(stage.films(), 2);
+
+            stage.draw([320, 180], moved(0.6), false);
+            stage.draw([320, 180], moved(0.7), false);
+
+            assert_eq!(stage.films(), 3);
+
+            let last = *stage.drawn.borrow().last().unwrap();
+
+            assert_eq!((last.width, last.height), (320, 180));
+        }
+
+        #[test]
+        fn a_film_without_effects_goes_straight_to_the_window() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+            let window = stage.window.framebuffer.0.get() as i32;
+
+            stage.draw(SIZE, moved(0.5), false);
+            stage.draw(SIZE, Effects::default(), false);
+
+            assert_eq!(stage.drawn.borrow()[1].framebuffer, window);
+            assert_eq!(stage.pixel(620, 20), FILM_PIXEL);
+
+            stage.draw(SIZE, moved(0.5), false);
+
+            assert_eq!(stage.films(), 3);
+            assert_ne!(stage.drawn.borrow()[2].framebuffer, window);
+        }
+
+        #[test]
+        fn a_glass_panel_over_a_resting_film_keeps_the_film_around_it() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+            let regions = [FrostRegion {
+                x: 400.0,
+                y: 40.0,
+                width: 200.0,
+                height: 200.0,
+                radius: 20.0,
+                scale: 1.0,
+                strength: 1.0,
+            }];
+            let effects = Effects {
+                placed: None,
+                regions: &regions,
+            };
+
+            stage.draw(SIZE, effects, false);
+            stage.draw(SIZE, effects, false);
+
+            assert_eq!(stage.films(), 1);
+            assert_eq!(stage.pixel(20, 20), FILM_PIXEL);
+            assert!(stage.pixel(500, 220)[1] > 200);
+        }
     }
 }

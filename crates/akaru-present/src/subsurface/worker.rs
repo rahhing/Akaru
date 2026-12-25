@@ -9,7 +9,7 @@ use std::{
 };
 
 use akaru_player::{
-    Completion, GlRenderContext, GlRenderOptions, GlTarget, PlayerSession,
+    Completion, GlRenderContext, GlRenderOptions, PlayerSession,
     display::{
         ContentInfo, DisplayCapabilities, DisplayMatchSettings, DisplayMode, DolbyVisionMode,
         DynamicRange, decide,
@@ -18,9 +18,9 @@ use akaru_player::{
 use wayland_client::EventQueue;
 
 use crate::{
-    frost::{FrostFrame, FrostPass, FrostRegion, VideoFrame},
+    frost::{Effects, FrostFrame, FrostPass},
     subsurface::{
-        Geometry, Shared, SubsurfaceError,
+        Geometry, Scene, Shared, SubsurfaceError,
         egl::EglWindow,
         protocol::{QueueState, Surface},
     },
@@ -88,8 +88,7 @@ pub(super) fn run(
     let mut worker = Worker {
         gl,
         frost: FrostPass::default(),
-        frost_regions: None,
-        video_frame: None,
+        scene: Scene::default(),
         geometry: None,
         mapped: false,
         color: OutputColor::default(),
@@ -200,8 +199,7 @@ impl OutputColor {
 struct Worker {
     gl: Rc<glow::Context>,
     frost: FrostPass,
-    frost_regions: Option<Arc<[FrostRegion]>>,
-    video_frame: Option<VideoFrame>,
+    scene: Scene,
     geometry: Option<Geometry>,
     mapped: bool,
     color: OutputColor,
@@ -225,12 +223,7 @@ impl Worker {
         let desired = hdr_target(egl, state, session, &control.settings);
         let color_ready = self.color.synchronize(desired, session)?;
         let geometry_changed = self.geometry != control.geometry;
-        let frost_changed = match (&self.frost_regions, &control.frost_regions) {
-            (Some(current), Some(requested)) => !Arc::ptr_eq(current, requested),
-            (None, None) => false,
-            _ => true,
-        };
-        let moved = self.video_frame != control.video_frame;
+        let scene_changed = self.scene != control.scene;
         let has_update = render.update().new_frame;
 
         let Some(geometry) = control.geometry else {
@@ -239,8 +232,7 @@ impl Worker {
                 self.mapped = false;
             }
             self.geometry = None;
-            self.frost_regions = None;
-            self.video_frame = None;
+            self.scene = Scene::default();
             return skip_if_updated(render, has_update);
         };
 
@@ -249,8 +241,7 @@ impl Worker {
         }
         if !(has_update
             || geometry_changed
-            || frost_changed
-            || moved
+            || scene_changed
             || !self.mapped
             || self.color.needs_commit)
         {
@@ -268,20 +259,10 @@ impl Worker {
         let next = has_update.then(|| render.next_frame()).flatten();
         let new_frame = next.is_some_and(|frame| !frame.redraw && !frame.repeat);
 
-        render
-            .render_with_format(
-                GlTarget {
-                    framebuffer: 0,
-                    width: geometry.pixel_width,
-                    height: geometry.pixel_height,
-                    flip_y: true,
-                },
-                egl.format(),
-            )
-            .map_err(SubsurfaceError::RenderFrame)?;
+        let film_changed = has_update || geometry_changed || self.color.needs_commit;
 
-        if control.frost_regions.is_some() || control.video_frame.is_some() {
-            self.frost.draw(
+        self.frost
+            .draw(
                 &self.gl,
                 FrostFrame {
                     framebuffer: None,
@@ -289,10 +270,14 @@ impl Worker {
                     origin: geometry.pixel_origin.map(|edge| edge as f32),
                     format: egl.format() as u32,
                 },
-                control.video_frame,
-                control.frost_regions.as_deref().unwrap_or_default(),
-            );
-        }
+                Effects {
+                    placed: control.scene.video_frame,
+                    regions: control.scene.frost_regions.as_deref().unwrap_or_default(),
+                },
+                film_changed,
+                |target| render.render_with_format(target, egl.format()),
+            )
+            .map_err(SubsurfaceError::RenderFrame)?;
 
         if self.color.needs_commit
             && let Some(color) = &surface.color
@@ -306,12 +291,13 @@ impl Worker {
         }
 
         egl.swap()?;
-        render.report_swap();
+        if film_changed {
+            render.report_swap();
+        }
 
         self.mapped = true;
         self.geometry = Some(geometry);
-        self.frost_regions = control.frost_regions;
-        self.video_frame = control.video_frame;
+        self.scene = control.scene;
         self.color.needs_commit = false;
 
         let mut status = shared.status.lock();

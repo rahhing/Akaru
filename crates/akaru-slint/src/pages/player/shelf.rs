@@ -13,6 +13,7 @@ use tokio::task::AbortHandle;
 use super::{PlayerController, Prepared, Remote, up_next};
 use crate::{
     PlayerEpisode, SettingsData, VideoData,
+    diff_model::sync_rows,
     navigation::PlayRequest,
     pages::title::{season_index, watched_episode},
     playback,
@@ -454,20 +455,22 @@ impl PlayerController {
                 }
             })
             .collect();
-        let rows = Rc::new(VecModel::from(rows));
+        let seasons: Vec<SharedString> = groups
+            .iter()
+            .map(|group| group.name.as_str().into())
+            .collect();
+        let shown = self.shelf.rows.borrow().clone();
 
         self.shelf.season.set(season);
         self.shelf.listed.replace(listed);
-        self.shelf.rows.replace(rows.clone());
 
-        data.set_seasons(ModelRc::new(VecModel::from(
-            groups
-                .iter()
-                .map(|group| SharedString::from(group.name.as_str()))
-                .collect::<Vec<_>>(),
-        )));
+        sync_rows(&shown, &rows);
+
+        if !data.get_seasons().iter().eq(seasons.iter().cloned()) {
+            data.set_seasons(ModelRc::new(VecModel::from(seasons)));
+        }
         data.set_season(i32::try_from(season).unwrap_or_default());
-        data.set_episodes(rows.into());
+        data.set_episodes(shown.into());
         data.set_current_episode(
             current
                 .and_then(|index| i32::try_from(index).ok())
