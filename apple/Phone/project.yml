@@ -51,7 +51,7 @@ targets:
             CFBundleURLSchemes: [akaru, akaru-link]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSLocalNetworkUsageDescription: Connect to media servers on your network.
+        NSLocalNetworkUsageDescription: Connect to media servers and to your own computers with Akaru on your network.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInMedia: true
           NSAllowsLocalNetworking: true
