@@ -28,11 +28,27 @@ use crate::{
     diff_model::sync_rows,
     navigation::{Page, PlayRequest},
     pages::Context,
+    resting::{self, Stay},
     router::Router,
 };
 
 const HEARTBEAT: Duration = Duration::from_secs(4);
 const START_RETRY: Duration = Duration::from_secs(8);
+
+#[derive(Clone, Copy)]
+struct Pace {
+    look: Duration,
+    ask_peers: Duration,
+}
+
+const QUICK: Pace = Pace {
+    look: PARTY_TICK,
+    ask_peers: HEARTBEAT,
+};
+const CALM: Pace = Pace {
+    look: Duration::from_secs(4),
+    ask_peers: Duration::from_secs(30),
+};
 
 pub struct LinkUi {
     ctx: Rc<Context>,
@@ -128,23 +144,103 @@ impl LinkUi {
             }
         });
 
+        resting::follow(
+            ctx.app.device(),
+            Rc::downgrade(&link),
+            |link, stay| match stay {
+                Stay::Left if link.rests() => link.rest(),
+                Stay::Left => {}
+                Stay::Back => link.sync(),
+            },
+        );
+
         link.sync();
 
         link
     }
 
-    fn watch(&self, enabled: bool) {
-        if enabled == self.timer.running() {
-            return;
+    fn is_needed(&self) -> bool {
+        let state = self.state.borrow();
+
+        state.party.is_some()
+            || state.pairing.is_some()
+            || state.joining.is_some()
+            || state
+                .link
+                .as_ref()
+                .is_some_and(|link| link.party().is_some())
+    }
+
+    fn rests(&self) -> bool {
+        self.ctx.app.device().condition().away && !self.is_needed() && !self.plays_from_a_peer()
+    }
+
+    fn plays_from_a_peer(&self) -> bool {
+        self.router.upgrade().is_some_and(|router| {
+            matches!(router.current(), Page::Player(PlayRequest::PeerFile { .. }))
+        })
+    }
+
+    fn rest(&self) {
+        self.timer.stop();
+        self.abort_requests();
+        self.start_retry.set(None);
+
+        let mut state = self.state.borrow_mut();
+
+        state.link = None;
+        state.last_probe = None;
+        drop(state);
+
+        self.ctx.app.close_link();
+    }
+
+    fn pace(&self) -> Pace {
+        let device = self.ctx.app.device();
+        let looked_at = self
+            .ctx
+            .ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<LinkData>().get_open());
+        let plays = self
+            .router
+            .upgrade()
+            .is_some_and(|router| matches!(router.current(), Page::Player(_)));
+
+        if !device.is_handheld() || looked_at || self.is_needed() || !self.connected() {
+            return QUICK;
         }
+
+        let condition = device.condition();
+
+        Pace {
+            look: if plays {
+                QUICK.look
+            } else {
+                condition.pause_between_refreshes(CALM.look)
+            },
+            ask_peers: condition.pause_between_refreshes(CALM.ask_peers),
+        }
+    }
+
+    fn watch(&self, enabled: bool) {
         if !enabled {
             self.timer.stop();
             return;
         }
 
+        let interval = self.pace().look;
+
+        if self.timer.running() {
+            if self.timer.interval() != interval {
+                self.timer.set_interval(interval);
+            }
+            return;
+        }
+
         let weak = self.me.clone();
 
-        self.timer.start(TimerMode::Repeated, PARTY_TICK, move || {
+        self.timer.start(TimerMode::Repeated, interval, move || {
             if let Some(link) = weak.upgrade() {
                 link.tick();
             }
@@ -183,9 +279,12 @@ impl LinkUi {
         }
 
         ui.global::<LinkData>().set_enabled(enabled);
-        self.watch(enabled);
 
-        if !enabled {
+        let runs = enabled && !self.rests();
+
+        self.watch(runs);
+
+        if !runs {
             return;
         }
         if let Some(link) = active {
@@ -214,6 +313,10 @@ impl LinkUi {
                     return;
                 };
 
+                if link.rests() {
+                    link.rest();
+                    return;
+                }
                 if let Err(error) = result {
                     link.status(&crate::text::explain(&error));
                 }
@@ -237,6 +340,7 @@ impl LinkUi {
             data.set_status("".into());
         }
         data.set_open(true);
+        self.watch(!self.rests());
 
         let link = self.state.borrow().link.clone();
 
@@ -289,11 +393,7 @@ impl LinkUi {
         self.close();
         self.clear_party(ui);
 
-        for task in [&self.probes, &self.party_request, &self.library_request] {
-            if let Some(task) = task.borrow_mut().take() {
-                task.abort();
-            }
-        }
+        self.abort_requests();
 
         *self.state.borrow_mut() = State::default();
 
@@ -306,6 +406,14 @@ impl LinkUi {
         data.set_files(ModelRc::default());
         data.set_library("".into());
         data.set_tab(0);
+    }
+
+    fn abort_requests(&self) {
+        for task in [&self.probes, &self.party_request, &self.library_request] {
+            if let Some(task) = task.borrow_mut().take() {
+                task.abort();
+            }
+        }
     }
 
     fn reclaim(&self, ui: &AppWindow) {
@@ -324,6 +432,10 @@ impl LinkUi {
     }
 
     fn tick(&self) {
+        if self.rests() {
+            self.rest();
+            return;
+        }
         if !self.connected() {
             self.sync();
         }
@@ -354,16 +466,18 @@ impl LinkUi {
         self.render_pairing(&ui);
         self.poll_peers(&link);
         self.poll_party(&ui, &link);
+        self.watch(true);
     }
 
     fn poll_peers(&self, link: &Arc<Link>) {
+        let ask_again_after = self.pace().ask_peers;
         let mut state = self.state.borrow_mut();
         let devices = link.devices();
 
         let changed = state.devices != devices;
         let due = state
             .last_probe
-            .is_none_or(|last| last.elapsed() >= HEARTBEAT);
+            .is_none_or(|last| last.elapsed() >= ask_again_after);
 
         if !changed && !due {
             return;

@@ -273,6 +273,21 @@ impl MpvHandle {
         MpvErrorCode::check(status)
     }
 
+    #[cfg(target_os = "android")]
+    pub(crate) fn set_property(&self, name: &str, value: &str) -> Result<(), PlayerError> {
+        let c_name = c_string(name, "property name")?;
+        let c_value = c_string(value, "property value")?;
+
+        let status = unsafe {
+            sys::mpv_set_property_string(self.as_ptr(), c_name.as_ptr(), c_value.as_ptr())
+        };
+
+        MpvErrorCode::check(status).map_err(|code| PlayerError::PropertyWriteFailed {
+            name: name.to_owned(),
+            code,
+        })
+    }
+
     pub(crate) fn get_property_node(&self, name: &str) -> Result<NodeValue, MpvErrorCode> {
         let c_name = CString::new(name)
             .map_err(|_| MpvErrorCode(sys::mpv_error_MPV_ERROR_INVALID_PARAMETER))?;

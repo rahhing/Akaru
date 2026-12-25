@@ -5,14 +5,13 @@ use std::{
 };
 
 use akaru_player::{ProtocolStream, StreamProtocol};
-use librqbit::{Api, api::TorrentIdOrHash};
+use librqbit::api::TorrentIdOrHash;
 
 use crate::{ReadyFile, ReadyFiles, SCHEME, parse_uri};
 
 struct Peek {
     disk: File,
     ready: Arc<ReadyFile>,
-    api: Api,
     position: u64,
 }
 
@@ -20,6 +19,7 @@ impl Peek {
     fn downloaded_until(&self, end: u64) -> io::Result<u64> {
         let geometry = self.ready.geometry;
         let (pieces, _) = self
+            .ready
             .api
             .api_dump_haves(TorrentIdOrHash::Hash(self.ready.torrent.info_hash()))
             .map_err(|_| io::Error::from(io::ErrorKind::NotConnected))?;
@@ -80,7 +80,7 @@ impl Seek for Peek {
     }
 }
 
-pub(crate) fn protocol(files: ReadyFiles, api: Api) -> StreamProtocol {
+pub(crate) fn protocol(files: ReadyFiles) -> StreamProtocol {
     StreamProtocol {
         scheme: SCHEME.to_owned(),
         open: Arc::new(move |uri| {
@@ -109,7 +109,6 @@ pub(crate) fn protocol(files: ReadyFiles, api: Api) -> StreamProtocol {
                 Peek {
                     disk,
                     ready,
-                    api: api.clone(),
                     position: 0,
                 },
                 size,

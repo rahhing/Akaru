@@ -52,6 +52,8 @@ targets:
           NSAllowsArbitraryLoadsInMedia: true
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [audio]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).downloads
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

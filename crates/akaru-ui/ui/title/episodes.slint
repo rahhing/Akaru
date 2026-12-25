@@ -167,9 +167,13 @@ export component EpisodeStill inherits Rectangle {
     in property <bool> playable;
     in property <bool> marked: true;
     in property <length> corner;
+    property <bool> pictured: root.item.thumbnail.width > 0;
+    property <float> presence: root.pictured ? 1 : 0;
+    out property <bool> settled: root.hidden || root.presence == (root.pictured ? 1 : 0);
 
     border-radius: root.corner;
     clip: true;
+    animate presence { duration: Motion.base; easing: Tokens.ease-calm; }
     background: Theme.subtle;
     if root.hidden || root.item.thumbnail.width == 0: VerticalLayout {
         alignment: center;
@@ -180,7 +184,7 @@ export component EpisodeStill inherits Rectangle {
             tint: Theme.muted;
             cross-axis-self-alignment: center;
         }
-        Text {
+        if root.hidden || !Form.slim: Text {
             text: root.hidden ? "Picture hidden" : "No picture";
             horizontal-alignment: center;
             color: Theme.muted-highlight;
@@ -191,9 +195,9 @@ export component EpisodeStill inherits Rectangle {
         source: root.item.thumbnail;
         width: parent.width;
         height: parent.height;
-        opacity: self.source.width > 0 ? 1 : 0;
+        opacity: root.presence;
         transform-scale: root.hot && Motion.on ? 1.02 : 1;
-        animate opacity, transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+        animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
     }
     if root.marked && root.item.watched: Rectangle {
         background: #3e3e3e.with-alpha(root.hot ? 0.04 : 0.22);

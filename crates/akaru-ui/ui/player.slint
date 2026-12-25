@@ -3,6 +3,7 @@ import { Overlay, Tokens } from "generated/tokens.slint";
 import { VideoData } from "pages.slint";
 import { Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
+import { Glass } from "components/buttons.slint";
 import { Motion } from "components/motion.slint";
 import { CompactControls } from "player/compact.slint";
 import { CastStrip, FactSheet } from "player/details.slint";
@@ -13,6 +14,7 @@ import { PictureTouch, PlayerTouch } from "phone/touch.slint";
 import { Panel, RowsMenu, TracksMenu } from "player/menus.slint";
 import { PillButton } from "player/parts.slint";
 import { PauseScreen } from "player/pause-screen.slint";
+import { SmallWindowNotice } from "player/small-window.slint";
 import { PlayerStage } from "player/stage.slint";
 import { StyledControls } from "player/styles.slint";
 import { UpNextCard } from "player/up-next.slint";
@@ -166,7 +168,7 @@ export component PlayerPage inherits Rectangle {
         if root.shrink > 0 && root.still-blurs: Rectangle {
             width: root.width;
             height: root.height;
-            backdrop-blur: 64px;
+            backdrop-blur: Glass.clear ? 64px : 0px;
         }
 
         Rectangle {
@@ -186,7 +188,19 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
-        if VideoData.pip-active: VerticalLayout {
+        if root.shrink > 0 && VideoData.square-video: Rectangle {
+            property <length> ring: root.frame.corner / 2;
+
+            x: root.frame.x - self.ring;
+            y: root.frame.y - self.ring;
+            width: root.frame.width + 2 * self.ring;
+            height: root.frame.height + 2 * self.ring;
+            border-width: self.ring;
+            border-radius: root.frame.corner + self.ring;
+            border-color: Overlay.dark;
+        }
+
+        if VideoData.pip-active && !Form.touch: VerticalLayout {
             alignment: center;
             spacing: 12px;
 
@@ -229,6 +243,14 @@ export component PlayerPage inherits Rectangle {
             height: root.height;
             presence: root.rest-presence;
             skip-room: root.skip-presence * 56px;
+        }
+
+        if Form.touch: SmallWindowNotice {
+            x: root.frame.x;
+            y: root.frame.y;
+            width: root.frame.width;
+            height: root.frame.height;
+            border-radius: root.frame.corner;
         }
 
         status := StatusHint {

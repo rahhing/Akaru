@@ -5,8 +5,8 @@ use slint::{ComponentHandle, ModelRc, PhysicalSize, SharedString};
 
 use super::{Shots, browse::picture, review_window, still};
 use crate::{
-    AppWindow, CalendarCellEntry, CalendarDayCell, PageKind, ScheduleData, appearance,
-    navigation::RAIL_SCHEDULE, styles,
+    AppWindow, CalendarCellEntry, CalendarDayCell, PageKind, ReminderData, ScheduleData,
+    appearance, navigation::RAIL_SCHEDULE, styles,
 };
 
 pub(super) fn fill(ui: &AppWindow, part: i32) {
@@ -254,8 +254,14 @@ fn review_agenda_styles() {
     let only = std::env::var("AKARU_REVIEW_STYLE").unwrap_or_default();
 
     styles::offer(&shots.ui);
-    for (part, name) in ["all", "following", "popular"].into_iter().enumerate() {
-        fill(&shots.ui, part as i32);
+    for (name, part, is_offered) in [
+        ("all", 0, false),
+        ("following", 1, false),
+        ("popular", 2, false),
+        ("reminders", 0, true),
+    ] {
+        fill(&shots.ui, part);
+        shots.ui.global::<ReminderData>().set_offered(is_offered);
         for style in styles::STYLES
             .iter()
             .filter(|style| only.is_empty() || only == style.key)

@@ -109,10 +109,10 @@ impl Router {
                     #[cfg(test)]
                     Video::Headless => Surface::Headless,
                     Video::Live if prepared.trailer.is_some() => Surface::Live(
-                        PlayerHost::for_a_trailer()
+                        PlayerHost::for_a_trailer(ui)
                             .map_err(|error| crate::text::explain(&error))?,
                     ),
-                    Video::Live => Surface::Live(self.player_host()?),
+                    Video::Live => Surface::Live(self.player_host(ui)?),
                 };
 
                 PlayerController::open(&self.ctx, ui, prepared, surface)
@@ -236,12 +236,12 @@ impl Router {
         Ok(Some(controller))
     }
 
-    fn player_host(&self) -> Result<Rc<PlayerHost>, String> {
+    fn player_host(&self, ui: &AppWindow) -> Result<Rc<PlayerHost>, String> {
         if let Some(host) = self.host.borrow().clone() {
             return Ok(host);
         }
 
-        let host = PlayerHost::start().map_err(|error| crate::text::explain(&error))?;
+        let host = PlayerHost::start(ui).map_err(|error| crate::text::explain(&error))?;
 
         *self.host.borrow_mut() = Some(host.clone());
         Ok(host)

@@ -228,6 +228,15 @@ impl PlayerSnapshot {
         (duration > 0.0).then(|| (self.position.as_secs_f64() / duration).clamp(0.0, 1.0))
     }
 
+    pub fn shown_frame_rate(&self) -> Option<f64> {
+        let runs = self.phase == PlaybackPhase::Ready && !self.paused;
+
+        self.statistics
+            .container_fps
+            .filter(|_| runs)
+            .map(|rate| rate * self.speed)
+    }
+
     pub(crate) fn rebuild_segments(&mut self) {
         self.segments = Arc::from(seek_segments(
             self.duration.unwrap_or_default(),
@@ -645,6 +654,8 @@ impl SnapshotCell {
 
 #[cfg(test)]
 mod tests {
+    use parking_lot::Mutex;
+
     use super::*;
 
     #[test]
@@ -657,6 +668,27 @@ mod tests {
         }
 
         assert_eq!(ObservedProperty::from_userdata(5), None);
+    }
+
+    #[test]
+    fn only_a_running_film_asks_for_a_frame_rate() {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        snapshot.statistics.container_fps = Some(24.0);
+
+        assert_eq!(snapshot.shown_frame_rate(), None);
+
+        snapshot.phase = PlaybackPhase::Ready;
+
+        assert_eq!(snapshot.shown_frame_rate(), Some(24.0));
+
+        snapshot.speed = 1.5;
+
+        assert_eq!(snapshot.shown_frame_rate(), Some(36.0));
+
+        snapshot.paused = true;
+
+        assert_eq!(snapshot.shown_frame_rate(), None);
     }
 
     #[test]
@@ -731,13 +763,14 @@ mod tests {
     #[test]
     fn a_watcher_finds_the_snapshot_that_it_is_told_about() {
         let cell = Arc::new(SnapshotCell::new(PlayerSnapshot::new(SessionId(1))));
-        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+
         let (noted, watched) = (Arc::clone(&seen), Arc::downgrade(&cell));
 
         cell.watch(move |changes| {
             let paused = watched.upgrade().unwrap().load().paused;
 
-            noted.lock().unwrap().push((changes, paused));
+            noted.lock().push((changes, paused));
         });
         cell.publish(PlayerSnapshot {
             changes: SnapshotChanges::PAUSE,
@@ -745,7 +778,7 @@ mod tests {
             ..PlayerSnapshot::new(SessionId(1))
         });
 
-        assert_eq!(*seen.lock().unwrap(), [(SnapshotChanges::PAUSE, true)]);
+        assert_eq!(*seen.lock(), [(SnapshotChanges::PAUSE, true)]);
     }
 
     #[test]

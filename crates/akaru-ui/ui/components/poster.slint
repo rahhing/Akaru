@@ -1,9 +1,10 @@
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 import { CardLift, CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { CaptionForm, Look } from "../styles.slint";
 import { Button, ButtonIntent, IconButton } from "buttons.slint";
+import { KeptCard, KeptNumber } from "kept.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Poster } from "../data.slint";
@@ -105,6 +106,7 @@ component ListBadges inherits Rectangle {
 export component PosterCard inherits Rectangle {
     in property <Poster> poster;
     in property <bool> focused;
+    in property <bool> near: true;
     in property <bool> popups: true;
     in property <bool> captioned: true;
     in property <bool> badged: true;
@@ -140,10 +142,12 @@ export component PosterCard inherits Rectangle {
     property <length> badge-inset: root.poster.progress > 0 ? 8px + Tokens.progress-strip : 8px;
     out property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
-    if !root.concealed: Rectangle {
+    if !root.concealed: KeptCard {
         y: lift.rise;
         width: root.width;
         height: root.height;
+        rests: root.near && picture.settled && lift.opacity == 0;
+
         Rectangle {
             y: 0;
             width: parent.width;
@@ -158,7 +162,7 @@ export component PosterCard inherits Rectangle {
                 tint: Theme.muted;
             }
 
-            CardPicture {
+            picture := CardPicture {
                 width: parent.width;
                 height: parent.height;
                 hovered: root.hovered;
@@ -370,6 +374,8 @@ export component PosterRail inherits Rectangle {
 
     changed reset-scroll-key => { strip.scroll-to(0px); }
 
+    leftmost := KeptNumber { exact: floor(-strip.content-x / root.pitch); }
+
     Timer {
         interval: Tokens.carousel-interval;
         running: Motion.unattended && root.visible && root.auto-advance && root.positions > 1 && !root.hovered && root.focused-index < 0;
@@ -398,8 +404,11 @@ export component PosterRail inherits Rectangle {
         }
 
         for poster[index] in root.posters: PosterCard {
-                empty-icon: root.empty-icon;
-            x: round(floor((index - root.skipped) / root.lanes) * root.pitch / 1px) * 1px;
+            property <int> column: floor((index - root.skipped) / root.lanes);
+
+            near: self.column >= leftmost.number - 1 && self.column <= leftmost.number + root.visible-count + 1;
+            empty-icon: root.empty-icon;
+            x: round(self.column * root.pitch / 1px) * 1px;
             y: mod(max(0, index - root.skipped), root.lanes) * (root.card-height + root.lane-gap);
             visible: index >= root.skipped;
             width: root.card-width;
@@ -496,8 +505,8 @@ export component HoverPopup inherits Rectangle {
     }
 
     in property <float> presence: 1;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.62));
+    backdrop-blur: root.presence * Veil.blur;
     border-radius: Look.panel-corner;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.12);

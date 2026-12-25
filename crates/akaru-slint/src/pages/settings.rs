@@ -19,7 +19,9 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use tokio::task::JoinHandle;
 
 use crate::{
-    AppWindow, Motion, SettingControl, SettingRow, SettingsData, SettingsPanel, appearance,
+    AppWindow, Motion, ReminderData, SettingControl, SettingRow, SettingsData, SettingsPanel,
+    appearance,
+    bind::bind_ui,
     browser,
     keys::Pressed,
     navigation::Page,
@@ -41,9 +43,12 @@ mod playback;
 mod reading;
 #[cfg(test)]
 pub(crate) mod record;
+mod reminders;
 mod search;
 mod sections;
 mod sharing;
+#[cfg(mobile)]
+mod small_window;
 mod sources;
 mod streaming;
 mod table;
@@ -57,6 +62,7 @@ pub(crate) use look::appearance_rows;
 use playback::playback;
 pub(crate) use playback::player_rows;
 pub(crate) use reading::reading_rows;
+use reminders::reminder_rows;
 use search::results;
 use sections::{SECTION_ORDER, anchor, section};
 pub(crate) use sections::{heading, present};
@@ -414,6 +420,11 @@ impl SettingsHub {
 
     fn bind(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<SettingsData>();
+
+        let weak = Rc::downgrade(self);
+        let reminders = ui.global::<ReminderData>();
+
+        bind_ui!(weak, reminders.on_changed, |hub, ui| hub.render(&ui));
 
         let weak = Rc::downgrade(self);
 
@@ -1120,8 +1131,12 @@ impl SettingsHub {
             SettingsPanel::Home => home_rows(state),
             SettingsPanel::Player => {
                 let (binge, settings) = playback(state);
+                let rows = player_rows(&binge, &settings);
 
-                player_rows(&binge, &settings)
+                #[cfg(mobile)]
+                let rows = small_window::offered_among(rows, app);
+
+                rows
             }
             SettingsPanel::Library => {
                 let connected = app.servers().is_ok_and(|servers| !servers.is_empty());
@@ -1139,7 +1154,10 @@ impl SettingsHub {
             SettingsPanel::Streaming => {
                 let mut rows = streaming_rows(&state.settings.streaming);
 
-                rows.extend(download_rows(&app.download_settings()));
+                rows.extend(download_rows(
+                    &app.download_settings(),
+                    app.device().is_handheld().then(|| app.mobile_data()),
+                ));
                 rows.extend(auto_download_rows(
                     &app.auto_download_snapshot()
                         .map(|snapshot| snapshot.settings)
@@ -1156,7 +1174,12 @@ impl SettingsHub {
                 link.enabled |= all || held("link.enabled");
 
                 let mut rows = app_rows(presence);
+                let after_the_accounts = 1;
 
+                rows.splice(
+                    after_the_accounts..after_the_accounts,
+                    reminder_rows(self.ctx.reminders.standing(&self.ctx)),
+                );
                 rows.extend(link_rows(&link, &state.roots));
                 rows
             }
@@ -1223,6 +1246,11 @@ impl SettingsHub {
     }
 
     fn change_table(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
+        #[cfg(mobile)]
+        if self.change_small_window(ui, id, value) {
+            return true;
+        }
+
         self.change_playback(ui, id, value)
             || self.change_look(ui, id, value)
             || self.change_reading(ui, id, value)
@@ -1230,6 +1258,7 @@ impl SettingsHub {
             || self.change_auto_downloads(id, value)
             || self.change_streaming(ui, id, value)
             || self.change_sharing(ui, id, value)
+            || self.change_reminders(id, value)
     }
 
     fn change_profile<S>(
@@ -1736,6 +1765,7 @@ impl SettingsHub {
                 settings.custom_root = None;
                 self.save_downloads(ui, settings);
             }
+            reminders::OPEN_SETTINGS => self.ctx.reminders.open_settings(),
             "transfer.export" => self.export(ui),
             "transfer.import" => self.import(ui),
             _ => {}

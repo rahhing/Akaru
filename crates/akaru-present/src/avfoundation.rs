@@ -64,17 +64,17 @@ define_class!(
             }
         }
 
-        #[unsafe(method(goAway))]
-        fn go_away(&self) {
+        #[unsafe(method(fallAsleep))]
+        fn fall_asleep(&self) {
             if let Some(state) = self.state() {
-                state.leave(true);
+                state.go_behind(true);
             }
         }
 
-        #[unsafe(method(comeBack))]
-        fn come_back(&self) {
+        #[unsafe(method(wakeUp))]
+        fn wake_up(&self) {
             if let Some(state) = self.state() {
-                state.leave(false);
+                state.go_behind(false);
             }
         }
     }
@@ -99,8 +99,11 @@ impl Stage {
 
         unsafe {
             for (news, change) in [
-                (UIApplicationDidEnterBackgroundNotification, sel!(goAway)),
-                (UIApplicationWillEnterForegroundNotification, sel!(comeBack)),
+                (
+                    UIApplicationDidEnterBackgroundNotification,
+                    sel!(fallAsleep),
+                ),
+                (UIApplicationWillEnterForegroundNotification, sel!(wakeUp)),
             ] {
                 center.addObserver_selector_name_object(&stage, change, Some(news), None);
             }
@@ -129,7 +132,7 @@ struct State {
     glasses: RefCell<Vec<Retained<UIVisualEffectView>>>,
     visible: Cell<bool>,
     floating: Cell<bool>,
-    away: Cell<bool>,
+    behind: Cell<bool>,
     asleep: Cell<bool>,
     settling: Timer,
     parting: Timer,
@@ -195,13 +198,11 @@ impl State {
     }
 
     fn float(&self, floating: bool) {
-        self.floating.set(floating);
-        self.rest();
-        self.reveal();
-    }
+        if self.floating.replace(floating) == floating {
+            return;
+        }
 
-    fn leave(&self, away: bool) {
-        self.away.set(away);
+        self.reveal();
         self.rest();
     }
 
@@ -211,8 +212,13 @@ impl State {
         self.open_interface();
     }
 
+    fn go_behind(&self, behind: bool) {
+        self.behind.set(behind);
+        self.rest();
+    }
+
     fn rest(&self) {
-        let asleep = self.away.get() && !self.floating.get();
+        let asleep = self.behind.get() && !self.floating.get();
 
         if self.asleep.replace(asleep) == asleep {
             return;
@@ -252,6 +258,7 @@ impl State {
         let radius = self.frame.get().map_or(0.0, |frame| frame.radius);
         let fit = self.wanted.get();
         let density = self.density();
+
         let Fitting {
             bounds: [film_width, film_height],
             scale,
@@ -310,6 +317,7 @@ impl State {
 
             let glass = &glasses[shown];
             let [width, height] = lengths(place);
+
             let radius = (f64::from(region.radius) / density).min(width.min(height) / 2.0);
 
             glass.setFrame(place);
@@ -419,7 +427,7 @@ impl AvFoundationPresenter {
             glasses: RefCell::default(),
             visible: Cell::default(),
             floating: Cell::default(),
-            away: Cell::default(),
+            behind: Cell::default(),
             asleep: Cell::default(),
             settling: Timer::default(),
             parting: Timer::default(),

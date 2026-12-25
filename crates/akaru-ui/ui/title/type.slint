@@ -6,6 +6,7 @@ import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Icon } from "../components/basics.slint";
 import { GlowArt, GlowText } from "../components/glow.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PagePlate, Plates } from "../components/plate.slint";
 import { Look } from "../styles.slint";
@@ -123,21 +124,25 @@ component EpisodeList inherits Rectangle {
     in property <length> pitch;
     in property <length> letter;
     in property <bool> leaving;
-    property <int> first: max(0, floor(root.offset / root.pitch) - 1);
-    property <int> slots: min(root.rows.length, ceil(root.height / root.pitch) + 2);
 
-    for slot in root.slots: holder := Rectangle {
-        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+    first := KeptNumber { exact: max(0, floor(root.offset / root.pitch) - 1); }
+
+    slots := KeptNumber { exact: min(root.rows.length, ceil(root.height / root.pitch) + 2); }
+
+    for slot in slots.number: Rectangle {
         x: 0px;
-        y: self.index * root.pitch - root.offset;
+        y: row.number * root.pitch - root.offset;
         width: root.width;
         height: root.pitch;
-        if holder.index < root.rows.length: EpisodeLine {
+
+        row := KeptNumber { exact: Slots.row(slot, first.number, slots.number); }
+
+        if row.number < root.rows.length: EpisodeLine {
             width: parent.width;
             height: parent.height;
             letter: root.letter;
-            item: root.rows[holder.index];
-            index: holder.index;
+            item: root.rows[row.number];
+            index: row.number;
             leaving: root.leaving;
         }
     }

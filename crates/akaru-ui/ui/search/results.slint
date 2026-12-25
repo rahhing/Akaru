@@ -2,6 +2,7 @@ import { FocusRing, Icon } from "../components/basics.slint";
 import { Button, ButtonIntent } from "../components/buttons.slint";
 import { CardPicture, ShelfHeading } from "../components/carousel.slint";
 import { GridPlace } from "../components/grid.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
 import { FillPicture, WordsAt } from "../components/picture.slint";
@@ -377,8 +378,9 @@ export component ResultGrid inherits Rectangle {
     property <length> row-size: PosterMetrics.card-height(self.card-width) + self.row-gap;
     property <int> count: SearchData.cards.length;
     property <int> rows: ceil(self.count / self.columns);
-    property <int> first: max(0, floor(root.seen-top / self.row-size) - 1) * self.columns;
-    property <int> end: min(self.count, (ceil((root.seen-top + root.view-height) / self.row-size) + 1) * self.columns);
+    property <int> slots: (ceil(root.view-height / self.row-size) + 3) * self.columns;
+    property <int> first: first-row.number * self.columns;
+    property <int> end: min(self.count, end-row.number * self.columns);
     property <int> focused: FocusState.index-in(Ids.search, SearchRows.grid);
     property <bool> near-end: SearchData.has-more && !SearchData.busy && !SearchData.dimmed && self.count > 0
         && root.seen-top + root.view-height > self.rows * self.row-size - 1.5 * self.row-size;
@@ -411,6 +413,10 @@ export component ResultGrid inherits Rectangle {
         moved(by) => { root.moved(by); }
     }
 
+    first-row := KeptNumber { exact: max(0, floor(root.seen-top / root.row-size) - 1); }
+
+    end-row := KeptNumber { exact: ceil((root.seen-top + root.view-height) / root.row-size) + 1; }
+
     if root.count == 0 && SearchData.busy: WaitingGrid {
         y: 0px;
         width: parent.width;
@@ -425,19 +431,27 @@ export component ResultGrid inherits Rectangle {
         opacity: SearchData.dimmed ? 0.45 : 1;
         animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-        for slot in max(0, root.end - root.first): PosterCard {
-            property <int> index: root.first + slot;
-            x: mod(self.index, root.columns) * (root.card-width + root.gap);
-            y: floor(slot / root.columns) * root.row-size;
+        for slot in root.end > root.first ? root.slots : 0: Rectangle {
+            x: mod(row.number, root.columns) * (root.card-width + root.gap);
+            y: (floor(row.number / root.columns) - first-row.number) * root.row-size;
             width: root.card-width;
-            owner: 3;
-            poster: SearchData.cards[self.index];
-            focused: root.focused == self.index;
-            show-empty-icon: true;
-            empty-icon: @image-url("../assets/icons/film.svg");
-            open(id) => {
-                HoverCard.dismiss-for-click();
-                SearchData.open-row(id);
+            height: root.row-size - root.row-gap;
+
+            row := KeptNumber { exact: Slots.row(slot, root.first, root.slots); }
+
+            if row.number < root.end: PosterCard {
+                x: 0px;
+                y: 0px;
+                width: root.card-width;
+                owner: 3;
+                poster: SearchData.cards[row.number];
+                focused: root.focused == row.number;
+                show-empty-icon: true;
+                empty-icon: @image-url("../assets/icons/film.svg");
+                open(id) => {
+                    HoverCard.dismiss-for-click();
+                    SearchData.open-row(id);
+                }
             }
         }
     }

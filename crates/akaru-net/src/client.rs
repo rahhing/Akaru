@@ -16,6 +16,10 @@ use crate::{
     tls::ensure_crypto_provider,
 };
 
+const IN_THE_HAND: bool = cfg!(any(target_os = "ios", target_os = "android"));
+const KEEP_IDLE_CONNECTIONS: Duration = Duration::from_secs(if IN_THE_HAND { 5 } else { 90 });
+
+pub const PROBE_CONNECTIONS: Duration = Duration::from_secs(if IN_THE_HAND { 60 } else { 15 });
 const HEADERS_MANAGED_BY_CLIENT: [&str; 5] = [
     "accept-encoding",
     "connection",
@@ -390,6 +394,7 @@ pub fn public_media_client(timeout: Duration) -> Result<Client, FetchError> {
         .dns_resolver(GuardedResolver::new(AddressPolicy::PublicOnly))
         .connect_timeout(timeout)
         .read_timeout(timeout)
+        .tcp_keepalive(PROBE_CONNECTIONS)
         .tls_backend_rustls()
         .build()
         .map_err(FetchError::ClientBuild)
@@ -416,6 +421,8 @@ fn build_client(
     builder
         .dns_resolver(GuardedResolver::new(profile.address_policy))
         .connect_timeout(profile.connect_timeout)
+        .pool_idle_timeout(KEEP_IDLE_CONNECTIONS)
+        .tcp_keepalive(PROBE_CONNECTIONS)
         .redirect(redirect)
         .tls_backend_rustls()
         .build()
@@ -481,6 +488,7 @@ fn classify(url: &str, source: reqwest::Error) -> FetchError {
         .and_then(|parsed| parsed.host_str().map(str::to_owned))
         .unwrap_or_else(|| "<unknown>".to_owned());
     let source = source.without_url();
+
     if source.is_timeout() {
         return FetchError::Timeout { url: host };
     }
@@ -523,6 +531,7 @@ mod tests {
             body: Some(b"synthetic-private-body".to_vec()),
             ..Default::default()
         };
+
         assert_eq!(
             format!("{request:?}"),
             "FetchRequest { redirect: Follow, timeout: None, .. }"
@@ -534,22 +543,28 @@ mod tests {
         let address =
             Url::parse("https://user:synthetic@example.invalid/private?token=synthetic#fragment")
                 .unwrap();
+
         crate::tls::ensure_crypto_provider();
+
         let source = reqwest::Client::new()
             .get("invalid URL")
             .build()
             .unwrap_err()
             .with_url(address.clone());
         let error = super::classify(address.as_str(), source);
+
         assert!(error.to_string().contains("example.invalid"));
+
         for rendered in [error.to_string(), format!("{error:?}")] {
             for marker in ["synthetic", "private", "fragment", "user:"] {
                 assert!(!rendered.contains(marker));
             }
         }
+
         let FetchError::Transport { source, .. } = error else {
             panic!("expected transport failure")
         };
+
         assert!(source.url().is_none());
     }
 

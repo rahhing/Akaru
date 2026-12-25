@@ -186,6 +186,28 @@ pub(crate) fn trim_edges(chunk: &mut SpeechChunk) {
     chunk.samples.drain(..start);
 }
 
+pub(crate) fn last_loud(
+    samples: &[f32],
+    rate: u32,
+    range: Range<usize>,
+    shortest_gap: Duration,
+) -> usize {
+    let hop = hop(rate);
+    let Some(part) = samples.get(range.clone()) else {
+        return range.end;
+    };
+
+    let end = loud(part, rate)
+        .iter()
+        .rposition(|loud| *loud)
+        .map_or(range.end, |frame| {
+            (range.start + (frame + 1) * hop).min(range.end)
+        });
+    let gap = Duration::from_secs_f64((range.end - end) as f64 / f64::from(rate));
+
+    if gap < shortest_gap { range.end } else { end }
+}
+
 fn energy(samples: &[f32], span: &Range<usize>, hop: usize) -> f32 {
     samples[span.start * hop..(span.end * hop).min(samples.len())]
         .iter()

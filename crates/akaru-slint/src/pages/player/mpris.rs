@@ -13,7 +13,7 @@ use super::labels::{audio, track_labels};
 use crate::{
     media_controls::{Command, Metadata, Properties, Service, Status, TrackId, micros},
     navigation::PlayRequest,
-    pages::player::{PlayerController, Prepared, Remote, playback},
+    pages::player::{Begin, PlayerController, Prepared, Remote, playback},
 };
 
 #[derive(Default)]
@@ -151,10 +151,7 @@ impl PlayerController {
             },
             can_play: true,
             can_seek: snapshot.seekable,
-            can_next: playback.trailer.is_none()
-                && playback.web.is_none()
-                && (playing.has_next_episode
-                    || (playback.streaming.is_none() && self.ctx.app.has_queued_items())),
+            can_next: self.can_go_on(&playing, playback),
             can_previous: playing.can_go_previous(),
             volume: if snapshot.muted {
                 0.0
@@ -164,6 +161,8 @@ impl PlayerController {
             rate: snapshot.speed,
             #[cfg(not(target_os = "linux"))]
             audio: is_audio,
+            #[cfg(target_os = "android")]
+            speech: false,
         };
         let jumped = (!snapshot.seeking && std::mem::take(&mut playing.seek_on_load)) || seeked;
 
@@ -194,6 +193,13 @@ impl PlayerController {
 
             playing.service = Some(service);
         }
+    }
+
+    pub(super) fn can_go_on(&self, playing: &NowPlaying, playback: &Prepared) -> bool {
+        playback.trailer.is_none()
+            && playback.web.is_none()
+            && (playing.has_next_episode
+                || (playback.streaming.is_none() && self.ctx.app.has_queued_items()))
     }
 
     fn track_metadata(
@@ -454,7 +460,7 @@ impl PlayerController {
         ));
     }
 
-    fn apply_media_command(&self, command: Command) {
+    pub(super) fn apply_media_command(&self, command: Command) {
         match command {
             #[cfg(target_os = "linux")]
             Command::Raise => {
@@ -538,10 +544,7 @@ impl PlayerController {
         let duration = length(&playback, part, &snapshot);
 
         if duration.is_some_and(|duration| position > duration) {
-            let can_advance = playback.trailer.is_none()
-                && playback.web.is_none()
-                && (playing.has_next_episode
-                    || (playback.streaming.is_none() && self.ctx.app.has_queued_items()));
+            let can_advance = self.can_go_on(&playing, &playback);
 
             drop(playing);
             drop(playback);
@@ -568,7 +571,7 @@ impl PlayerController {
                 mode: SeekMode::Exact,
             });
         } else {
-            self.load_part_at(target_part, Some(target_position));
+            self.load_part_at(target_part, Some(target_position), Begin::Playing);
         }
     }
 }
@@ -599,7 +602,7 @@ fn previous_request(playback: &Prepared) -> Option<Previous> {
         .map(Previous::Request)
 }
 
-fn length(playback: &Prepared, index: usize, snapshot: &PlayerSnapshot) -> Option<Duration> {
+pub(super) fn length(playback: &Prepared, index: usize, snapshot: &PlayerSnapshot) -> Option<Duration> {
     playback
         .remote
         .as_ref()
@@ -616,7 +619,7 @@ fn length(playback: &Prepared, index: usize, snapshot: &PlayerSnapshot) -> Optio
         })
 }
 
-fn time(playback: &Prepared, index: usize, snapshot: &PlayerSnapshot) -> Duration {
+pub(super) fn time(playback: &Prepared, index: usize, snapshot: &PlayerSnapshot) -> Duration {
     if snapshot.phase == PlaybackPhase::Ended
         && index + 1 == playback.parts.len()
         && let Some(duration) = length(playback, index, snapshot)

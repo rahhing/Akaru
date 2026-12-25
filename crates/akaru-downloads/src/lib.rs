@@ -5,7 +5,7 @@ mod model;
 mod storage;
 mod web_video;
 
-pub use engine::{CredentialHeaders, DownloadEngine, summarize_by_title};
+pub use engine::{CredentialHeaders, DownloadEngine, Pace, summarize_by_title};
 pub use error::{DownloadEngineError, DownloadErrorClass, HlsError, IoErrorKind, StorageError};
 pub use hls::{
     HlsMediaPlaylist, HlsVariant, hls_output_extension, is_master_playlist, parse_master_variants,
@@ -16,9 +16,10 @@ pub use model::{
     DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadOwnerRecord, DownloadProgress,
     DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload,
     HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalAttachment,
-    LocalCopy, NewOfflineOp, OfflineOpAction, OfflineOpScope, OfflineProgressOp, Payload,
-    QueueHaltReason, SourceAuth, SourceKind, SourcePreferenceTier, SyncRuleLink, SyncRuleRecord,
-    TorrentFilePayload, WaitReason, WebVideoFile, WebVideoPayload, WebVideoPlan, seasons_agree,
+    LocalCopy, MobileData, NewOfflineOp, OfflineOpAction, OfflineOpScope, OfflineProgressOp,
+    Payload, QueueHaltReason, SourceAuth, SourceKind, SourcePreferenceTier, SyncRuleLink,
+    SyncRuleRecord, TorrentFilePayload, Traffic, WaitReason, WebVideoFile, WebVideoPayload,
+    WebVideoPlan, seasons_agree,
 };
 pub use storage::{
     DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, episode_relative_path,

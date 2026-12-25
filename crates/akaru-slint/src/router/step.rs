@@ -34,6 +34,7 @@ impl Router {
 
         if let Some(ui) = self.ctx.ui.upgrade()
             && matches!(self.current(), Page::Settings(_))
+            && !self.came_from_settings()
             && self.settings.return_to_list(&ui)
         {
             return true;
@@ -45,6 +46,10 @@ impl Router {
         }
 
         self.step(RouteHistory::back)
+    }
+
+    fn came_from_settings(&self) -> bool {
+        matches!(self.history.borrow().previous(), Some(Page::Settings(_)))
     }
 
     pub(super) fn forward(&self) -> bool {

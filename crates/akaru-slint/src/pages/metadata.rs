@@ -89,6 +89,10 @@ impl MetadataUi {
 
         ui.global::<TitleMenu>().on_request(move |id, title, x, y| {
             if let Some(this) = weak.upgrade() {
+                if let Some(ui) = this.ctx.ui.upgrade() {
+                    crate::motor::menu_opens(&ui);
+                }
+
                 this.request(id, title.as_str(), x, y);
             }
         });
@@ -585,11 +589,7 @@ impl MetadataUi {
         self.ctx.spawn(
             async move { app.perform(action).await },
             move |result| match result {
-                Ok(_) => ctx.toast(if watched {
-                    "Marked as watched"
-                } else {
-                    "Marked as unwatched"
-                }),
+                Ok(_) => ctx.toast(super::title::marked(watched)),
                 Err(error) => ctx.toast(&crate::text::explain(&error)),
             },
         );

@@ -1,6 +1,7 @@
 import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { CountHeading } from "components/count-heading.slint";
 import { GridPlace } from "components/grid.slint";
+import { KeptNumber, Slots } from "components/kept.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
 import { Form } from "form.slint";
@@ -313,8 +314,9 @@ component VirtualListGrid inherits Rectangle {
     property <length> card-height: PosterMetrics.card-height(self.card-width);
     property <length> pitch: self.card-height + self.gap;
     property <int> rows: ceil(self.entries.length / self.columns);
-    property <int> first: clamp(floor(self.viewport-top / self.pitch) - 1, 0, self.rows) * self.columns;
-    property <int> last: min(self.entries.length, clamp(ceil((self.viewport-top + self.viewport-height) / self.pitch) + 1, 0, self.rows) * self.columns);
+    property <int> slots: (ceil(self.viewport-height / self.pitch) + 3) * self.columns;
+    property <int> first: first-row.number * self.columns;
+    property <int> last: min(self.entries.length, last-row.number * self.columns);
     property <int> focused-line: FocusState.row-in(17) - self.row-offset;
 
     height: max(0px, self.rows * self.pitch - self.gap);
@@ -336,25 +338,39 @@ component VirtualListGrid inherits Rectangle {
     }
 
     in property <float> presence: 1;
+
+    first-row := KeptNumber { exact: clamp(floor(root.viewport-top / root.pitch) - 1, 0, root.rows); }
+
+    last-row := KeptNumber { exact: clamp(ceil((root.viewport-top + root.viewport-height) / root.pitch) + 1, 0, root.rows); }
+
     Rectangle {
         y: floor(root.first / root.columns) * root.pitch;
         height: ceil(max(0, root.last - root.first) / root.columns) * root.pitch;
         opacity: root.presence;
-        for slot in max(0, root.last - root.first): ListPoster {
-            property <int> index: root.first + slot;
-            property <int> line: floor(self.index / root.columns);
-            property <bool> added: self.entry.previous-slot < 0;
-            property <bool> wrapped: !self.added && floor(self.entry.previous-slot / root.columns) != self.line;
-            property <length> old-x: self.added || self.wrapped ? 0px
-                : (mod(self.entry.previous-slot, root.columns) - mod(self.index, root.columns)) * (root.card-width + root.gap);
-            x: mod(self.index, root.columns) * (root.card-width + root.gap) + self.old-x * (1 - root.progress);
-            y: floor(slot / root.columns) * root.pitch + (self.added || self.wrapped ? Motion.rise * (1 - root.progress) : 0px);
-            transform-scale: self.added || self.wrapped ? Motion.panel-scale + (1 - Motion.panel-scale) * root.progress : 1;
+        for slot in root.last > root.first ? root.slots : 0: Rectangle {
+            property <int> line: floor(row.number / root.columns);
+
+            x: mod(row.number, root.columns) * (root.card-width + root.gap);
+            y: (self.line - first-row.number) * root.pitch;
             width: root.card-width;
-            entry: root.entries[self.index];
-            nearby: true;
-            focused: FocusState.is(17, root.row-offset + self.line, self.entry.index);
-            reveal(y, height) => { root.reveal(y, height); }
+            height: root.card-height;
+
+            row := KeptNumber { exact: Slots.row(slot, root.first, root.slots); }
+
+            if row.number < root.last: ListPoster {
+                property <bool> added: self.entry.previous-slot < 0;
+                property <bool> wrapped: !self.added && floor(self.entry.previous-slot / root.columns) != line;
+                property <length> old-x: self.added || self.wrapped ? 0px
+                    : (mod(self.entry.previous-slot, root.columns) - mod(row.number, root.columns)) * (root.card-width + root.gap);
+                x: self.old-x * (1 - root.progress);
+                y: self.added || self.wrapped ? Motion.rise * (1 - root.progress) : 0px;
+                transform-scale: self.added || self.wrapped ? Motion.panel-scale + (1 - Motion.panel-scale) * root.progress : 1;
+                width: root.card-width;
+                entry: root.entries[row.number];
+                nearby: true;
+                focused: FocusState.is(17, root.row-offset + line, self.entry.index);
+                reveal(y, height) => { root.reveal(y, height); }
+            }
         }
     }
 }
@@ -537,8 +553,8 @@ export component MyListsPage inherits Rectangle {
                 icon: @image-url("assets/icons/lists.svg");
                 kind: MyListsData.page-notice.kind;
                 title: MyListsData.page-notice.title;
-                help: MyListsData.page-notice.help;
-                action: MyListsData.page-notice.action;
+                help: Notices.help(MyListsData.page-notice);
+                action: Notices.action(MyListsData.page-notice);
                 focused: FocusState.is(17, Notices.row, 0);
                 pressed => { Notices.act(MyListsData.page-notice.act); }
             }
@@ -602,12 +618,12 @@ export component MyListsPage inherits Rectangle {
         }
 
         FilterMenu {
-            width: min(464px, root.content-width);
+            width: Form.slim ? parent.width - 16px : min(464px, root.content-width);
             presence: root.filter-presence;
             room: parent.height - 16px;
-            x: parent.width - self.width - root.gutter;
-            y: clamp(toolbar.absolute-position.y - parent.absolute-position.y + toolbar.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
-                + (1 - root.filter-presence) * Motion.rise;
+            x: parent.width - self.width - (Form.slim ? 8px : root.gutter);
+            y: (Form.slim ? parent.height - self.height - 8px : clamp(toolbar.absolute-position.y - parent.absolute-position.y + toolbar.height + 8px, 8px, max(8px, parent.height - self.height - 8px)))
+                + (1 - root.filter-presence) * Motion.rise + self.lowered;
         }
 
         if !MyListsData.filters-open: TouchArea { }
@@ -632,9 +648,9 @@ export component MyListsPage inherits Rectangle {
             room: parent.room - 24px;
             x: Form.slim || !MyListsData.editor-anchored ? round((parent.width - self.width) / 2px) * 1px
                 : clamp(MyListsData.editor-x - parent.absolute-position.x + 12px, 12px, max(12px, parent.width - self.width - 12px));
-            y: (!MyListsData.editor-anchored ? max(12px, round((parent.room - self.height) / 2px) * 1px)
+            y: (Form.slim ? parent.room - self.height - 12px : !MyListsData.editor-anchored ? max(12px, round((parent.room - self.height) / 2px) * 1px)
                 : clamp(MyListsData.editor-y - parent.absolute-position.y + 10px, 12px, max(12px, parent.room - self.height - 12px)))
-                + (1 - root.editor-presence) * Motion.rise;
+                + (1 - root.editor-presence) * Motion.rise + self.lowered;
         }
 
         if !MyListsData.editing: TouchArea { }

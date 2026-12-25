@@ -18,6 +18,7 @@ impl Fitting {
     pub(crate) fn new(frame: [f64; 2], film: Option<Film>, fit: VideoFit, density: f64) -> Self {
         let film = film.unwrap_or_default();
         let [width, height] = frame;
+
         let bounds = if film.rotation % 180 == 90 {
             [height, width]
         } else {
@@ -38,6 +39,7 @@ impl Fitting {
 fn original_scale(bounds: [f64; 2], pixels: [f64; 2], density: f64) -> f64 {
     let [width, height] = bounds;
     let [film_width, film_height] = pixels.map(|edge| edge / density);
+
     let fitted = (width / film_width).min(height / film_height);
 
     if fitted.is_normal() {

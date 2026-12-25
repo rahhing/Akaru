@@ -1,5 +1,6 @@
-import { CalendarCellEntry, CalendarDayCell, ScheduleData } from "data.slint";
-import { RowLight, Surfaces } from "../components/surface.slint";
+import { CalendarCellEntry, CalendarDayCell, ReminderData, ScheduleData } from "data.slint";
+import { RowLight, RowRule, Surfaces } from "../components/surface.slint";
+import { Button, ButtonIntent } from "../components/buttons.slint";
 import { CardPicture } from "../components/carousel.slint";
 import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
@@ -379,4 +380,62 @@ export component AiredCard inherits Rectangle {
         radius: Look.card-corner;
     }
     hit := ReleaseTouch { entry: root.entry; clicked => { root.open(); } }
+}
+
+export component ReminderOffer inherits Rectangle {
+    in property <bool> narrow;
+
+    accessible-role: groupbox;
+    accessible-label: words.text;
+    height: block.preferred-height;
+
+    Rectangle {
+        border-radius: min(14px, Look.panel-corner);
+        background: Surfaces.boxed ? Theme.ink.with-alpha(0.04) : transparent;
+
+        if !Surfaces.boxed: RowRule { }
+    }
+
+    block := GridLayout {
+        padding-top: root.narrow ? 12px : 8px;
+        padding-bottom: 8px;
+        padding-left: Surfaces.inset;
+        padding-right: Surfaces.boxed ? 8px : 0px;
+        spacing-horizontal: 12px;
+        spacing-vertical: 6px;
+
+        words := Text {
+            col: 0;
+            row: 0;
+            text: "Get a notification for new episodes?";
+            color: Theme.ink.with-alpha(0.78);
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        HorizontalLayout {
+            col: root.narrow ? 0 : 1;
+            row: root.narrow ? 1 : 0;
+            alignment: root.narrow ? start : end;
+            spacing: 8px;
+
+            Button {
+                text: "Turn on";
+                size: Form.target;
+                rounded: true;
+                intent: ButtonIntent.gray-subtle;
+                clicked => { ReminderData.answer(true); }
+            }
+
+            Button {
+                text: "Not now";
+                size: Form.target;
+                rounded: true;
+                intent: ButtonIntent.gray-basic;
+                clicked => { ReminderData.answer(false); }
+            }
+        }
+    }
 }

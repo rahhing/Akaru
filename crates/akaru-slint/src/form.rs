@@ -8,7 +8,7 @@ use i_slint_core::{
 };
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, Timer, Weak};
 
-use crate::{AppWindow, Form, Motion, ShellLayout, VideoData, keys::MOUSE_BACK};
+use crate::{AppWindow, Form, Motion, ReminderData, ShellLayout, VideoData, keys::MOUSE_BACK};
 
 pub const BUILT_FOR_TOUCH: bool = cfg!(any(target_os = "android", target_os = "ios"));
 pub const MACHINE: &str = if BUILT_FOR_TOUCH {
@@ -33,6 +33,8 @@ pub fn connect(ui: &AppWindow, touch: bool) {
     let written_in = ui.as_weak();
     let left = ui.as_weak();
 
+    #[cfg(target_os = "android")]
+    form.on_bars_changed(crate::mobile::show_bars);
     ui.set_window_buttons(false);
     form.on_back(move || {
         if let Some(ui) = weak.upgrade() {
@@ -130,7 +132,7 @@ pub fn is_touched(ui: &Weak<AppWindow>) -> bool {
 }
 
 pub fn fills_screen(ui: &AppWindow) -> bool {
-    if cfg!(target_os = "ios") {
+    if BUILT_FOR_TOUCH {
         ui.global::<VideoData>().get_fullscreen()
     } else {
         ui.window().is_fullscreen()
@@ -138,7 +140,7 @@ pub fn fills_screen(ui: &AppWindow) -> bool {
 }
 
 pub fn fill_screen(ui: &AppWindow, on: bool) {
-    if !cfg!(target_os = "ios") {
+    if !BUILT_FOR_TOUCH {
         ui.window().set_fullscreen(on);
     }
 
@@ -152,11 +154,50 @@ pub fn show_seen(ui: &AppWindow, seen: bool) {
         return;
     }
 
-    motion.set_seen(seen);
+    let form = ui.global::<Form>();
 
-    if !seen && ui.global::<Form>().get_touch() {
-        pause_video(ui);
+    motion.set_seen(seen);
+    #[cfg(target_os = "ios")]
+    crate::mobile::show_seen(seen);
+
+    if !form.get_touch() {
+        return;
     }
+
+    form.invoke_shown(seen);
+
+    if seen {
+        ui.global::<ReminderData>().invoke_seen();
+    } else if !ui.global::<VideoData>().get_small_window() {
+        leave_video(ui);
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn leave_video(ui: &AppWindow) {
+    use crate::mobile::small_window;
+
+    if !small_window::may_still_open() {
+        pause_video(ui);
+        return;
+    }
+
+    let weak = ui.as_weak();
+
+    Timer::single_shot(small_window::OPENS_WITHIN, move || {
+        if let Some(ui) = weak.upgrade()
+            && !ui.global::<Motion>().get_seen()
+            && !ui.global::<VideoData>().get_small_window()
+        {
+            small_window::stay_closed();
+            pause_video(&ui);
+        }
+    });
+}
+
+#[cfg(not(target_os = "ios"))]
+fn leave_video(ui: &AppWindow) {
+    pause_video(ui);
 }
 
 fn pause_video(ui: &AppWindow) {

@@ -2,14 +2,14 @@ import { Motion } from "../components/motion.slint";
 import { Icon } from "../components/basics.slint";
 import { ShelfHeading } from "../components/carousel.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
-import { EpisodeRail } from "../components/episode.slint";
+import { EpisodeMetrics, EpisodeRail } from "../components/episode.slint";
 import { WaitingShelf } from "../components/waiting.slint";
 import { HomeRail } from "../data.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Feed } from "../home/feed.slint";
-import { FeedPosters, FirstSteps, HomeFrame, HomeScroll } from "../home/parts.slint";
+import { FeedPosters, FeedStatus, FirstSteps, HomeFrame, HomeScroll, OfflineHome } from "../home/parts.slint";
 import { NovelFilters, ReadingTools } from "../home/reading-tools.slint";
 import { HomeData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
@@ -59,12 +59,11 @@ export component PhoneHome inherits HomeFrame {
                 FirstSteps { add-source(kind) => { HomeData.add-source(kind); } }
             }
 
-            if Feed.status != "" && !root.quiet: VerticalLayout {
+            if Feed.only-offline: OfflineHome { height: root.height * 0.6; }
+
+            if Feed.status != "" && !root.quiet && !Feed.only-offline: VerticalLayout {
                 padding: Form.margin;
-                RowNotice {
-                    text: Feed.status;
-                    pressed => { Notices.act(NoticeAct.retry); }
-                }
+                FeedStatus { }
             }
         }
     }
@@ -144,7 +143,7 @@ export component PhoneRail inherits Rectangle {
             section-id: Feed.section;
             row-id: root.rail.row;
             viewport-width: root.viewport-width;
-            scale: Form.roomy ? 1 : 0.62;
+            scale: Form.roomy ? 1 : EpisodeMetrics.phone-scale;
             pan-page(delta) => { root.pan-page(delta); }
             open(id) => { HomeData.open-episode(id); }
             scrolled(row, offset) => { Feed.scrolled(row, offset); }

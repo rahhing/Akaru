@@ -1,3 +1,4 @@
+import { Motor, MotorTap } from "../motor.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
@@ -102,7 +103,8 @@ export component ButtonRing inherits Rectangle {
 
 export global Glass {
     in-out property <bool> live: true;
-    out property <bool> blurred: self.live && Look.surface == SurfaceForm.glass;
+    out property <bool> clear: self.live && !Motion.calm;
+    out property <bool> blurred: self.clear && Look.surface == SurfaceForm.glass;
     out property <length> blur: 24px;
     out property <color> tint: self.blurred ? Theme.background.with-alpha(0.28) : Theme.background.with-alpha(0.85);
 }
@@ -581,6 +583,7 @@ export component ToggleSwitch inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             if root.keyboard { keys.focus(); }
+            Motor.tap(MotorTap.step);
             root.toggled();
         }
     }

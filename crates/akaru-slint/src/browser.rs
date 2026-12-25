@@ -46,7 +46,7 @@ pub fn open_sign_in(url: &str) -> Result<Opened, BrowserError> {
 }
 
 pub fn close_sign_in() {
-    #[cfg(all(target_os = "ios", not(test)))]
+    #[cfg(all(mobile, not(test)))]
     let _closed = crate::mobile::close_sign_in();
 }
 

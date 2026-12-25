@@ -154,6 +154,7 @@ impl PlayerHost {
         };
         let path = match presenter.path() {
             PresentationPath::WaylandSubsurface => "The desktop (Wayland)",
+            PresentationPath::AndroidSurfaceView => "The system (Android)",
             PresentationPath::OpenGlUnderlay => "The app window (OpenGL)",
             PresentationPath::AvFoundationLayer => "The system (AVFoundation)",
             PresentationPath::Software => "The processor",

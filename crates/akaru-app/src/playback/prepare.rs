@@ -1,5 +1,5 @@
 use std::{
-    sync::{Arc, Weak},
+    sync::{Arc, Weak, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -21,6 +21,7 @@ use crate::{
     TitleShaderPreferences, TmdbKind,
     catalog_graph::cached_roots,
     context::{capability, media_time, scope_keys},
+    little_data::smaller_version,
     media::{Media, MediaProfile},
     shader_preferences::server_title,
 };
@@ -83,6 +84,7 @@ impl MediaProfile {
                 Arc::downgrade(self),
                 session_weak,
                 LocalPlaybackTarget {
+                    device: media.device().clone(),
                     downloads: media.downloads.clone(),
                     profile_id,
                     server_id: copy.metadata.server_id.clone(),
@@ -208,7 +210,10 @@ impl MediaProfile {
             .map_or(item.progress, Duration::from);
 
         let start = item.duration.map_or(start, |duration| start.min(duration));
-        let request = PlaybackRequest {
+        let spares_data = options.version.is_none()
+            && options.max_bitrate.is_none()
+            && media.device().condition().prefers_small_streams();
+        let mut request = PlaybackRequest {
             item: id.clone(),
             kind: item.kind,
             version: options.version,
@@ -218,10 +223,26 @@ impl MediaProfile {
             burn_subtitles: options.burn_subtitles,
             start,
         };
+
         let (playback, enrichment) =
             tokio::join!(init.initialize(&request), aniskip_cues(self, &item));
-        let playback = playback?;
-        let selected = playback.selected.ok_or(ServerError::NoPlayableStream)?;
+        let mut playback = playback?;
+
+        let mut selected = playback
+            .selected
+            .clone()
+            .ok_or(ServerError::NoPlayableStream)?;
+
+        if spares_data && let Some(smaller) = smaller_version(&playback.versions, &selected) {
+            request.version = Some(smaller.clone());
+
+            if let Ok(found) = init.initialize(&request).await
+                && found.selected.as_ref() == Some(&smaller)
+            {
+                playback = found;
+                selected = smaller;
+            }
+        }
 
         let version = playback
             .versions
@@ -342,7 +363,8 @@ impl MediaProfile {
                 audio_stream: options.audio_stream,
                 subtitle_stream: options.subtitle_stream,
             },
-            reporting: Arc::new(Mutex::new(Reporting::default())),
+            reporting: Arc::new(Mutex::new(Reporting::new(media.device(), playback.method))),
+            loading: AtomicBool::new(false),
             tracking,
             shader_preferences,
             local_target: None,

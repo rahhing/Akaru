@@ -60,7 +60,7 @@ final class TurningTests: FingerTest {
       ("settings", "Look and feel"),
       ("settings:look-and-feel", "Changes how the whole app looks"),
       ("accounts", "Connect AniList"),
-      ("match-inbox", "Files Akaru couldn’t place on its own"),
+      ("match-inbox", "Library folders"),
     ])
   }
 }

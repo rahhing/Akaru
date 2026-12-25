@@ -1,6 +1,9 @@
 use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
-use akaru_app::{AniListId, AutoDownloaderTab, ProfileSettings, SettingsTab};
+use akaru_app::{
+    AniListId, AutoDownloaderTab, ProfileSettings, SettingsTab,
+    settings::{ThemePreset, ThemeScheme},
+};
 use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
@@ -23,9 +26,10 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
-    LinkData, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow, MetadataData,
-    MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation, NavigationEdge,
-    NovelsData, PageKind, PlaybackFailure, Poster, ProfilesData, SafeEdges, SearchData, SearchMode,
+    LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
+    MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
+    NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
+    Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode,
     SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
     form,
     navigation::Page,
@@ -393,6 +397,12 @@ impl Walk {
             .into_iter()
             .find(|clickable| label(&clickable.control) == name)
             .map(|clickable| clickable.rect)
+    }
+
+    fn grip(&self) -> LogicalPoint {
+        let close = self.named("Close").unwrap().center();
+
+        LogicalPoint::new(self.size.width as f32 / 2.0, close.y)
     }
 
     fn offered(&self) -> Vec<String> {
@@ -1578,12 +1588,9 @@ fn a_slim_phone_lists_the_fields_of_the_auto_downloader_below_each_other() {
     );
     walk.take("downloader", "settings");
 
-    let lead = walk
-        .words("Downloads new episodes for you, following your rules")
-        .unwrap();
     let tabs = walk.named("Scoring").unwrap();
 
-    assert!(tabs.min_y() - lead.max_y() < 44.0, "{lead:?} {tabs:?}");
+    assert!(tabs.max_y() < 160.0, "{tabs:?}");
 
     for legend in ["New releases", "Add an RSS feed"] {
         let left = walk.words(legend).unwrap().min_x();
@@ -2206,6 +2213,32 @@ fn a_title_still_starts_after_its_tablet_was_turned() {
 }
 
 #[test]
+fn the_back_key_leaves_a_settings_section_and_then_settings() {
+    if !runs_alone("the_back_key_leaves_a_settings_section_and_then_settings") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+
+    walk.settle();
+
+    for section in ["Accounts and sharing", "Look and feel"] {
+        walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+        walk.tap(walk.named(section).unwrap().center());
+
+        assert!(settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Settings);
+        assert!(!settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Home);
+    }
+}
+
+#[test]
 fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
     if !runs_alone("one_step_back_leaves_what_was_opened_after_a_settings_section") {
         return;
@@ -2240,4 +2273,496 @@ fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
     walk.back();
 
     assert_eq!(walk.ui.get_page(), PageKind::Home);
+}
+
+#[test]
+fn a_sheet_of_a_phone_stands_at_the_thumb_and_goes_with_a_pull() {
+    if !runs_alone("a_sheet_of_a_phone_stands_at_the_thumb_and_goes_with_a_pull") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let profiles = walk.ui.global::<ProfilesData>();
+
+    let show = |open: bool| {
+        profiles.set_editor_open(open);
+        walk.wait(Duration::from_millis(600));
+    };
+
+    walk.settle();
+    show(true);
+    walk.take("sheet", "open");
+
+    let grip = walk.grip();
+    let last = walk.named("Done").unwrap();
+
+    assert!(last.max_y() > PHONE.height as f32 - BAR, "{last:?}");
+
+    walk.drag(grip, 0.0, 40.0);
+
+    assert!(profiles.get_editor_open(), "a short pull");
+    assert!((walk.grip().y - grip.y).abs() < 1.0);
+
+    walk.drag(grip, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!profiles.get_editor_open(), "a long pull at the title");
+
+    show(true);
+    walk.drag(walk.words("PIN lock").unwrap().center(), 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!profiles.get_editor_open(), "a long pull in the middle");
+
+    show(true);
+    walk.write_in("Four digits");
+    walk.show_keyboard(walk.keyboard());
+    walk.drag(walk.grip(), 0.0, 180.0);
+
+    assert!(profiles.get_editor_open(), "a pull while writing");
+    assert!(!walk.writes());
+}
+
+#[test]
+fn a_panel_of_home_stands_at_the_thumb_and_goes_with_a_pull() {
+    if !runs_alone("a_panel_of_home_stands_at_the_thumb_and_goes_with_a_pull") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let home = walk.ui.global::<HomeData>();
+
+    walk.settle();
+    home.invoke_open_panel(2);
+    walk.wait(Duration::from_millis(600));
+    walk.take("sheet", "home");
+
+    let grip = walk.grip();
+
+    assert_eq!(home.get_panel(), 2);
+    assert!(grip.y > PHONE.height as f32 / 3.0, "{grip:?}");
+
+    walk.drag(grip, 0.0, 40.0);
+
+    assert_eq!(home.get_panel(), 2, "a short pull");
+
+    walk.drag(grip, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert_eq!(home.get_panel(), 0, "a long pull");
+}
+
+#[test]
+fn the_small_menus_of_a_page_stand_at_the_thumb_and_go_with_a_pull() {
+    if !runs_alone("the_small_menus_of_a_page_stand_at_the_thumb_and_go_with_a_pull") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let schedule = walk.ui.global::<ScheduleData>();
+    let lists = walk.ui.global::<MyListsData>();
+
+    let pull = |name: &str| {
+        walk.wait(Duration::from_millis(600));
+        walk.take("sheet", name);
+
+        let grip = walk.grip();
+
+        assert!(grip.y > PHONE.height as f32 / 5.0, "{name}: {grip:?}");
+
+        walk.drag(grip, 0.0, 180.0);
+        walk.wait(Duration::from_millis(600));
+    };
+
+    walk.settle();
+    walk.open(Page::Schedule, PageKind::Schedule);
+    schedule.invoke_toggle_settings();
+    pull("schedule");
+
+    assert!(!schedule.get_settings_open());
+
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    lists.set_filters_open(true);
+    pull("lists");
+
+    assert!(!lists.get_filters_open());
+
+    let title = walk.ui.global::<TitleData>();
+
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    title.set_episode_info_open(true);
+    pull("episode");
+
+    assert!(!title.get_episode_info_open());
+
+    let home = walk.ui.global::<HomeData>();
+    let style_panel = walk.ui.global::<Styles>().get_panel();
+
+    walk.go_home();
+    home.set_panel(style_panel);
+    walk.wait(Duration::from_millis(600));
+    walk.take("sheet", "style");
+
+    let done = walk.named("Done").unwrap();
+    let head = LogicalPoint::new(PHONE.width as f32 / 3.0, done.center().y);
+
+    walk.drag(head, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert_eq!(home.get_panel(), 0);
+}
+
+#[test]
+fn a_flick_puts_a_notification_away() {
+    if !runs_alone("a_flick_puts_a_notification_away") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let notices = walk.ui.global::<NoticeData>();
+    let dismissed = Rc::new(Cell::new(0));
+    let kept = dismissed.clone();
+    let heading = "Glass Harbor is on your list";
+
+    let flick = |id: i32, across: f32, down: f32| {
+        notices.set_toasts(ModelRc::new(VecModel::from(vec![NoticeRow {
+            id,
+            slot: id,
+            heading: heading.into(),
+            ..Default::default()
+        }])));
+        walk.wait(Duration::from_millis(600));
+        walk.drag(walk.words(heading).unwrap().center(), across, down);
+        notices.set_toasts(ModelRc::default());
+        walk.wait(Duration::from_millis(600));
+
+        dismissed.take()
+    };
+
+    walk.settle();
+    notices.on_dismiss(move |id| kept.set(id));
+
+    assert_eq!(flick(1, 24.0, 0.0), 0, "a slip");
+    assert_eq!(flick(2, 0.0, 120.0), 0, "a pull down");
+    assert_eq!(flick(3, 120.0, 0.0), 3, "to the right");
+    assert_eq!(flick(4, -120.0, 0.0), 4, "to the left");
+    assert_eq!(flick(5, 0.0, -40.0), 5, "up");
+}
+
+#[test]
+fn a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open() {
+    if !runs_alone("a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+    let line = |index: usize| format!("Line {index} of a long licence");
+    let text: Vec<_> = (0..200).map(line).collect();
+
+    walk.settle();
+    walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+    settings.set_license_title("Licence".into());
+    settings.set_license(text.join("\n").into());
+    walk.wait(Duration::from_millis(600));
+
+    let grip = walk.grip();
+    let middle = LogicalPoint::new(grip.x, grip.y + 300.0);
+
+    walk.take("sheet", "list");
+    walk.drag(middle, 0.0, -200.0);
+
+    assert!(!settings.get_license().is_empty(), "a list pushed up");
+
+    walk.drag(middle, 0.0, 150.0);
+
+    assert!(!settings.get_license().is_empty(), "a list pulled down");
+
+    walk.drag(grip, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert!(settings.get_license().is_empty(), "a pull at the title");
+}
+
+#[test]
+fn a_phone_searches_with_one_row_of_choices() {
+    if !runs_alone("a_phone_searches_with_one_row_of_choices") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let page = Page::Search {
+        conditions: Default::default(),
+        advanced: false,
+    };
+
+    walk.settle();
+    walk.open(page, PageKind::Search);
+    walk.take("search", "choices");
+
+    let filters = walk.named("Filters").unwrap();
+    let everything = walk.named("Everything").unwrap();
+
+    assert!(filters.max_x() < PHONE.width as f32 / 2.0, "{filters:?}");
+    assert_eq!(filters.min_y(), everything.min_y());
+    assert!(walk.named("Advanced").is_none());
+
+    for _ in 0..3 {
+        walk.drag(everything.center(), -150.0, 0.0);
+    }
+
+    let advanced = walk.named("Advanced").unwrap();
+
+    assert_eq!(filters.min_y(), advanced.min_y());
+}
+
+#[test]
+fn the_filters_of_a_search_stay_in_one_row_on_a_phone() {
+    if !runs_alone("the_filters_of_a_search_stay_in_one_row_on_a_phone") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let search = walk.ui.global::<SearchData>();
+    let page = Page::Search {
+        conditions: Default::default(),
+        advanced: false,
+    };
+    let chip = |label: &str| SearchChip {
+        label: label.into(),
+        ..Default::default()
+    };
+    let chosen = ["Finished", "Fantasy", "Adventure", "From 2015 to 2024"];
+
+    walk.settle();
+    walk.open(page, PageKind::Search);
+    search.set_active(ModelRc::new(VecModel::from(
+        chosen.map(chip).into_iter().collect::<Vec<_>>(),
+    )));
+    walk.wait(Duration::from_millis(600));
+    walk.take("search", "filters");
+
+    let first = walk.named(chosen[0]).unwrap();
+    let third = walk.named(chosen[2]).unwrap();
+
+    assert_eq!(first.min_y(), third.min_y());
+
+    walk.drag(first.center(), -250.0, 0.0);
+
+    let last = walk.named(chosen[3]).unwrap();
+
+    assert_eq!(first.min_y(), last.min_y());
+    assert!(last.max_x() <= PHONE.width as f32, "{last:?}");
+}
+
+#[test]
+fn a_phone_without_a_server_shows_its_statistics_once() {
+    if !runs_alone("a_phone_without_a_server_shows_its_statistics_once") {
+        return;
+    }
+
+    let mut walk = Walk::new(PHONE);
+    let shows = |walk: &Walk, words: &str| walk.words(words).is_some();
+
+    walk.settle();
+    walk.open(Page::Stats, PageKind::Stats);
+    walk.wait(Duration::from_secs(1));
+    walk.take("stats", "once");
+
+    assert!(shows(&walk, "Watched in Akaru"));
+    assert!(shows(&walk, "Show episodes"));
+    assert!(!shows(&walk, "Overview"));
+
+    walk.turn(TABLET);
+    walk.settle();
+
+    assert!(shows(&walk, "Overview"));
+}
+
+#[test]
+fn a_library_of_a_phone_begins_with_its_titles() {
+    if !runs_alone("a_library_of_a_phone_begins_with_its_titles") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut low = Vec::new();
+
+    seed_pictures(&walk.session);
+    walk.go_home();
+    for style in walk.looks() {
+        walk.wear(style);
+        walk.open(Page::library("all"), PageKind::Library);
+        walk.take("library", style.key);
+
+        let field = walk.words("Search this library").unwrap();
+
+        if field.max_y() > PHONE.height as f32 / 3.0 {
+            low.push(format!("{}: {field:?}", style.key));
+        }
+    }
+
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+#[test]
+fn an_album_of_a_phone_shows_all_it_can_do_and_goes_back_at_the_thumb() {
+    if !runs_alone("an_album_of_a_phone_shows_all_it_can_do_and_goes_back_at_the_thumb") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let music = walk.ui.global::<MusicData>();
+    let song = |index: usize| MusicCardData {
+        title: numbered(index),
+        position: slint::format!("{}", index + 1),
+        duration: "3:21".into(),
+        ..Default::default()
+    };
+
+    walk.settle();
+    walk.open(Page::Music, PageKind::Music);
+
+    assert!(!walk.ui.global::<Form>().get_back_shown());
+
+    music.set_mode(MusicMode::Album);
+    music.set_notice(Default::default());
+    music.set_cards(Default::default());
+    music.set_header(MusicCardData {
+        title: "Music for Empty Stations".into(),
+        subtitle: "Paper Lanterns".into(),
+        ..Default::default()
+    });
+    music.set_tracks(numbered_rows(song));
+    walk.wait(Duration::from_millis(600));
+    walk.take("album", "tracks");
+
+    assert!(walk.ui.global::<Form>().get_back_shown());
+    assert!(walk.named("Back").unwrap().min_y() > PHONE.height as f32 - BAR);
+
+    for name in [
+        "Play",
+        "Shuffle",
+        "Instant mix",
+        "Play next",
+        "Add to queue",
+    ] {
+        let place = walk.named(name).unwrap();
+
+        assert!(place.min_x() >= 20.0, "{name}: {place:?}");
+        assert!(
+            place.max_x() <= PHONE.width as f32 - 20.0,
+            "{name}: {place:?}"
+        );
+        assert!(place.height() >= SMALLEST_CARD, "{name}: {place:?}");
+    }
+}
+
+#[test]
+fn a_shared_file_keeps_its_name_on_a_phone() {
+    if !runs_alone("a_shared_file_keeps_its_name_on_a_phone") {
+        return;
+    }
+
+    let name = "Orbital Garden, episode 1";
+    let walk = Walk::new(PHONE);
+    let link = walk.ui.global::<LinkData>();
+    let file = LinkFileRow {
+        name: name.into(),
+        size: "1.4 GB".into(),
+        ..Default::default()
+    };
+
+    walk.settle();
+    link.set_open(true);
+    link.set_tab(1);
+    link.set_local_library(true);
+    link.set_library("Shared by me".into());
+    link.set_files(ModelRc::new(VecModel::from(vec![file])));
+    walk.wait(Duration::from_millis(600));
+    walk.take("link", "files");
+
+    let words = walk.words(name).unwrap();
+    let play = walk.named(&format!("Play {name}")).unwrap();
+
+    assert!(words.width() > 180.0, "{words:?}");
+    assert!(!words.intersects(&play), "{words:?} {play:?}");
+}
+
+#[test]
+fn a_light_phone_is_light_on_every_page() {
+    const BRIGHT: u8 = 200;
+
+    if !runs_alone("a_light_phone_is_light_on_every_page") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut settings = ProfileSettings::default();
+    let mut dark = Vec::new();
+
+    settings.interface.theme.preset = ThemePreset::Default;
+    settings.interface.theme.scheme = ThemeScheme::Light;
+
+    walk.settle();
+    for style in ["floating", "cinema", "big-type"] {
+        settings.appearance.style = style.into();
+        appearance::apply(&walk.ui, &settings, &[]);
+
+        for (page, kind) in pages() {
+            walk.open(page, kind);
+            walk.take(&format!("light-{style}"), &format!("{kind:?}"));
+
+            let row = (PHONE.height - 4) * PHONE.width;
+            let foot = walk.pump.pixels.borrow()[row as usize + 4];
+
+            if [foot.r, foot.g, foot.b].iter().any(|part| *part < BRIGHT) {
+                dark.push(format!("{style} {kind:?}: {foot:?}"));
+            }
+        }
+    }
+
+    assert!(dark.is_empty(), "{dark:#?}");
+}
+
+#[test]
+fn a_tap_at_the_clock_leads_to_the_top_of_every_page() {
+    if !runs_alone("a_tap_at_the_clock_leads_to_the_top_of_every_page") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let place = walk.ui.global::<PagePlace>();
+    let middle = LogicalPoint::new(PHONE.width as f32 / 2.0, PHONE.height as f32 * 0.6);
+    let mut low = Vec::new();
+    let mut returned = 0;
+
+    walk.settle();
+    for (page, kind) in pages() {
+        walk.open(page, kind);
+
+        let Some(scroller) = walk.page_scroller() else {
+            continue;
+        };
+
+        walk.drag(middle, 0.0, -300.0);
+        walk.wait(TURN);
+
+        if scroll_of(&scroller).1 > -40.0 {
+            continue;
+        }
+
+        place.invoke_return_to_top();
+        walk.wait(Duration::from_millis(1200));
+
+        let left = scroll_of(&scroller).1;
+
+        if left < -1.0 {
+            low.push(format!("{kind:?}: {left}"));
+        }
+        returned += 1;
+    }
+
+    assert!(low.is_empty(), "{low:#?}");
+    assert!(returned > 5, "{returned}");
 }

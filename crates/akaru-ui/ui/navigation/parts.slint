@@ -6,7 +6,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Icon } from "../components/basics.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
-import { Motion } from "../components/motion.slint";
+import { Motion, Veil } from "../components/motion.slint";
 import { CountBadge } from "../components/nav-bar.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
 import { Navigation, NavState } from "model.slint";
@@ -276,8 +276,8 @@ export component PictureFall inherits Rectangle {
 export component NavigationSheet inherits Rectangle {
     in property <float> presence;
 
-    background: Theme.background.with-alpha((Form.phone ? 0.86 : 0.7) * root.presence);
-    backdrop-blur: root.presence * 28px;
+    background: Theme.background.with-alpha(Veil.over(Form.phone ? 0.86 : 0.7) * root.presence);
+    backdrop-blur: root.presence * Veil.blur;
 
     TouchArea {
         enabled: NavState.more-open;

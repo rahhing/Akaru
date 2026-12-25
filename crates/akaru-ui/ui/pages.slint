@@ -44,6 +44,7 @@ export global HomeData {
     }
 
     in-out property <bool> backdrop-enabled: true;
+    in-out property <bool> offline;
     in-out property <bool> managed-layout;
     in-out property <bool> no-sources;
     in-out property <bool> lists-connected;
@@ -183,6 +184,7 @@ export global TitleData {
     in-out property <int> source-index;
     callback play-from(int);
     callback download-episode(int);
+    callback mark-episode(int, bool);
     callback download-season();
     callback choose-copy(int, bool);
     callback close-sources();
@@ -255,6 +257,8 @@ export global VideoData {
     in-out property <string> toast;
     in-out property <[VideoFrostRect]> frost-regions;
     in-out property <bool> pip-active;
+    in-out property <bool> small-window;
+    in-out property <bool> small-window-offered;
     in-out property <bool> compact;
     in-out property <PlayerStyle> style;
     in-out property <string> ends-at;
@@ -282,6 +286,7 @@ export global VideoData {
     in-out property <int> jump-amount;
     in-out property <int> current-episode: -1;
     in-out property <bool> video-moves: true;
+    in-out property <bool> square-video;
     in-out property <bool> facts-open;
     in-out property <[PlayerFact]> facts;
     in-out property <bool> cast-open;

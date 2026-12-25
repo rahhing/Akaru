@@ -3,6 +3,7 @@ import { Form } from "../form.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { FocusState } from "../state.slint";
 import { Look } from "../styles.slint";
+import { KeptNumber, Slots } from "kept.slint";
 import { PosterCard, PosterMetrics } from "poster.slint";
 
 export global GridMetrics {
@@ -132,23 +133,24 @@ export component VirtualGrid inherits Rectangle {
         moved(by) => { root.moved(by); }
     }
 
-    for slot[index] in root.slots: Rectangle {
-        property <int> item: root.window-first + mod(mod(index - root.window-first, root.slots) + root.slots, root.slots);
-        property <Poster> entry: self.item < root.posters.length ? root.posters[self.item] : { };
+    for slot in root.slots: Rectangle {
+        property <Poster> entry: row.number < root.posters.length ? root.posters[row.number] : { };
 
         init => { card.poster = self.entry; }
         changed entry => { card.poster = self.entry; }
 
-        x: mod(self.item, root.columns) * (root.card-width + GridMetrics.gap);
-        y: floor(self.item / root.columns) * root.pitch;
+        x: mod(row.number, root.columns) * (root.card-width + GridMetrics.gap);
+        y: floor(row.number / root.columns) * root.pitch;
         width: root.card-width;
         height: PosterMetrics.card-height(root.card-width);
-        visible: self.item < root.posters.length;
+        visible: row.number < root.posters.length;
+
+        row := KeptNumber { exact: Slots.row(slot, root.window-first, root.slots); }
 
         card := PosterCard {
             owner: root.owner;
             width: parent.width;
-            focused: parent.item == root.focused-index;
+            focused: row.number == root.focused-index;
             open(id) => {
                 root.open(id);
             }

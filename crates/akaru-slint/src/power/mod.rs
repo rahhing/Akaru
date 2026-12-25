@@ -28,6 +28,7 @@ pub struct Power {
     player: Cell<Option<Mode>>,
     music: Cell<bool>,
     downloads: Cell<bool>,
+    carried: Cell<bool>,
     voices: Cell<bool>,
     requested: Cell<Option<Mode>>,
 }
@@ -39,6 +40,7 @@ impl Power {
             player: Cell::new(None),
             music: Cell::new(false),
             downloads: Cell::new(false),
+            carried: Cell::new(false),
             voices: Cell::new(false),
             requested: Cell::new(None),
         }
@@ -60,13 +62,20 @@ impl Power {
         self.sync();
     }
 
+    #[cfg(target_os = "ios")]
+    pub fn downloads_carried(&self, carried: bool) {
+        self.carried.set(carried);
+        self.sync();
+    }
+
     pub fn voices(&self, loading: bool) {
         self.voices.set(loading && STOPS_IN_THE_DARK);
         self.sync();
     }
 
     fn sync(&self) {
-        let download = (self.downloads.get() || self.voices.get()).then_some(Mode::Video);
+        let downloads = self.downloads.get() && !self.carried.get();
+        let download = (downloads || self.voices.get()).then_some(Mode::Video);
         let mode = download
             .or(self.player.get())
             .or_else(|| self.music.get().then_some(Mode::Audio));

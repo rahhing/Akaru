@@ -2,6 +2,7 @@ import { CardLift, CardPicture, PlayHint, RailState, RailTouch, RailViewport, Sh
 import { RowNotice } from "empty-state.slint";
 import { ConcealedCard } from "poster.slint";
 import { Motion } from "motion.slint";
+import { KeptCard, KeptNumber } from "kept.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Episode, HomeRail } from "../data.slint";
@@ -17,6 +18,7 @@ export global EpisodeMetrics {
     out property <length> detail-size: self.tight ? 12px : 13px;
     out property <length> caption-height: self.tight ? 46px : 48px;
     out property <length> gap: Look.grid-gap;
+    out property <float> phone-scale: 0.62;
 
     public pure function per-view(viewport-width: length) -> int {
         return clamp(round((viewport-width + EpisodeMetrics.gap) / (322px + EpisodeMetrics.gap)), 1, 8);
@@ -54,6 +56,7 @@ export component WatchedLabel inherits Text {
 export component EpisodeCard inherits Rectangle {
     in property <Episode> episode;
     in property <bool> focused;
+    in property <bool> near: true;
     in property <bool> title-episode;
     in property <bool> dim-watched;
     in property <length> picture-height: self.width * 9 / 16;
@@ -80,150 +83,157 @@ export component EpisodeCard inherits Rectangle {
     accessible-action-default => { root.open(root.title-episode ? root.episode.key : root.episode.id); }
     height: root.picture-height + root.caption-height;
 
-    image := Rectangle {
-        y: lift.rise;
-        width: parent.width;
-        height: root.picture-height;
-        border-radius: Look.card-corner;
-        clip: true;
-        background: Theme.subtle-highlight;
-
-        if !root.hide-art && root.episode.thumbnail-url == "" && root.episode.thumbnail.width == 0: Icon {
-            source: @image-url("../assets/icons/film.svg");
-            size: min(42px, parent.width / 6);
-            tint: Theme.muted;
-        }
-
-        CardPicture {
-            width: parent.width;
-            height: parent.height;
-            hovered: root.hovered;
-            pressed: touch.pressed && !root.rail.dragging;
-            source: root.hide-art ? @image-url("") : root.episode.thumbnail;
-        }
-
-        if root.hide-art: Rectangle {
-            background: Theme.gray-900;
-            Icon {
-                source: @image-url("../assets/icons/lock.svg");
-                size: 23px;
-                tint: Theme.foreground;
-                opacity: root.hovered ? 0 : 1;
-
-                animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
-            }
-        }
-
-        PlayHint { shown: root.hovered; }
-
-        if root.dim-watched: WatchedEpisodeTreatment {
-            highlighted: root.highlighted;
-        }
-
-        if root.episode.badge != "" && !root.dim-watched: Rectangle {
-            x: 12px;
-            y: 12px;
-            height: Tokens.badge-md;
-            width: round(badge.preferred-width / 1px) * 1px + 20px;
-            border-radius: self.height / 2;
-            background: Theme.gray-950.with-alpha(0.8);
-            border-width: 1px;
-            border-color: Theme.border;
-
-            badge := Text {
-                text: root.episode.badge;
-                color: Theme.foreground;
-                font-size: Tokens.text-xs;
-                font-weight: Tokens.weight-semibold;
-                letter-spacing: 0.05 * Tokens.text-xs;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-
-        if root.episode.progress > 0: Rectangle {
-            x: 10px;
-            y: parent.height - self.height - 10px;
-            width: max(0px, parent.width - 20px);
-            height: 4px;
-            border-radius: 2px;
-            background: #ffffff47;
-
-            Rectangle {
-                x: 0;
-                width: parent.width * clamp(root.episode.progress, 0, 1);
-                border-radius: 2px;
-                background: #ffffff;
-            }
-        }
-
-        if root.episode.left != "": Rectangle {
-            x: parent.width - self.width - 7px;
-            y: parent.height - self.height - (root.episode.progress > 0 ? 17px : 8px);
-            width: round(remaining.preferred-width / 1px) * 1px + 8px;
-            height: 20px;
-            border-radius: 6px;
-            background: #00000066;
-            remaining := Text {
-                text: root.episode.left;
-                color: #ffffff;
-                font-size: 12px;
-                font-weight: Tokens.weight-semibold;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-    }
-
-    lift := CardLift {
-        y: self.rise;
-        height: image.height;
-        hovered: root.hovered;
-    }
-
-    FocusRing {
-        y: 0px;
-        height: image.height;
-        radius: Look.card-corner;
-        spread: 0px;
-        shown: root.focused;
-    }
-
     property <string> number: root.episode.episode <= 0 ? ""
         : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
     property <string> detail: root.title-episode || root.shown-title == root.heading ? "" : root.shown-title;
     out property <string> caption: root.number + (root.number != "" && root.detail != "" ? " · " : "") + root.detail;
 
-    if root.caption-height > 0px: VerticalLayout {
-        y: image.y + image.height;
-        height: root.caption-height;
-        padding-top: root.title-size * 0.6;
-        spacing: 2px;
+    KeptCard {
+        y: lift.rise;
+        width: root.width;
+        height: root.height;
+        rests: root.near && picture.settled && lift.opacity == 0;
 
-        HorizontalLayout {
-            height: round(root.title-size * 1.33 / 1px) * 1px;
-            spacing: 8px;
+        image := Rectangle {
+            y: 0px;
+            width: parent.width;
+            height: root.picture-height;
+            border-radius: Look.card-corner;
+            clip: true;
+            background: Theme.subtle-highlight;
+
+            if !root.hide-art && root.episode.thumbnail-url == "" && root.episode.thumbnail.width == 0: Icon {
+                source: @image-url("../assets/icons/film.svg");
+                size: min(42px, parent.width / 6);
+                tint: Theme.muted;
+            }
+
+            picture := CardPicture {
+                width: parent.width;
+                height: parent.height;
+                hovered: root.hovered;
+                pressed: touch.pressed && !root.rail.dragging;
+                source: root.hide-art ? @image-url("") : root.episode.thumbnail;
+            }
+
+            if root.hide-art: Rectangle {
+                background: Theme.gray-900;
+                Icon {
+                    source: @image-url("../assets/icons/lock.svg");
+                    size: 23px;
+                    tint: Theme.foreground;
+                    opacity: root.hovered ? 0 : 1;
+
+                    animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+                }
+            }
+
+            PlayHint { shown: root.hovered; }
+
+            if root.dim-watched: WatchedEpisodeTreatment {
+                highlighted: root.highlighted;
+            }
+
+            if root.episode.badge != "" && !root.dim-watched: Rectangle {
+                x: 12px;
+                y: 12px;
+                height: Tokens.badge-md;
+                width: round(badge.preferred-width / 1px) * 1px + 20px;
+                border-radius: self.height / 2;
+                background: Theme.gray-950.with-alpha(0.8);
+                border-width: 1px;
+                border-color: Theme.border;
+
+                badge := Text {
+                    text: root.episode.badge;
+                    color: Theme.foreground;
+                    font-size: Tokens.text-xs;
+                    font-weight: Tokens.weight-semibold;
+                    letter-spacing: 0.05 * Tokens.text-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.episode.progress > 0: Rectangle {
+                x: 10px;
+                y: parent.height - self.height - 10px;
+                width: max(0px, parent.width - 20px);
+                height: 4px;
+                border-radius: 2px;
+                background: #ffffff47;
+
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(root.episode.progress, 0, 1);
+                    border-radius: 2px;
+                    background: #ffffff;
+                }
+            }
+
+            if root.episode.left != "": Rectangle {
+                x: parent.width - self.width - 7px;
+                y: parent.height - self.height - (root.episode.progress > 0 ? 17px : 8px);
+                width: round(remaining.preferred-width / 1px) * 1px + 8px;
+                height: 20px;
+                border-radius: 6px;
+                background: #00000066;
+                remaining := Text {
+                    text: root.episode.left;
+                    color: #ffffff;
+                    font-size: 12px;
+                    font-weight: Tokens.weight-semibold;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        lift := CardLift {
+            y: 0px;
+            height: image.height;
+            hovered: root.hovered;
+        }
+
+        FocusRing {
+            y: -lift.rise;
+            height: image.height;
+            radius: Look.card-corner;
+            spread: 0px;
+            shown: root.focused;
+        }
+
+        if root.caption-height > 0px: VerticalLayout {
+            y: image.height;
+            height: root.caption-height;
+            padding-top: root.title-size * 0.6;
+            spacing: 2px;
+
+            HorizontalLayout {
+                height: round(root.title-size * 1.33 / 1px) * 1px;
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: root.heading;
+                    color: Theme.ink.with-alpha(0.94);
+                    font-size: root.title-size;
+                    font-weight: root.title-size > 20px ? Tokens.weight-bold : Tokens.weight-semibold;
+                    letter-spacing: root.title-size > 20px ? -0.025 * root.title-size : 0px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                if root.dim-watched: WatchedLabel { }
+            }
+
             Text {
-                horizontal-stretch: 1;
-                min-width: 0px;
-                text: root.heading;
-                color: Theme.ink.with-alpha(0.94);
-                font-size: root.title-size;
-                font-weight: root.title-size > 20px ? Tokens.weight-bold : Tokens.weight-semibold;
-                letter-spacing: root.title-size > 20px ? -0.025 * root.title-size : 0px;
+                height: round(root.detail-size * 1.33 / 1px) * 1px;
+                text: root.caption + (root.caption != "" && root.episode.length != "" ? " · " : "") + root.episode.length;
+                color: Theme.ink.with-alpha(0.56);
+                font-size: root.detail-size;
                 overflow: elide;
                 vertical-alignment: center;
             }
-            if root.dim-watched: WatchedLabel { }
-        }
-
-        Text {
-            height: round(root.detail-size * 1.33 / 1px) * 1px;
-            text: root.caption + (root.caption != "" && root.episode.length != "" ? " · " : "") + root.episode.length;
-            color: Theme.ink.with-alpha(0.56);
-            font-size: root.detail-size;
-            overflow: elide;
-            vertical-alignment: center;
         }
     }
 
@@ -272,9 +282,12 @@ export component EpisodeRail inherits Rectangle {
     property <length> card-width: min(root.width, root.default-card-width * root.scale);
     property <length> pitch: root.card-width + EpisodeMetrics.gap;
     property <length> strip-width: max(0px, (root.episodes.length - root.skipped) * root.pitch - EpisodeMetrics.gap);
+    property <int> on-screen: ceil(root.width / root.pitch) + 1;
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id) - root.skipped;
 
     height: EpisodeMetrics.card-height(root.card-width);
+
+    leftmost := KeptNumber { exact: floor(-strip.content-x / root.pitch); }
 
     strip := RailViewport {
         arrows: true;
@@ -291,7 +304,10 @@ export component EpisodeRail inherits Rectangle {
         scrolled(row, offset) => { root.scrolled(row, offset); }
 
         for episode[index] in root.episodes: EpisodeCard {
-            x: (index - root.skipped) * root.pitch;
+            property <int> column: index - root.skipped;
+
+            near: self.column >= leftmost.number - 1 && self.column <= leftmost.number + root.on-screen;
+            x: self.column * root.pitch;
             visible: index >= root.skipped;
             width: root.card-width;
             episode: episode;
@@ -312,6 +328,7 @@ export component EpisodeRailSection inherits VerticalLayout {
     in property <int> section-id;
     in property <length> viewport-width;
     in property <length> heading-inset;
+    in property <float> scale: ShellLayout.continue-card-scale * Look.card-size;
     callback open(int);
     callback scrolled(int, length);
     callback pan-page(length);
@@ -331,7 +348,7 @@ export component EpisodeRailSection inherits VerticalLayout {
         section-id: root.section-id;
         row-id: root.rail.row;
         viewport-width: root.viewport-width;
-        scale: ShellLayout.continue-card-scale * Look.card-size;
+        scale: root.scale;
         pan-page(delta) => { root.pan-page(delta); }
         open(id) => { root.open(id); }
         scrolled(row, offset) => { root.scrolled(row, offset); }
