@@ -12,6 +12,8 @@
 - Added Akaru for Android 9 and later. The graphics chip shows the films, sound and downloads
   go on when Akaru is left, with their buttons on the lock screen, and the Files app shows
   Akaru's own folder.
+- Went one step back with the Back key or gesture of Android, which leaves Akaru only from Home,
+  and came back to Akaru by itself after a sign-in in the browser.
 - Showed films on iPhone and iPad through the video layer of the system, which takes about a
   third less work of the processor than before.
 - Let a film go on in the small window of the system when Akaru is left, on Android, iPhone and
