@@ -21,7 +21,7 @@ use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel, 
 use super::{
     super::{
         overlay_order::{FRONT_TO_BACK, Overlay},
-        save,
+        save, still,
     },
     access::{buried_controls, clickables, every_item, field_label, label, placed, shown},
     session::{in_its_own_process, load, offline_session_of, seed_pictures},
@@ -137,6 +137,7 @@ const LARGE_WORDS: [&str; 8] = [
 ];
 const WORDS_OF_A_BAR: [&str; 5] = ["Home", "Schedule", "Discover", "Search", "More"];
 const BESIDE_A_WORD: f32 = 10.0;
+const BETWEEN_BUTTONS: f32 = 6.0;
 const SCREENS: usize = 3;
 const FEWEST_CHOICES: usize = 20;
 const A_MANGA: AniListId = AniListId::new(700007);
@@ -2063,6 +2064,298 @@ fn a_film_on_a_phone_offers_no_next_episode() {
 
     assert!(next().is_none());
     assert!(walk.named("Forward 10 seconds").is_some());
+}
+
+struct WaysOut {
+    name: &'static str,
+    offline: bool,
+    again: bool,
+    another: bool,
+    source: bool,
+    slim: &'static [&'static str],
+    wide: &'static [&'static str],
+}
+
+const WAYS_OUT: [WaysOut; 6] = [
+    WaysOut {
+        name: "nothing",
+        offline: false,
+        again: false,
+        another: false,
+        source: false,
+        slim: &["Close"],
+        wide: &["Close"],
+    },
+    WaysOut {
+        name: "again",
+        offline: false,
+        again: true,
+        another: false,
+        source: false,
+        slim: &["Close", "Try again"],
+        wide: &["Close", "Try again"],
+    },
+    WaysOut {
+        name: "again-or-another",
+        offline: false,
+        again: true,
+        another: true,
+        source: false,
+        slim: &["Try again", "Try that copy"],
+        wide: &["Close", "Try again", "Try that copy"],
+    },
+    WaysOut {
+        name: "source",
+        offline: false,
+        again: false,
+        another: false,
+        source: true,
+        slim: &["Close", "Choose source"],
+        wide: &["Close", "Choose source"],
+    },
+    WaysOut {
+        name: "offline",
+        offline: true,
+        again: true,
+        another: false,
+        source: false,
+        slim: &["Close", "Go online"],
+        wide: &["Close", "Go online"],
+    },
+    WaysOut {
+        name: "offline-or-another",
+        offline: true,
+        again: true,
+        another: true,
+        source: false,
+        slim: &["Try that copy", "Go online"],
+        wide: &["Close", "Try that copy", "Go online"],
+    },
+];
+
+fn stand_side_by_side(rects: &[LogicalRect]) -> bool {
+    rects
+        .iter()
+        .zip(rects.iter().skip(1))
+        .all(|(left, right)| left.max_x() + BETWEEN_BUTTONS <= right.min_x())
+}
+
+fn the_sheet_has_room_for_its_ways_out(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let sheet = walk.ui.global::<PlaybackFailure>();
+    let is_slim = walk.ui.global::<Form>().get_slim();
+
+    walk.settle();
+
+    for ways in WAYS_OUT {
+        let (reason, advice) = if ways.offline {
+            (
+                "Offline mode is on",
+                "Choose a saved copy or turn off offline mode to stream.",
+            )
+        } else {
+            (
+                "The server didn’t send the film",
+                "It may be busy or restarting. Wait a moment, then try again.",
+            )
+        };
+
+        sheet.set_reason(reason.into());
+        sheet.set_advice(advice.into());
+        sheet.set_offline(ways.offline);
+        sheet.set_can_try_again(ways.again);
+        sheet.set_choose_source(ways.source);
+
+        if ways.another {
+            sheet
+                .set_alternative("Another version (1080p) is available on the same server.".into());
+        }
+
+        sheet.set_visible(true);
+        walk.wait(Duration::from_millis(600));
+        walk.take("failure", ways.name);
+
+        let below = walk.words(advice).unwrap().max_y();
+        let mut buttons: Vec<_> = clickables(&every_item(&walk.ui))
+            .into_iter()
+            .map(|button| (label(&button.control), button.rect))
+            .filter(|(name, rect)| !name.is_empty() && rect.min_y() > below)
+            .collect();
+
+        buttons.sort_by(|(_, one), (_, other)| one.min_x().total_cmp(&other.min_x()));
+
+        let (names, rects): (Vec<_>, Vec<_>) = buttons.into_iter().unzip();
+        let expected = if is_slim { ways.slim } else { ways.wide };
+
+        assert_eq!(names, expected, "{}", ways.name);
+        assert!(stand_side_by_side(&rects), "{}: {rects:?}", ways.name);
+        assert!(
+            rects.iter().all(|rect| rect.min_x() >= BETWEEN_BUTTONS
+                && rect.max_x() + BETWEEN_BUTTONS <= size.width as f32),
+            "{}: {rects:?}",
+            ways.name
+        );
+        assert!(
+            walk.cut_words().is_empty(),
+            "{}: {:?}",
+            ways.name,
+            walk.cut_words()
+        );
+
+        assert!(walk.tap_named("Close"));
+
+        walk.wait(Duration::from_millis(600));
+
+        assert!(!sheet.get_visible(), "{}", ways.name);
+    }
+}
+
+#[test]
+fn the_sheet_of_a_film_that_breaks_off_fits_a_phone() {
+    if runs_alone("the_sheet_of_a_film_that_breaks_off_fits_a_phone") {
+        the_sheet_has_room_for_its_ways_out(PHONE);
+    }
+}
+
+#[test]
+fn the_sheet_of_a_film_that_breaks_off_fits_a_small_phone() {
+    if runs_alone("the_sheet_of_a_film_that_breaks_off_fits_a_small_phone") {
+        the_sheet_has_room_for_its_ways_out(SMALL_PHONE);
+    }
+}
+
+#[test]
+fn the_sheet_of_a_film_that_breaks_off_fits_a_tablet() {
+    if runs_alone("the_sheet_of_a_film_that_breaks_off_fits_a_tablet") {
+        the_sheet_has_room_for_its_ways_out(TABLET);
+    }
+}
+
+fn the_next_episode_stands_free(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let video = walk.ui.global::<VideoData>();
+
+    walk.settle();
+    video.set_can_seek(true);
+    video.set_time_total("24:00".into());
+    video.set_series_title("Harbour Lights".into());
+    video.set_episode_title("Opening Signal".into());
+    walk.ui.set_page(PageKind::Player);
+    walk.wait(Duration::from_millis(900));
+
+    for style in [
+        PlayerStyle::Islands,
+        PlayerStyle::Floating,
+        PlayerStyle::BigType,
+    ] {
+        video.set_style(style);
+
+        for (visible, skip) in [(true, ""), (false, ""), (false, "Skip credits")] {
+            let names = format!("{style:?}, controls {visible}, {skip:?}");
+
+            video.set_controls_visible(visible);
+            video.set_skip_label(skip.into());
+            video.set_next_title("The long way home across the harbour".into());
+            video.set_next_detail("24m".into());
+            video.set_next_art(still(200));
+            video.set_countdown(8);
+            video.set_up_next("S1 E2".into());
+            walk.wait(Duration::from_millis(600));
+            walk.take(
+                "next",
+                &format!("{style:?}-{visible}{}", skip.replace(' ', "-")),
+            );
+
+            let buttons: Vec<_> = [skip, "Play now", "Cancel"]
+                .into_iter()
+                .filter(|name| !name.is_empty())
+                .map(|name| {
+                    walk.named(name)
+                        .unwrap_or_else(|| panic!("{names}: no {name}"))
+                })
+                .collect();
+            let words = walk.words("Up next in 8s").unwrap();
+
+            let card = LogicalRect::new(
+                LogicalPoint::new(buttons[0].min_x(), words.min_y()),
+                LogicalSize::new(
+                    buttons[buttons.len() - 1].max_x() - buttons[0].min_x(),
+                    buttons[0].max_y() - words.min_y(),
+                ),
+            );
+            let within =
+                LogicalRect::from_size(LogicalSize::new(size.width as f32, size.height as f32));
+
+            assert!(within.contains_rect(&card), "{names}: {card:?}");
+            assert!(stand_side_by_side(&buttons), "{names}: {buttons:?}");
+            assert!(
+                walk.cut_words().is_empty(),
+                "{names}: {:?}",
+                walk.cut_words()
+            );
+
+            let below: Vec<_> = clickables(&every_item(&walk.ui))
+                .iter()
+                .map(|button| (label(&button.control), button.rect))
+                .filter(|(name, rect)| {
+                    !name.is_empty() && !buttons.contains(rect) && rect.height() < TALLEST_PLACE
+                })
+                .filter(|(_, rect)| rect.intersects(&card))
+                .collect();
+
+            assert!(below.is_empty(), "{names}: {below:?}");
+
+            let visible = |words: &str| {
+                every_item(&walk.ui)
+                    .iter()
+                    .find(|item| label(item) == words && item.is_visible())
+                    .map(shown)
+            };
+
+            for control in ["Pause", "Back 10 seconds", "Forward 10 seconds"] {
+                let place = visible(control);
+
+                assert!(
+                    place.is_none_or(|rect| !rect.intersects(&card)),
+                    "{names}: {control} at {place:?} under {card:?}"
+                );
+            }
+
+            for text in ["Opening Signal", "24:00"] {
+                let place = visible(text);
+
+                assert!(
+                    place.is_some_and(|rect| rect.max_y() <= card.min_y()),
+                    "{names}: {text} at {place:?} above {card:?}"
+                );
+            }
+
+            video.set_up_next("".into());
+            video.set_skip_label("".into());
+            walk.wait(Duration::from_millis(600));
+        }
+    }
+}
+
+#[test]
+fn the_next_episode_stands_free_on_a_phone() {
+    if runs_alone("the_next_episode_stands_free_on_a_phone") {
+        the_next_episode_stands_free(PHONE);
+    }
+}
+
+#[test]
+fn the_next_episode_stands_free_on_a_small_phone() {
+    if runs_alone("the_next_episode_stands_free_on_a_small_phone") {
+        the_next_episode_stands_free(SMALL_PHONE);
+    }
+}
+
+#[test]
+fn the_next_episode_stands_free_on_a_tablet() {
+    if runs_alone("the_next_episode_stands_free_on_a_tablet") {
+        the_next_episode_stands_free(TABLET);
+    }
 }
 
 const UNUSED_ROOM: f32 = 100.0;

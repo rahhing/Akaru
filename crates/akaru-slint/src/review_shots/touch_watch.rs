@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use akaru_stage::{
-    Service,
+    Service, Stage,
     words::{EPISODES, PASSWORD, SERIES, USER},
 };
 use akaru_ui::EdgeGrip;
@@ -13,12 +13,14 @@ use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{
-    PageKind, PlayerStyle, SignInData, SignInStep, VideoData, VideoMenuKind, navigation::Page,
+    PageKind, PlaybackFailure, PlayerStyle, SignInData, SignInStep, VideoData, VideoMenuKind,
+    navigation::Page,
 };
 
 const ALONE: &str = "watch";
 const ONLY_ON_A_COMPUTER: [&str; 2] = ["Picture in picture", "Save a picture of the video"];
 const BARE: f32 = 90.0;
+const NOT_THERE_YET: f32 = 0.8;
 
 pub(super) fn connect(live: &Live, server: Service) {
     let sign_in = || live.ui.global::<SignInData>().get_step();
@@ -458,6 +460,103 @@ fn every_look_plays(upright: PhysicalSize, laid: PhysicalSize) {
     }
 
     live.was_understood_by(Service::Jellyfin);
+}
+
+fn goes_on_after_it_broke_off(
+    size: PhysicalSize,
+    name: &str,
+    reason: &str,
+    serve: impl Fn(&Stage, bool),
+) {
+    let live = Live::new(size);
+    let video = live.ui.global::<VideoData>();
+    let failure = live.ui.global::<PlaybackFailure>();
+
+    sign_in(&live, Service::Jellyfin);
+    open_series(&live);
+    live.stage.send_slowly(true);
+    play(&live, 0);
+    serve(&live.stage, false);
+    video.invoke_seek_to(NOT_THERE_YET);
+    live.until("the note that the film is fetched again", || {
+        video.get_status() == "Reconnecting…"
+    });
+    live.take("live", &format!("{name}-reconnecting"));
+    live.until("the reason", || failure.get_visible());
+    live.wait(Duration::from_millis(700));
+    live.take("live", &format!("{name}-reason"));
+
+    assert_eq!(live.ui.get_page(), PageKind::Player);
+    assert_eq!(failure.get_reason(), reason);
+
+    live.stage.send_slowly(false);
+    serve(&live.stage, true);
+    live.press_named("Try again");
+    live.until("the film at its place", || {
+        !failure.get_visible()
+            && video.get_status().is_empty()
+            && (video.get_progress() - NOT_THERE_YET).abs() < 0.06
+    });
+    live.wait(Duration::from_millis(700));
+    live.take("live", &format!("{name}-tried-again"));
+
+    let place = video.get_progress();
+
+    press_control(&live, "Play");
+    live.until("the film to go on", || video.get_progress() > place + 0.02);
+}
+
+fn refuse_the_film(stage: &Stage, served: bool) {
+    if served {
+        stage.welcome(&[Service::Jellyfin]);
+    } else {
+        stage.close(Service::Jellyfin);
+    }
+}
+
+#[test]
+fn a_film_that_breaks_off_goes_on_where_it_was_on_a_phone() {
+    if runs_alone(
+        ALONE,
+        "a_film_that_breaks_off_goes_on_where_it_was_on_a_phone",
+    ) {
+        goes_on_after_it_broke_off(
+            PHONE,
+            "refused",
+            "The server didn’t send the film",
+            refuse_the_film,
+        );
+    }
+}
+
+#[test]
+fn a_film_goes_on_where_it_was_after_its_server_was_out_of_reach() {
+    if runs_alone(
+        ALONE,
+        "a_film_goes_on_where_it_was_after_its_server_was_out_of_reach",
+    ) {
+        goes_on_after_it_broke_off(
+            PHONE,
+            "out-of-reach",
+            "Can’t reach the server",
+            |stage, served| stage.cut_the_line(!served),
+        );
+    }
+}
+
+#[test]
+fn a_film_that_breaks_off_goes_on_where_it_was_on_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "a_film_that_breaks_off_goes_on_where_it_was_on_a_laid_tablet",
+    ) {
+        goes_on_after_it_broke_off(
+            LAID_TABLET,
+            "refused",
+            "The server didn’t send the film",
+            refuse_the_film,
+        );
+    }
 }
 
 #[test]

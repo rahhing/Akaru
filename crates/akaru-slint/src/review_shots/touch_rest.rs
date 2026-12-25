@@ -14,7 +14,8 @@ use super::{
     watch::{open_series, play, press_control, sign_in},
 };
 use crate::{
-    DownloadsData, MobileDataQuestion, Motion, PageKind, VideoData, form, navigation::Page,
+    DownloadsData, MobileDataQuestion, Motion, PageKind, PlaybackFailure, VideoData, form,
+    navigation::Page,
 };
 
 const A_BLINK: f32 = 0.005;
@@ -128,6 +129,38 @@ fn keeps_the_place_of_a_film_left_twice(size: PhysicalSize) {
 
     assert!(place > 0.02, "{place}");
     assert!(video.get_paused());
+}
+
+fn stays_paused_when_the_server_is_away_for_a_moment(size: PhysicalSize) {
+    let live = Live::new(size);
+    let video = live.ui.global::<VideoData>();
+
+    sign_in(&live, Service::Jellyfin);
+    open_series(&live);
+    play(&live, 0);
+    live.live(Duration::from_secs(2));
+    live.press_named("Pause");
+    live.until("the pause", || video.get_paused());
+
+    let place = video.get_progress();
+
+    leave(&live);
+    live.wait(LONG_ENOUGH_TO_LET_GO);
+    live.live(Duration::from_secs(1));
+    live.stage.close(Service::Jellyfin);
+    return_to(&live);
+    live.until("the note that the film is fetched again", || {
+        video.get_status() == "Reconnecting…"
+    });
+    live.stage.welcome(&[Service::Jellyfin]);
+    live.until("the film at its place", || {
+        video.get_status().is_empty() && (video.get_progress() - place).abs() < A_BLINK
+    });
+    live.live(Duration::from_secs(1));
+
+    assert!(video.get_paused());
+    assert!((video.get_progress() - place).abs() < A_BLINK);
+    assert!(!live.ui.global::<PlaybackFailure>().get_visible());
 }
 
 fn waits_with_the_next_episode(size: PhysicalSize) {
@@ -355,6 +388,16 @@ fn a_film_that_is_left_twice_keeps_its_place_on_a_phone() {
         "a_film_that_is_left_twice_keeps_its_place_on_a_phone",
     ) {
         keeps_the_place_of_a_film_left_twice(PHONE);
+    }
+}
+
+#[test]
+fn a_paused_film_stays_paused_when_the_server_is_away_for_a_moment() {
+    if runs_alone(
+        ALONE,
+        "a_paused_film_stays_paused_when_the_server_is_away_for_a_moment",
+    ) {
+        stays_paused_when_the_server_is_away_for_a_moment(PHONE);
     }
 }
 
