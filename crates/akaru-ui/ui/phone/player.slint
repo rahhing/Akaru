@@ -154,8 +154,8 @@ component UprightControls inherits Rectangle {
         width: root.inner;
         height: self.preferred-height;
 
-        if VideoData.series-title != "": Text {
-            text: VideoData.series-title;
+        if PlayerStage.origin != "": Text {
+            text: PlayerStage.origin;
             color: Overlay.light.with-alpha(0.62);
             font-size: 14px;
             font-weight: Tokens.weight-semibold;
@@ -201,11 +201,11 @@ component UprightControls inherits Rectangle {
                     padding-right: 14px;
                     spacing: root.width < 370px ? 4px : 12px;
 
-                    PreviousButton { size: 48px; glyph: 24px; cross-axis-self-alignment: center; }
+                    if !PlayerStage.single || VideoData.can-go-back: PreviousButton { size: 48px; glyph: 24px; cross-axis-self-alignment: center; }
                     if VideoData.can-seek: JumpButton { size: 48px; glyph: 28px; cross-axis-self-alignment: center; }
                     PlayButton { size: 60px; glyph: 28px; solid: true; cross-axis-self-alignment: center; }
                     if VideoData.can-seek: JumpButton { forward: true; size: 48px; glyph: 28px; cross-axis-self-alignment: center; }
-                    NextButton { size: 48px; glyph: 24px; cross-axis-self-alignment: center; }
+                    if !PlayerStage.single: NextButton { size: 48px; glyph: 24px; cross-axis-self-alignment: center; }
                 }
             }
         }
@@ -383,8 +383,8 @@ component SidewaysControls inherits Rectangle {
                         overflow: elide;
                     }
 
-                    if VideoData.series-title != "": Text {
-                        text: VideoData.series-title;
+                    if PlayerStage.origin != "": Text {
+                        text: PlayerStage.origin;
                         color: Overlay.light.with-alpha(0.66);
                         font-size: 12px;
                         overflow: elide;
@@ -433,8 +433,8 @@ component SidewaysControls inherits Rectangle {
         width: root.width - root.left - root.right - 250px;
         height: self.preferred-height;
 
-        if VideoData.series-title != "": Text {
-            text: VideoData.series-title;
+        if PlayerStage.origin != "": Text {
+            text: PlayerStage.origin;
             color: Overlay.light.with-alpha(0.78);
             font-size: 15px;
             font-weight: Tokens.weight-semibold;
@@ -494,7 +494,7 @@ component SidewaysControls inherits Rectangle {
 
             HorizontalLayout {
                 if VideoData.can-go-back: PreviousButton { size: 44px; glyph: 20px; cross-axis-self-alignment: center; }
-                NextButton { size: 44px; glyph: 20px; cross-axis-self-alignment: center; }
+                if !PlayerStage.single: NextButton { size: 44px; glyph: 20px; cross-axis-self-alignment: center; }
                 FullscreenButton { size: 44px; glyph: 20px; cross-axis-self-alignment: center; }
             }
         }
