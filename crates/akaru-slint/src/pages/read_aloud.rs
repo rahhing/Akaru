@@ -881,7 +881,7 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
     }
     if waits_for_wifi(ctx) {
         data.set_message(
-            "You’re not on Wi-Fi. Try later, or allow downloads over mobile data in Settings, under Streaming and downloads."
+            "You’re not on Wi‑Fi. Try later, or allow downloads over mobile data in Settings, under Streaming and downloads."
                 .into(),
         );
         return;
