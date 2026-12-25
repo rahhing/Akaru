@@ -47,14 +47,35 @@ start_device() {
     emulator=$!
     echo 700 > "/proc/$emulator/oom_score_adj"
 
-    until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null)" == 1 ]]; do
+    wait_for_a_start_after none
+    leave_out_the_lock_screen
+    adb shell settings put secure immersive_mode_confirmations confirmed
+    renew_the_words
+    renew_the_voices
+}
+
+leave_out_the_lock_screen() {
+    [[ "$(adb shell locksettings get-disabled)" != true ]] || return 0
+
+    local before
+    before="$(this_start)"
+
+    adb shell "locksettings set-disabled true; sync"
+    adb reboot
+    wait_for_a_start_after "$before"
+}
+
+wait_for_a_start_after() {
+    local before="$1"
+
+    until [[ "$(this_start)" != "$before" && "$(adb shell getprop sys.boot_completed 2>/dev/null)" == 1 ]]; do
         kill -0 "$emulator" 2>/dev/null || { tail "$output/emulator.log" >&2; exit 1; }
         sleep 0.5
     done
-    adb shell settings put secure immersive_mode_confirmations confirmed
-    adb shell "locksettings set-disabled true; wm dismiss-keyguard"
-    renew_the_words
-    renew_the_voices
+}
+
+this_start() {
+    adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null
 }
 
 renew_the_words() {

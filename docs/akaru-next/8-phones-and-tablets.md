@@ -1091,10 +1091,15 @@ window and without sound, in a network of its own that has no way out, installs 
 helper, runs all tests or the named ones, and shuts the device down. It removes an Akaru that is
 already on the virtual device, with its data.
 
-It also turns off the lock screen that `background_test` leaves behind, and clears the data of Google's
-keyboard and speech engine, so that both unpack their files again. These can be damaged on a virtual
-device, most likely when it is shut down while they are being written: the engine then refuses every
-sentence, and the keyboard loses its dictionary, offers no words and corrects none.
+A new device has a lock screen, and `background_test` leaves one behind. The script turns it off and
+starts the device a second time. Dismissing it instead works only sometimes: while Android is still
+starting, the lock screen can get stuck half open, with every app hidden behind the wallpaper until the
+next start.
+
+The script also clears the data of Google's keyboard and speech engine, so that both unpack their files
+again. These can be damaged on a virtual device, most likely when it is shut down while they are being
+written: the engine then refuses every sentence, and the keyboard loses its dictionary, offers no words
+and corrects none.
 
 The app for a real phone, built with `AKARU_TARGET=aarch64-linux-android`, can be tried there too,
 installed by hand with `adb install`: the image of Android 16 for this emulator translates it, more
