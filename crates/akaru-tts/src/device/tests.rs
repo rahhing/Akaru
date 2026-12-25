@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     f32::consts::TAU,
     sync::{
         Arc,
@@ -12,7 +13,7 @@ use parking_lot::Mutex;
 
 use super::{
     Cast, DeviceError, DeviceMark, DeviceSpeech, DeviceVoice, DeviceVoices, Grade, Hearing,
-    Speaker, choose, marks_from_android, resample::resample, speaker::deliver,
+    Speaker, choose, marks_from_android, resample::resample, speaker::deliver, voices_once_loaded,
 };
 use crate::{Correction, SPEECH_RATE, Script, SpeechRequest, Synthesizer, TtsError};
 
@@ -158,6 +159,40 @@ fn a_voice_without_a_name_gets_a_number_and_the_usual_one_goes_first() {
             ("b", "Voice 2")
         ]
     );
+}
+
+#[test]
+fn an_engine_that_still_loads_its_voices_is_asked_again() {
+    let away = || DeviceVoice {
+        sends_text_away: true,
+        ..voice("cloud", "en-US", Grade::Best)
+    };
+    let asked = Cell::new(0);
+    let patience = Duration::from_secs(20);
+
+    let loading = voices_once_loaded(patience, || {
+        asked.set(asked.get() + 1);
+        Ok(if asked.get() < 3 {
+            vec![away()]
+        } else {
+            vec![away(), voice("lark", "en-US", Grade::Plain)]
+        })
+    });
+
+    assert_eq!(loading.unwrap().len(), 2);
+    assert_eq!(asked.get(), 3);
+
+    let without_a_voice = voices_once_loaded(Duration::ZERO, || {
+        asked.set(asked.get() + 1);
+        Ok(vec![away()])
+    });
+
+    assert_eq!(without_a_voice.unwrap().len(), 1);
+    assert_eq!(asked.get(), 4);
+
+    let refused = voices_once_loaded(patience, || Err(DeviceError::NoEngine));
+
+    assert!(matches!(refused, Err(DeviceError::NoEngine)));
 }
 
 #[test]
