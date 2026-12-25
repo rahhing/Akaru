@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from device import APP, SLEEP, WAKE
 from flows_test import BOOK, LINES, epub
-from stage_test import EPISODES, StageTest
+from stage_test import ASKS_ABOUT_NOTIFICATIONS, EPISODES, StageTest
 
 ALBUM = "Low Orbit"
 SONGS = "Signal at Dusk", "The Last Frequency"
@@ -19,7 +19,12 @@ QUESTIONS, SYSTEM = "permission", "com.android.systemui"
 MOBILE_DATA = "Download over mobile data?"
 WAITING, WIFI_IS_BACK = "Waiting for Wi-Fi", "Wi-Fi is back. Open Akaru to go on"
 CUT_OFF, RESTING = "Waiting for a connection", "Waiting to try again"
+ONE_MORE = "1 more"
 SPEECH = 420
+LEAVES = 12
+DRAWN_FOR_NOBODY = "took the window while it was drawn"
+KEYS_GO_TO_THE_SESSION = 31
+LOOKS_FOR_WIFI_WHEN_TOLD = 30
 
 
 @dataclass(frozen=True)
@@ -80,7 +85,9 @@ class BackgroundTest(StageTest):
         return bool(self.device.shell(f"pidof {APP} || true").strip())
 
     def key(self, name):
-        self.device.shell(f"cmd media_session dispatch {name}")
+        keys = "cmd media_session" if self.version >= KEYS_GO_TO_THE_SESSION else "media"
+
+        self.device.shell(f"{keys} dispatch {name}")
 
     @property
     def sound(self):
@@ -162,6 +169,9 @@ class BackgroundTest(StageTest):
         self.device.shell(f"input tap {x + width / 2:.0f} {y + height / 2:.0f}")
 
     def answer_the_question(self, answer):
+        if self.version < ASKS_ABOUT_NOTIFICATIONS:
+            return
+
         self.press_elsewhere(QUESTIONS, answer)
         self.until("the answer", lambda: not self.button_elsewhere(QUESTIONS, answer))
 
@@ -259,6 +269,29 @@ class BackgroundTest(StageTest):
 
         self.press("Download episode", lambda thing: row.holds(thing.frame.middle))
         self.rest(1)
+
+    @property
+    def deep_sleep(self):
+        return self.device.shell("dumpsys deviceidle get deep").strip()
+
+    def fall_into_deep_sleep(self):
+        self.device.shell("dumpsys battery unplug")
+        self.until("a phone without a charger", lambda: self.charger == "false", 10)
+
+        if self.device.shell("dumpsys deviceidle enabled deep").strip() == "0":
+            self.addCleanup(self.device.shell, "dumpsys deviceidle disable deep")
+            self.device.shell("dumpsys deviceidle enable deep")
+
+        self.until("the deep sleep", self.is_forced_to_sleep, 10)
+
+    def is_forced_to_sleep(self):
+        self.device.shell("dumpsys deviceidle force-idle deep || true")
+
+        return self.deep_sleep == "IDLE"
+
+    @property
+    def charger(self):
+        return self.device.shell("dumpsys deviceidle get charging").strip()
 
     def wait_for_downloads(self, count):
         self.until("the finished downloads", lambda: self.finished_downloads() == count, 100)
@@ -417,17 +450,20 @@ class DownloadTest(BackgroundTest):
         self.leave_the_app()
         self.until("the service", lambda: self.holds(DOWNLOADS))
         self.until("the notification", lambda: self.notice_says(EPISODES[0]))
+        self.until("the second download", lambda: self.notice_says(ONE_MORE))
         self.device.shell("cmd statusbar expand-notifications")
         self.rest(1.5)
         self.keep("notification")
         self.device.shell("cmd statusbar collapse")
         self.lock()
-        self.device.shell("dumpsys battery unplug; dumpsys deviceidle force-idle")
+        self.fall_into_deep_sleep()
         self.assertEqual(self.locks, ["akaru:downloads"])
         self.assertEqual(self.finished_downloads(), 0)
         self.wait_for_downloads(2)
+        self.assertEqual(self.deep_sleep, "IDLE")
 
     def test_downloads_need_no_notifications(self):
+        self.skip_without_a_question()
         self.begin_a_slow_download(REFUSED)
         self.download(1)
         self.assertIsNone(self.button_elsewhere(QUESTIONS, ALLOWED))
@@ -495,8 +531,23 @@ class WifiTest(BackgroundTest):
         super().tearDown()
 
     @property
+    def is_awake(self):
+        return "mWakefulness=Awake" in self.device.shell("dumpsys power")
+
+    def join_the_wifi(self):
+        if self.version >= LOOKS_FOR_WIFI_WHEN_TOLD or self.is_awake:
+            super().join_the_wifi()
+            return
+
+        self.device.shell(f"input keyevent {WAKE}")
+        super().join_the_wifi()
+        self.lock()
+
+    @property
     def has_job(self):
-        return bool(re.search(r"JOB \S+/1: ", self.device.shell(f"dumpsys jobscheduler {APP}")))
+        jobs = self.device.shell(f"dumpsys jobscheduler {APP}")
+
+        return bool(re.search(rf"JOB \S+/1: [^\n]*{re.escape(APP)}", jobs))
 
     def lose_the_wifi_for_long(self):
         self.begin_a_slow_download(ALLOWED)
@@ -509,8 +560,9 @@ class WifiTest(BackgroundTest):
         self.until("the end of the service", lambda: not self.holds(DOWNLOADS), 90)
         self.until("the end of every lock", lambda: not self.locks)
         self.until("the job", lambda: self.has_job)
-        self.assertTrue(self.notice_says(WAITING))
+        self.until("the words without a service", lambda: self.notice_says(WAITING), 5)
         self.rest(25)
+        self.assertTrue(self.notice_says(WAITING))
         self.assertEqual(self.finished_downloads(), 0)
 
     def test_a_download_that_never_began_starts_by_itself_on_wifi(self):
@@ -620,6 +672,26 @@ class WifiTest(BackgroundTest):
 
 
 class RestTest(BackgroundTest):
+    def test_nothing_is_drawn_after_akaru_is_left(self):
+        self.begin_a_slow_download(ALLOWED)
+        for episode in range(1, len(EPISODES)):
+            self.download(episode)
+
+        for _ in range(LEAVES):
+            self.leave_the_app()
+            self.rest(1.2)
+
+            left = self.device.shell("date '+%m-%d %H:%M:%S.000'").strip()
+
+            self.rest(2.5)
+
+            said = self.device.shell(f"logcat -b main -d -v brief -T '{left}'")
+
+            self.assertNotIn(DRAWN_FOR_NOBODY, said)
+            self.assertTrue(self.is_running)
+            self.come_back()
+            self.rest(0.8)
+
     def test_akaru_is_quiet_after_it_is_left(self):
         self.begin("Jellyfin")
         self.rest(2)
