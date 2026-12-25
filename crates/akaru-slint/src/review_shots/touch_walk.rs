@@ -1321,7 +1321,7 @@ fn leaving_the_app_pauses_the_video_and_coming_back_does_not_start_it() {
     let counted = presses.clone();
 
     form::connect(&ui, true);
-    video.on_toggle_pause(move || counted.set(counted.get() + 1));
+    video.on_pause(move || counted.set(counted.get() + 1));
     video.set_paused(false);
 
     form::show_seen(&ui, false);
@@ -1370,6 +1370,7 @@ fn a_long_message_wraps_in_the_reader_of_a_small_phone() {
 
     let walk = Walk::new(SMALL_PHONE);
     let reader = walk.ui.global::<MangaReaderData>();
+
     let plate = |message: &str| {
         reader.set_status(message.into());
         walk.wait(Duration::from_millis(600));

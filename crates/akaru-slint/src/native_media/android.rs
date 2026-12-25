@@ -197,6 +197,13 @@ impl Player {
         STAGE.with(|stage| stage.shown.get()) == Some(self.owner)
     }
 
+    fn is_audio(&self) -> bool {
+        self.published
+            .borrow()
+            .as_ref()
+            .is_some_and(|published| published.properties.audio)
+    }
+
     fn is_akaru_seen(&self) -> bool {
         self.ui.upgrade().is_some_and(|ui| {
             ui.global::<Motion>().get_seen() || ui.global::<VideoData>().get_small_window()
@@ -236,8 +243,11 @@ impl Player {
 
     fn hear(self: &Rc<Self>, sound: Sound) {
         let command = self.attention.borrow_mut().hear(sound);
+        let may_begin = self.is_audio() || self.is_akaru_seen();
 
-        if let Some(command) = command {
+        if let Some(command) = command
+            && (may_begin || !matches!(command, Command::Play))
+        {
             self.dispatch.send(command);
         }
 

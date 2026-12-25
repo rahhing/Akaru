@@ -275,9 +275,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   for 4,096 at its start. It also ends an app that takes too much memory, so a phone keeps at most
   192 MB of pictures, half as much as a desktop.
 - A phone doesn't go on with a torrent that nobody watches. Its engine ends 45 seconds after the
-  last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
-  (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
-  engine for the whole run and all it streamed.
+  film was closed, and of the episodes it streamed the newest stay, at most 2 GB and for a week
+  (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). The torrent of a paused
+  film that was left rests with the film and loads nothing (`TorrentSession::rest`). A desktop keeps
+  one engine for the whole run and all it streamed.
 - Every packet keeps the radio of a phone awake for about ten seconds more. So a phone loads a
   stream in bursts: it fills the buffer with two and a half minutes, at most 128 MB, and rests until
   a minute is left (`CacheProfile::IN_BURSTS` in `akaru-player`). It also asks for the film in pieces
@@ -357,18 +358,22 @@ What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares
 - **Away**: Akaru Link closes its connection unless a party runs, the watch over the library folders
   rests, looking for new episodes, refreshing AniList and trying to reach a server again wait, and a
   paused film gives back its decoder, its stream and its preview pictures after a minute
-  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. On return Link
-  connects again and folders and servers are looked at once. Music, Read Aloud, a party and what
+  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. An episode
+  that ends after Akaru was left waits: the next one doesn't begin where nobody sees it. On return
+  Link connects again and folders and servers are looked at once. Music, Read Aloud, a party and what
   downloads go on.
 - **Saving power or too hot**: `Motion.calm` stops movement that only decorates, `Veil` draws a plain
   surface where there was blur, only the next page is loaded ahead, seek pictures are made only when
   asked for, and pauses between refreshes are four times as long.
 - **Metered or low data**: automatic downloads wait for Wi-Fi. A download somebody starts asks once,
-  and the answer is the switch "Download over mobile data" in Settings. A stream takes the largest
+  and the answer is the switch "Download over mobile data" in Settings. It holds for Akaru's own voice
+  too. Nothing downloads before the device has said which line it has
+  (`DownloadEngine::open_until_traffic_is_known`). A stream takes the largest
   version that is not taller than 720 lines when the server has several and nobody chose one
   (`little_data.rs`). It doesn't ask a server to convert a film.
-- **Not on show, saving power or metered**: a torrent uploads at most 16 KB a second. Nothing at all
-  isn't possible, the engine needs a little to stay in touch with others.
+- **Not on show, saving power or metered**: a torrent uploads at most 16 KB a second, no matter
+  whether it is streamed or downloaded. Nothing at all isn't possible, the engine needs a little to
+  stay in touch with others.
 - **Memory short**: `ArtworkStore` keeps 24 MB, the picture cache of the servers is emptied, and a
   manga keeps two pages on each side. What is on show stays, because the interface holds it itself.
 

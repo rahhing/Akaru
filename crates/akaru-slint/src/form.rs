@@ -219,6 +219,6 @@ fn pause_video(ui: &AppWindow) {
     let video = ui.global::<VideoData>();
 
     if !video.get_paused() {
-        video.invoke_toggle_pause();
+        video.invoke_pause();
     }
 }

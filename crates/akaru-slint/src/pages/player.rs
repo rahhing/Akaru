@@ -808,6 +808,7 @@ pub struct PlayerController {
     hide_timer: Timer,
     flash_timer: Timer,
     tick_timer: Timer,
+    begun: Cell<(Option<Duration>, Begin)>,
     preview_timer: Timer,
     now_playing: RefCell<mpris::NowPlaying>,
     presence_artwork: RefCell<Option<(akaru_app::TitleKey, Option<String>)>>,
@@ -1114,6 +1115,7 @@ impl PlayerController {
             hide_timer: Timer::default(),
             flash_timer: Timer::default(),
             tick_timer: Timer::default(),
+            begun: Cell::new((None, Begin::Playing)),
             preview_timer: Timer::default(),
             now_playing: RefCell::default(),
             presence_artwork: RefCell::default(),
@@ -1191,7 +1193,7 @@ impl PlayerController {
                 host.attach(ui, preference);
             }
         } else {
-            controller.load_part(part);
+            controller.load_part_at(part, None, Begin::Playing);
         }
 
         controller.start_ticking();
@@ -1204,7 +1206,15 @@ impl PlayerController {
     }
 
     fn load_part(&self, index: usize) {
-        self.load_part_at(index, None, Begin::Playing);
+        self.load_part_at(index, None, self.begin_in_sight(Begin::Playing));
+    }
+
+    fn begin_in_sight(&self, begin: Begin) -> Begin {
+        if self.ctx.app.device().condition().is_watched() {
+            begin
+        } else {
+            Begin::Paused
+        }
     }
 
     fn load_part_at(&self, index: usize, position: Option<Duration>, begin: Begin) {
@@ -1214,6 +1224,7 @@ impl PlayerController {
         self.previous_entry
             .set(self.session.snapshot().playlist_entry_id);
         self.failure_shown.set(false);
+        self.begun.set((position, begin));
 
         let playback = self.playback.borrow();
         let mut media = playback.parts[index].source.clone();
@@ -1301,6 +1312,7 @@ impl PlayerController {
         data.on_toggle_pause(with(|controller| {
             controller.apply(PlayerAction::TogglePause)
         }));
+        data.on_pause(with(|controller| controller.send(PlayerCommand::Pause)));
         data.on_toggle_mute(with(|controller| {
             controller.apply(PlayerAction::ToggleMute)
         }));
@@ -1642,6 +1654,10 @@ impl PlayerController {
     }
 
     fn replace_playback(&self, prepared: Prepared) {
+        self.begin_another(prepared, Begin::Playing);
+    }
+
+    fn begin_another(&self, prepared: Prepared, begin: Begin) {
         if let Some((torrent, _)) = prepared
             .streaming
             .as_ref()
@@ -1690,8 +1706,9 @@ impl PlayerController {
         }
         self.binge.replace(Binge::default()).invalidate();
         self.now_playing.borrow_mut().change_track();
+        self.forget_what_was_parked();
 
-        self.load_part(part);
+        self.load_part_at(part, None, self.begin_in_sight(begin));
         self.rebuild(self.menu_open());
     }
 
@@ -1842,7 +1859,8 @@ impl PlayerController {
                 position,
                 duration,
                 credits,
-                (snapshot.paused || snapshot.buffering) && !ended,
+                ((snapshot.paused || snapshot.buffering) && !ended)
+                    || !self.ctx.app.device().condition().is_watched(),
                 preferences.auto_play_next && !choose_source,
             );
         }
@@ -3167,7 +3185,7 @@ impl PlayerController {
         }
     }
 
-    fn renew_web_stream(&self, renewal: Renewal) {
+    fn renew_web_stream(&self, renewal: Renewal, begin: Begin) {
         let app = self.ctx.app.clone();
         let weak = self.me.clone();
 
@@ -3183,7 +3201,7 @@ impl PlayerController {
 
                 controller.tuning.borrow_mut().take();
                 match result {
-                    Ok(prepared) => controller.replace_playback(prepared),
+                    Ok(prepared) => controller.begin_another(prepared, begin),
                     Err(error) => {
                         controller.ctx.toast(&crate::text::explain(&error));
                         crate::playback_failure::stopped(
@@ -3217,17 +3235,26 @@ impl PlayerController {
             && (current
                 || (snapshot.playlist_entry_id.is_some()
                     && snapshot.playlist_entry_id != self.previous_entry.get()));
+        let (asked_for, begin) = self.begun.get();
+        let start = asked_for.or(part.source.start);
+
         let renewal = playback
             .web
             .as_ref()
             .filter(|_| current || failed)
-            .and_then(|web| web.renewal(&snapshot, part.source.start));
+            .and_then(|web| web.renewal(&snapshot, start));
 
         if (failed || renewal.is_some()) && !self.failure_shown.replace(true) {
             if let Some(renewal) = renewal {
-                self.renew_web_stream(renewal);
+                self.renew_web_stream(renewal, if failed { begin } else { Begin::Playing });
             } else {
-                crate::playback_failure::stopped(&self.ctx, &playback, index, snapshot.position);
+                let reached = if snapshot.position.is_zero() {
+                    asked_for.unwrap_or_default()
+                } else {
+                    snapshot.position
+                };
+
+                crate::playback_failure::stopped(&self.ctx, &playback, index, reached);
             }
         }
 
