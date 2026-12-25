@@ -75,7 +75,7 @@ use table::{Described, Setting, find};
 
 const MORE: &str = "more:";
 const EXPORT_NAME: &str = "akaru-settings.json";
-const LICENSES: [(&str, &str); 12] = [
+const LICENSES: &[(&str, &str)] = &[
     (
         "Anime4K",
         include_str!("../../../../assets/licenses/Anime4K-MIT.txt"),
@@ -95,6 +95,11 @@ const LICENSES: [(&str, &str); 12] = [
     (
         "Inter",
         include_str!("../../../../assets/licenses/inter-OFL-1.1.txt"),
+    ),
+    #[cfg(target_os = "ios")]
+    (
+        "Noto Sans SC",
+        include_str!("../mobile/ios/subtitles/OFL.txt"),
     ),
     (
         "Lucide",

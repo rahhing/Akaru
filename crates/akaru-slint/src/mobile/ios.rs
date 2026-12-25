@@ -4,6 +4,7 @@ mod links;
 mod motor;
 mod reminders;
 pub mod small_window;
+mod subtitles;
 mod voices;
 mod web_page;
 
@@ -48,6 +49,7 @@ pub use self::{
     links::links,
     motor::tap,
     reminders::reminders,
+    subtitles::with_subtitle_font,
     voices::offer as offer_voices,
     web_page::{close_sign_in, open_link, open_sign_in},
 };

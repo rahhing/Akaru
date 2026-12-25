@@ -203,7 +203,7 @@ impl PlayerHost {
 
     fn with(ui: &AppWindow, profile: StartupProfile) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
-        #[cfg(target_os = "android")]
+        #[cfg(mobile)]
         let profile = crate::mobile::with_subtitle_font(profile);
         let profile = StartupProfile {
             cache: cache(ui, CacheProfile::STREAMING),

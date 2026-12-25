@@ -47,7 +47,7 @@ final class LinkTests: StageTest {
     wait(for: "This link leads to a page that doesn’t exist")
     keep("broken link")
     XCTAssertTrue(isAt("Auto downloader"), "a broken link left the page")
-    if isLaid { leaveTitle() } else { openSeries() }
+    press("Back")
     wait(for: Self.episodes[0])
 
     follow(film)

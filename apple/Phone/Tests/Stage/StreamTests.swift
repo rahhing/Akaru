@@ -7,6 +7,16 @@ final class StreamTests: StageTest {
     rest(1)
   }
 
+  private func closeBesideTheSheet() {
+    let covered = things.last { $0.name == "Play" && $0.kind == .button }
+    let beside = isLaid ? at(0.03, 0.5) : covered.map { at(spot(of: $0)) }
+
+    XCTAssertNotNil(beside)
+    openSources()
+    beside?.tap()
+    waitUntilGone("Close sources")
+  }
+
   private func choose(from tab: String, press button: String) {
     openSources()
     press(tab)
@@ -49,9 +59,7 @@ final class StreamTests: StageTest {
     rest(1)
     keep("title from anilist")
     tell("title from anilist")
-    openSources()
-    (isLaid ? at(0.03, 0.5) : at(0.5, 0.08)).tap()
-    waitUntilGone("Close sources")
+    closeBesideTheSheet()
     XCTAssertTrue(things.contains { $0.name.hasPrefix("Choose source, ") })
     rest(0.6)
     choose(from: "Online", press: "Play")
