@@ -66,7 +66,7 @@ const LAID_TABLET: PhysicalSize = PhysicalSize {
     height: 834,
 };
 const LOW: u32 = 500;
-const SMALLEST_CARD: f32 = 44.0;
+const SMALLEST_CARD: f32 = FINGER + 2.0;
 const BAR: f32 = 110.0;
 const TOP_BAR: f32 = 90.0;
 const STATUS_BAR: f32 = 50.0;
@@ -3166,7 +3166,7 @@ fn an_album_of_a_phone_shows_all_it_can_do_and_goes_back_at_the_thumb() {
             place.max_x() <= PHONE.width as f32 - 20.0,
             "{name}: {place:?}"
         );
-        assert!(place.height() >= SMALLEST_CARD, "{name}: {place:?}");
+        assert!(place.height() >= FINGER, "{name}: {place:?}");
     }
 }
 
