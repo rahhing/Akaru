@@ -22,7 +22,9 @@ use crate::{
     events::{LogSeverity, PlayerEvent, PlayerListener},
     loudness::FULL_VOLUME,
     media::{ExternalSubtitle, LoadMode, MediaSource},
-    mpv::{EndFileReason, MpvEvent, MpvHandle, NodeValue, PropertyValue, ProtocolStream},
+    mpv::{
+        EndFileReason, MpvEvent, MpvHandle, NOBODY_WAITS, NodeValue, PropertyValue, ProtocolStream,
+    },
     policy::{
         AudioOutputTransition, AudioRecoveryState, AudioReloadReason, ErrorEndFileHold,
         HangVerdict, OperationKind, hang_verdict, next_hang_deadline,
@@ -40,8 +42,6 @@ const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP err
 const SIDE_FILE_REFUSED: &str = "Can not open external file";
 const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
 const ENDS_ELSEWHERE: bool = cfg!(target_os = "ios");
-const NOBODY_WAITS: u64 = 0;
-const SEEK_TO_THE_SAME_PLACE: [&str; 3] = ["seek", "0", "relative+exact"];
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -254,12 +254,7 @@ impl RenderSource {
         }
 
         if self.snapshot.load().paused {
-            self.core
-                .command_async(NOBODY_WAITS, &SEEK_TO_THE_SAME_PLACE.map(str::to_owned))
-                .map_err(|code| PlayerError::CommandFailed {
-                    command: SEEK_TO_THE_SAME_PLACE.join(" "),
-                    code,
-                })?;
+            self.core.seek_to_the_same_place()?;
         }
 
         Ok(())
