@@ -652,7 +652,11 @@ fn run_window(
         });
     }
 
+    #[cfg(target_os = "android")]
+    mobile::run(&ui)?;
+    #[cfg(not(target_os = "android"))]
     ui.run()?;
+
     drop(quit_timer);
     session.router.shutdown_services();
     session.router.leave();

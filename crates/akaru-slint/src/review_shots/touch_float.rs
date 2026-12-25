@@ -5,7 +5,7 @@ use slint::{ComponentHandle, PhysicalSize};
 
 use super::{
     LAID_TABLET, Live, PHONE, TABLET, runs_alone,
-    watch::{open_series, play, show_controls, sign_in},
+    watch::{open_series, play, show_controls, sign_in, starts_over},
 };
 use crate::{PlayerStyle, VideoData};
 
@@ -13,6 +13,8 @@ const ALONE: &str = "float";
 const BUTTON: &str = "Picture in picture";
 const NOTICE: &str = "Playing in the small window";
 const WAY_BACK: &str = "Watch here";
+const WAY_BACK_ABOVE: &str = "Restore video";
+const LAST_PART: f32 = 0.9;
 const LONGER_THAN_CONTROLS_STAY: Duration = Duration::from_secs(5);
 const A_FADE: Duration = Duration::from_millis(600);
 const LOOKS: [PlayerStyle; 3] = [
@@ -73,6 +75,7 @@ fn the_page_says_where_the_film_is(upright: PhysicalSize, laid: PhysicalSize) {
                 "sideways"
             };
 
+            starts_over(&live);
             live.turn(size);
             video.set_style(look);
             show_controls(&live);
@@ -97,7 +100,7 @@ fn the_page_says_where_the_film_is(upright: PhysicalSize, laid: PhysicalSize) {
 
             assert_eq!(asked.get(), before + 2);
 
-            live.press_named("Restore video");
+            live.press_named(WAY_BACK_ABOVE);
 
             assert_eq!(asked.get(), before + 3);
 
@@ -108,6 +111,32 @@ fn the_page_says_where_the_film_is(upright: PhysicalSize, laid: PhysicalSize) {
             assert!(live.placed_named(NOTICE).is_none());
         }
     }
+
+    makes_room_for_the_next_episode(&live);
+
+    let before = asked.get();
+
+    live.press_named(WAY_BACK_ABOVE);
+
+    assert_eq!(asked.get(), before + 1);
+}
+
+fn makes_room_for_the_next_episode(live: &Live) {
+    let video = live.ui.global::<VideoData>();
+
+    video.set_small_window(true);
+    video.set_pip_active(true);
+    show_controls(live);
+    video.invoke_seek_to(LAST_PART);
+    live.until("the next episode", || !video.get_up_next().is_empty());
+    live.wait(A_FADE);
+    live.take("live", "float-next");
+
+    let card = live.placed_named("Play now").unwrap();
+    let words = live.placed_named(WAY_BACK);
+
+    assert!(words.is_none_or(|words| !words.intersects(&card)));
+    assert_eq!(words.is_none(), live.size.height < 500);
 }
 
 #[test]

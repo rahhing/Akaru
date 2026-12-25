@@ -10,7 +10,17 @@ pub mod small_window;
 mod typing;
 mod voices;
 
-use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
+use std::{
+    ffi::c_int,
+    fs, io,
+    path::PathBuf,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU32, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 
 use akaru_player::StartupProfile;
 use akaru_ui::LABEL_FONT;
@@ -39,6 +49,9 @@ const ANIMATION_LENGTH: &str = "animator_duration_scale";
 const BRIGHTNESS: &str = "screen_brightness";
 const BRIGHTEST: i32 = 255;
 const AS_THE_SYSTEM: f32 = -1.0;
+const DRAWN_FOR_NOBODY: &str = "Error swapping buffers";
+const DRAWN_FOR_NOBODY_AT_MOST: u32 = 60;
+const UNTIL_ANDROID_SAYS_WHY: Duration = Duration::from_millis(16);
 #[cfg(staged)]
 const ARGUMENTS: &str = "arguments";
 
@@ -48,6 +61,7 @@ unsafe extern "C" {
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
+static LOST_DRAWINGS: AtomicU32 = AtomicU32::new(0);
 
 pub fn launch(app: AndroidApp) -> ! {
     if let Some(folder) = app.internal_data_path() {
@@ -81,6 +95,26 @@ fn start(app: AndroidApp) -> Result<(), LaunchError> {
         .map_err(PlatformError::SetPlatformError)?;
 
     open_window(&options)
+}
+
+pub fn run(ui: &AppWindow) -> Result<(), PlatformError> {
+    let mut outcome = ui.run();
+
+    while let Err(error) = &outcome
+        && window_was_taken(error)
+    {
+        eprintln!("akaru-slint: Android took the window while it was drawn: {error}");
+        thread::sleep(UNTIL_ANDROID_SAYS_WHY);
+
+        outcome = slint::run_event_loop();
+    }
+
+    outcome
+}
+
+fn window_was_taken(error: &PlatformError) -> bool {
+    error.to_string().contains(DRAWN_FOR_NOBODY)
+        && LOST_DRAWINGS.fetch_add(1, Ordering::Relaxed) < DRAWN_FOR_NOBODY_AT_MOST
 }
 
 fn trust_like_android(app: &AndroidApp) -> Result<(), jni::errors::Error> {
@@ -149,6 +183,10 @@ fn follow(event: &PollEvent<'_>) {
         PollEvent::Main(MainEvent::Resume { .. }) => {
             reminders::came_back();
             links::came_back();
+            return;
+        }
+        PollEvent::Main(MainEvent::InitWindow { .. }) => {
+            LOST_DRAWINGS.store(0, Ordering::Relaxed);
             return;
         }
         _ => return,
