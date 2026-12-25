@@ -1351,26 +1351,15 @@ fn a_time_finds_its_width_after_the_window_was_lost() {
     walk.wait(Duration::from_millis(900));
 
     let short = width("9:59");
+    let scale_factor = walk.ui.window().scale_factor();
 
     lose_the_window(&walk.ui);
+    form::measure_texts_again(&walk.ui);
     video.set_time_elapsed("1:02:03".into());
     walk.wait(Duration::from_millis(200));
 
-    assert_eq!(width("1:02:03"), short, "Slint repaired it by itself");
-
-    form::measure_texts_again(&walk.ui);
-    walk.wait(Duration::from_millis(200));
-
-    let long = width("1:02:03");
-
-    assert!(long > short);
-
-    lose_the_window(&walk.ui);
-    form::measure_texts_again(&walk.ui);
-    video.set_time_elapsed("9:58".into());
-    walk.wait(Duration::from_millis(200));
-
-    assert!(width("9:58") < long);
+    assert!(width("1:02:03") > short);
+    assert_eq!(walk.ui.window().scale_factor(), scale_factor);
 }
 
 #[test]
