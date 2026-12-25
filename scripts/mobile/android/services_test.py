@@ -1,3 +1,4 @@
+import json
 import os
 import struct
 import urllib.request
@@ -291,7 +292,14 @@ class AskTest(StageTest):
 
 
 class PairTest(StageTest):
-    def test_a_paired_computer_shares_its_library(self):
+    greeting = "The lamps are lit. Sit down."
+    answer_to_it = "Pass the tea"
+
+    @property
+    def party(self):
+        return json.loads(self.ask_stage("GET", "party"))
+
+    def pair_with_a_computer(self):
         self.begin()
         self.go_to("Settings")
         self.press("Accounts and sharing")
@@ -319,6 +327,25 @@ class PairTest(StageTest):
         self.until("the shared library", lambda: self.shown("Library"), 30)
         self.rest(1)
         self.keep("link paired")
+
+    def offers(self, name):
+        self.show_controls()
+
+        return bool(self.shown(name))
+
+    def stands_where_the_computer_is(self):
+        self.show_controls()
+
+        return abs(self.progress - self.party["place"]) < 0.04
+
+    def leave_the_player(self):
+        self.press_control("Back")
+        self.until(
+            "the page before", lambda: not self.shown("Seek") and not self.says("Pause")
+        )
+
+    def test_a_paired_computer_shares_its_library(self):
+        self.pair_with_a_computer()
         self.press("Library")
         self.wait("Harbour Lights - 01.mkv", 30)
         self.rest(1)
@@ -331,10 +358,41 @@ class PairTest(StageTest):
         self.wait_for_film(0.02)
         self.rest(0.6)
         self.keep("link film")
-        self.press_control("Back")
+        self.leave_the_player()
+        self.check_understood("strangers")
+
+    def test_a_party_of_a_computer_is_joined(self):
+        self.pair_with_a_computer()
+        self.tell_stage("party/begin")
+        self.press("Watch parties" if self.shown("Watch parties") else "Parties")
+        self.find("Join")
+        self.rest(0.6)
+        self.keep("party offered")
+        self.press("Join")
+        self.wait(self.greeting, 40)
+        self.write(self.answer_to_it, "Write a message")
+        self.press("Send")
         self.until(
-            "the page before", lambda: not self.shown("Seek") and not self.says("Pause")
+            "the answer at the computer",
+            lambda: self.answer_to_it in [said["text"] for said in self.party["chat"]],
         )
+        self.rest(1)
+        self.keep("party chat")
+        self.assertEqual(self.party["people"], 2)
+
+        self.press("Hide chat")
+        self.wait_until_gone(self.greeting)
+        self.wait_until_keyboard_leaves()
+        self.until("the place of the computer", self.stands_where_the_computer_is)
+        self.tell_stage("party/hold")
+        self.until("the pause of the computer", lambda: self.offers("Play"))
+        self.keep("party paused by the computer")
+        self.assertTrue(self.stands_where_the_computer_is())
+        self.tell_stage("party/go-on")
+        self.until("the film to go on", lambda: self.offers("Pause"))
+        self.keep("party goes on")
+        self.leave_the_player()
+        self.until("the computer alone", lambda: self.party["people"] == 1, 20)
         self.check_understood("strangers")
 
 

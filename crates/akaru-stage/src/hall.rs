@@ -334,6 +334,79 @@ impl Hall {
         Answer::Absent
     }
 
+    #[cfg(feature = "link")]
+    pub(crate) async fn host_a_party(&self) -> Option<Result<(), crate::PeerError>> {
+        let begins = Duration::from_secs(self.props.clip.seconds) / 4;
+        let computer = self.computer.lock().await;
+
+        Some(computer.as_ref()?.host_a_party(begins))
+    }
+
+    #[cfg(feature = "link")]
+    pub(crate) async fn play_for_the_party(&self, plays: bool) {
+        if let Some(computer) = self.computer.lock().await.as_ref() {
+            computer.play(plays);
+        }
+    }
+
+    #[cfg(feature = "link")]
+    pub(crate) async fn party(&self) -> Option<akaru_app::link::PartySnapshot> {
+        self.computer.lock().await.as_ref()?.party()
+    }
+
+    #[cfg(feature = "link")]
+    async fn end_the_party(&self) {
+        if let Some(computer) = self.computer.lock().await.as_ref() {
+            computer.end_the_party();
+        }
+    }
+
+    #[cfg(feature = "link")]
+    async fn show_the_party(&self) -> Answer {
+        let Some(party) = self.party().await else {
+            return Answer::Absent;
+        };
+        let chat: Vec<_> = party
+            .chat
+            .iter()
+            .map(|said| json!({"sender": said.sender, "text": said.text}))
+            .collect();
+        let length = Duration::from_secs(self.props.clip.seconds).as_millis();
+
+        Answer::Json(json!({
+            "people": party.participant_count,
+            "playing": party.playback.playing,
+            "place": party.playback.position_ms as f64 / length as f64,
+            "chat": chat,
+        }))
+    }
+
+    #[cfg(feature = "link")]
+    async fn lead_the_party(&self, wish: &str) -> Answer {
+        match wish {
+            "begin" if !matches!(self.host_a_party().await, Some(Ok(()))) => return Answer::Absent,
+            "begin" => {}
+            "hold" => self.play_for_the_party(false).await,
+            "go-on" => self.play_for_the_party(true).await,
+            _ => return Answer::Unknown,
+        }
+
+        self.show_the_party().await
+    }
+
+    #[cfg(not(feature = "link"))]
+    async fn end_the_party(&self) {}
+
+    #[cfg(not(feature = "link"))]
+    async fn show_the_party(&self) -> Answer {
+        Answer::Absent
+    }
+
+    #[cfg(not(feature = "link"))]
+    async fn lead_the_party(&self, _wish: &str) -> Answer {
+        Answer::Absent
+    }
+
     async fn command(&self, asked: &Asked) -> Answer {
         let done = Answer::Json(json!({}));
         let service = |name: &str| Service::ALL.into_iter().find(|one| one.name() == name);
@@ -369,9 +442,14 @@ impl Hall {
                 Err(_) => return Answer::Unknown,
             },
             ("POST", ["invite"]) => return self.show_invite().await,
+            ("GET", ["party"]) => return self.show_the_party().await,
+            ("POST", ["party", wish]) => return self.lead_the_party(wish).await,
             ("POST", ["season"]) => self.add_a_season(),
             ("POST", ["forget"]) => self.forget(),
-            ("POST", ["again"]) => self.start_again(),
+            ("POST", ["again"]) => {
+                self.start_again();
+                self.end_the_party().await;
+            }
             _ => return Answer::Unknown,
         }
 

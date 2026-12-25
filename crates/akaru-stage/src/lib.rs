@@ -205,6 +205,21 @@ impl Stage {
         self.hall.invite().await
     }
 
+    #[cfg(feature = "link")]
+    pub async fn host_a_party(&self) -> Option<Result<(), PeerError>> {
+        self.hall.host_a_party().await
+    }
+
+    #[cfg(feature = "link")]
+    pub async fn play_for_the_party(&self, plays: bool) {
+        self.hall.play_for_the_party(plays).await;
+    }
+
+    #[cfg(feature = "link")]
+    pub async fn party(&self) -> Option<akaru_app::link::PartySnapshot> {
+        self.hall.party().await
+    }
+
     pub fn base(&self) -> &Url {
         &self.hall.base
     }

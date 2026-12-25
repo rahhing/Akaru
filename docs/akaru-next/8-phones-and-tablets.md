@@ -913,10 +913,10 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_speak` | lets a made-up voice of the device read a book at once, from a tapped line, with another voice and another speed, and reads what a phone without a speech engine says |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
-| `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
+| `touch_browse` | turns the seasons of a series of Jellyfin and of Plex, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
 | `touch_find` | finds a film as the best match and among everything in the library, opens the filters, and hides spoilers |
 | `touch_ask` | asks Seerr for a season |
-| `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
+| `touch_pair` | pairs with a computer over Akaru Link, plays from its library, joins its watch party and answers in the chat |
 | `touch_guard` | opens a profile with its PIN |
 | `touch_rest` | leaves a paused film until it is let go and finds it again at its place, also when it is left twice, comes back sooner and finds it untouched, leaves at the end of an episode and finds the next one only after coming back, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
 | `touch_float` | puts a film into the small window and reads on the page behind it where the film is, upright and turned. The window in it is made up |
@@ -1136,7 +1136,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `services_test.TrackTest` | changes an entry of AniList in the editor, and lets a watched episode reach AniList, Trakt, Simkl and MDBList |
 | `services_test.NovelTest` | installs an extension for web novels, opens the parts of a novel and reads a chapter |
 | `services_test.AskTest` | connects Seerr and requests a season |
-| `services_test.PairTest` | opens the invite of a computer as a link, writes its code, confirms the device, and plays a film of its library |
+| `services_test.PairTest` | opens the invite of a computer as a link, writes its code, confirms the device, and plays a film of its library; joins its watch party, answers in the chat, stands where the computer is, and pauses and goes on with it |
 | `services_test.OwnTest` | puts a film and a manga into Akaru's folder, names the film, plays it, and finds the manga at its page after a new start |
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |

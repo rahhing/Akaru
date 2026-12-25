@@ -65,6 +65,7 @@ pub const DEBRID_KEY: &str = "made-up-key";
 pub const RELEASE: &str = "Fixture Anime - 01.mkv";
 
 pub const SHARED_FILM: &str = "Harbour Lights - 01.mkv";
+pub const GREETING: &str = "The lamps are lit. Sit down.";
 
 pub const SEERR_USER: &str = "viewer@example.invalid";
 pub const SEERR_PASSWORD: &str = "made-up";

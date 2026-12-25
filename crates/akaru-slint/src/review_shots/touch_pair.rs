@@ -1,15 +1,16 @@
-use akaru_app::SettingsTab;
+use akaru_app::{SettingsTab, link::PartySnapshot};
+use akaru_stage::words::GREETING;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, watch::press_control};
 use crate::{LinkData, PageKind, VideoData, navigation::Page};
 
 const ALONE: &str = "pair";
+const ANSWER: &str = "Pass the tea";
+const TOGETHER: usize = 2;
 
-fn plays_from_a_paired_computer(size: PhysicalSize) {
-    let live = Live::new(size);
+fn pair_with_a_computer(live: &Live) {
     let data = live.ui.global::<LinkData>();
-    let video = live.ui.global::<VideoData>();
 
     live.session
         .runtime
@@ -49,6 +50,14 @@ fn plays_from_a_paired_computer(size: PhysicalSize) {
     });
     live.wait(super::MOVEMENT);
     live.take("live", "link-paired");
+}
+
+fn plays_from_a_paired_computer(size: PhysicalSize) {
+    let live = Live::new(size);
+    let data = live.ui.global::<LinkData>();
+    let video = live.ui.global::<VideoData>();
+
+    pair_with_a_computer(&live);
     live.press_named("Library");
     live.until("the shared film", || data.get_files().row_count() == 1);
     live.wait(super::MOVEMENT);
@@ -61,6 +70,51 @@ fn plays_from_a_paired_computer(size: PhysicalSize) {
     live.take("live", "link-player");
     press_control(&live, "Back");
     live.until("the page before", || live.ui.get_page() != PageKind::Player);
+}
+
+fn party(live: &Live) -> PartySnapshot {
+    live.session.runtime.block_on(live.stage.party()).unwrap()
+}
+
+fn joins_a_party(size: PhysicalSize) {
+    let live = Live::new(size);
+    let data = live.ui.global::<LinkData>();
+    let video = live.ui.global::<VideoData>();
+
+    pair_with_a_computer(&live);
+    live.session
+        .runtime
+        .block_on(live.stage.host_a_party())
+        .unwrap()
+        .unwrap();
+    live.press_named(&live.containing("arties"));
+    live.until("the party", || live.named("Join").is_some());
+    live.wait(super::MOVEMENT);
+    live.take("live", "party-offered");
+    live.press_named("Join");
+    live.until("the greeting", || {
+        data.get_chat().iter().any(|said| said.message == GREETING)
+    });
+    live.until("the shared picture", || video.get_progress() > 0.0);
+    live.wait(super::MOVEMENT);
+    live.take("live", "party");
+    live.write("Write a message", ANSWER);
+    live.press_named("Send");
+    live.until("the answer at the computer", || {
+        party(&live).chat.iter().any(|said| said.text == ANSWER)
+    });
+    live.wait(super::MOVEMENT);
+    live.take("live", "party-answered");
+
+    assert_eq!(party(&live).participant_count, TOGETHER);
+
+    live.press_named("Hide chat");
+    live.until("the end of the chat", || !data.get_chat_open());
+    press_control(&live, "Back");
+    live.until("the page before", || live.ui.get_page() != PageKind::Player);
+    live.until("the computer alone", || {
+        party(&live).participant_count < TOGETHER
+    });
 }
 
 #[test]
@@ -84,5 +138,26 @@ fn a_paired_computer_shares_its_library_with_a_laid_tablet() {
         "a_paired_computer_shares_its_library_with_a_laid_tablet",
     ) {
         plays_from_a_paired_computer(LAID_TABLET);
+    }
+}
+
+#[test]
+fn a_party_of_a_computer_is_joined_by_a_phone() {
+    if runs_alone(ALONE, "a_party_of_a_computer_is_joined_by_a_phone") {
+        joins_a_party(PHONE);
+    }
+}
+
+#[test]
+fn a_party_of_a_computer_is_joined_by_a_tablet() {
+    if runs_alone(ALONE, "a_party_of_a_computer_is_joined_by_a_tablet") {
+        joins_a_party(TABLET);
+    }
+}
+
+#[test]
+fn a_party_of_a_computer_is_joined_by_a_laid_tablet() {
+    if runs_alone(ALONE, "a_party_of_a_computer_is_joined_by_a_laid_tablet") {
+        joins_a_party(LAID_TABLET);
     }
 }
