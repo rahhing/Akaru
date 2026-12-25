@@ -1101,6 +1101,12 @@ slowly than a phone runs it. It takes no arguments, so a finger goes through the
 signs in to the made-up Jellyfin by its address. It draws with the graphics the emulator has by
 itself. With ANGLE switched on for it, the app ends after some seconds.
 
+There Akaru Link may stay at "Akaru Link is starting…" for good, most of all when it is switched on
+after a film. iroh starts `/system/bin/ip` to find the way out, and the split-off process can wait
+forever for a lock of the translator (`libndk_translation.so`) before that program begins. A phone
+runs the app without a translator. The app for the emulator, started without arguments, begins Akaru
+Link just as the app for a phone does, with the public relays, and shows whether it works.
+
 | Variable | What it does |
 |---|---|
 | `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests but `places_test` need; without it those are skipped |
