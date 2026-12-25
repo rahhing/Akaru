@@ -10,7 +10,7 @@ use std::{
 
 use akaru_app::{App, MemorySecretStore, QueueItem, ServerId, ServerItemId, StartConfig, TitleKey};
 use akaru_player::{StoryboardStore, storyboard};
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use slint::{
     ComponentHandle, PhysicalSize, Rgb8Pixel,
     platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
@@ -406,7 +406,7 @@ fn mpris_commands_control_a_loaded_player() {
     });
 
     let proxy = runtime.block_on(proxy(&client, &name, PLAYER));
-    let (track, mut jumps) = runtime.block_on(async {
+    let (track, jumps) = runtime.block_on(async {
         let metadata = read_metadata(&proxy).await;
         let seeked = proxy.receive_signal("Seeked").await.unwrap();
 
@@ -456,12 +456,15 @@ fn mpris_commands_control_a_loaded_player() {
         (video.get_progress() - 0.5).abs() < 0.05
     });
 
-    let jumped = runtime
-        .block_on(async { tokio::time::timeout(WAIT, jumps.next()).await })
-        .unwrap()
-        .unwrap();
+    let jumps = RefCell::new(jumps);
 
-    assert!((jumped.body().deserialize::<i64>().unwrap() - 3_000_000).abs() < 250_000);
+    wait_for(&pump, "the jump to three seconds on D-Bus", || {
+        let jump = jumps.borrow_mut().next().now_or_never().flatten();
+
+        jump.is_some_and(|jump| {
+            (jump.body().deserialize::<i64>().unwrap() - 3_000_000).abs() < 250_000
+        })
+    });
 
     runtime
         .block_on(proxy.call::<_, _, ()>("PlayPause", &()))
