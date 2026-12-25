@@ -888,8 +888,9 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
 | `flows_test.ListenTest` | puts a book into Akaru's folder and lets the device read it from a tapped line, and then a voice that is fetched first |
-| `small_window_test.FilmTest` | leaves a film with Home, the app switcher, another app and the button, upright and on its side; presses the buttons of the small window and its cross, darkens the screen, leaves a paused film, and forbids small windows |
+| `small_window_test.FilmTest` | leaves a film with Home, the app switcher, another app and the button, upright and on its side; presses the buttons of the small window and its cross, darkens the screen, takes a call, turns the device and unfolds it under the small window, leaves a paused film, lets one end there, and forbids small windows |
 | `small_window_test.EpisodeTest` | lets the next episode play in the small window while the server hears of it, and turns the setting off |
+| `small_window_test.ChannelTest` | leaves a channel and changes to the next one with a button of the small window |
 | `small_window_test.MusicTest` | leaves an album, which opens no small window |
 | `services_test.StreamTest` | installs a stream site and a torrent site, connects a debrid service and plays an episode from each |
 | `services_test.PlexTest` | signs in to Plex through the browser, plays an episode and skips its opening |
