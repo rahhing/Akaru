@@ -1569,6 +1569,8 @@ fn home_opens_on_the_first_shelf_with_something() {
     ])));
     walk.wait(Duration::from_millis(600));
 
+    walk.take("small", "home");
+
     assert!(walk.words("Nothing in Continue watching").is_none());
     assert!(walk.words(&numbered(0)).is_some());
 
@@ -1596,6 +1598,7 @@ fn a_small_phone_shows_the_names_of_what_it_found_above_the_keyboard() {
         ..Default::default()
     }));
     walk.show_keyboard(walk.keyboard());
+    walk.take("small", "found");
 
     let name = walk.words(&numbered(0)).unwrap();
     let keys = walk.size.height as f32 - walk.keyboard();
@@ -1626,6 +1629,7 @@ fn a_film_on_a_phone_offers_no_next_episode() {
     video.set_series_title("Signal Over the Sound".into());
     video.set_episode_title("Signal Over the Sound".into());
     walk.wait(Duration::from_millis(400));
+    walk.take("small", "film");
 
     assert!(next().is_none());
     assert!(walk.named("Forward 10 seconds").is_some());
