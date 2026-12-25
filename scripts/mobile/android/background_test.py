@@ -175,13 +175,16 @@ class BackgroundTest(StageTest):
             None,
         )
 
-    def press_in_the_notification(self, name, words):
-        self.device.shell("cmd statusbar expand-notifications")
-        self.rest(1)
+    def open_the_notification(self, words):
+        def is_there():
+            self.device.shell("cmd statusbar expand-notifications")
+            self.rest(1.5)
+            return self.place_of_the_notification(words)
 
-        x, y, _, height = self.until(
-            f"the notification {words}", lambda: self.place_of_the_notification(words)
-        )
+        return self.until(f"the notification {words}", is_there)
+
+    def press_in_the_notification(self, name, words):
+        x, y, _, height = self.open_the_notification(words)
 
         if not self.button_elsewhere(SYSTEM, name):
             self.device.shell(
@@ -537,11 +540,8 @@ class WifiTest(BackgroundTest):
         self.until("the question", lambda: self.notice_says(WIFI_IS_BACK), 30)
         self.assertEqual(self.finished_downloads(), 0)
         self.wake()
-        self.device.shell("cmd statusbar expand-notifications")
 
-        x, y, width, height = self.until(
-            "the words", lambda: self.place_of_the_notification(WIFI_IS_BACK)
-        )
+        x, y, width, height = self.open_the_notification(WIFI_IS_BACK)
 
         self.keep("wifi is back")
         self.device.shell(f"input tap {x + width / 2:.0f} {y + height / 2:.0f}")
