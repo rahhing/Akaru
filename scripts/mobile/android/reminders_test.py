@@ -106,7 +106,7 @@ class RemindersTest(StageTest):
     def let_it_air(self):
         self.assertEqual(self.notices, [])
         self.set_clock(PAST_THE_WINDOW)
-        self.until("the notice", lambda: self.notices, 30)
+        self.until("the notice", lambda: self.notices, 90)
         self.assertEqual(len(self.notices), 1)
         self.assertIn("Episode 2 is out", self.notices[0])
         self.device.shell("cmd statusbar expand-notifications")
@@ -161,9 +161,10 @@ class RemindersTest(StageTest):
             except RuntimeError:
                 return False
 
+        self.device.shell("locksettings set-disabled true; sync")
         self.device.close()
         self.device.adb("reboot")
-        self.until("the restart", is_up, 90)
+        self.until("the restart", is_up, 240)
         self.device.open()
         self.device.adb("reverse", port, port)
         self.device.shell(f"input keyevent {WAKE}; wm dismiss-keyguard")

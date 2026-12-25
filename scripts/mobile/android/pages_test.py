@@ -235,6 +235,13 @@ class VisitTest(StageTest):
             "jellyfin", "anilist", "market", "novels", "pages", "dubs", "numbers", "strangers"
         )
 
+    def press_card(self, name):
+        def is_card(thing):
+            return thing.is_button
+
+        self.reach(name, is_card)
+        self.press(name, is_card)
+
     def test_the_schedule_and_discover_lead_to_a_title(self):
         self.begin()
         self.connect_anilist()
@@ -256,7 +263,7 @@ class VisitTest(StageTest):
         self.choose("Anime")
         self.wait(RELATED)
         self.rest(1)
-        self.press(self.containing(RELATED))
+        self.press_card(self.containing(RELATED))
         self.wait("Episodes")
         self.rest(1)
         self.keep("title from discover")
