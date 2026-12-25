@@ -1091,10 +1091,9 @@ window and without sound, in a network of its own that has no way out, installs 
 helper, runs all tests or the named ones, and shuts the device down. It removes an Akaru that is
 already on the virtual device, with its data.
 
-A new device has a lock screen, and `background_test` leaves one behind. The script turns it off and
-starts the device a second time. Dismissing it instead works only sometimes: while Android is still
-starting, the lock screen can get stuck half open, with every app hidden behind the wallpaper until the
-next start.
+`background_test` leaves a lock screen behind. When there is one, the script turns it off and starts the
+device a second time. Dismissing it instead works only sometimes: while Android is still starting, the
+lock screen can get stuck half open, with every app hidden behind the wallpaper until the next start.
 
 The script also clears the data of Google's keyboard and speech engine, so that both unpack their files
 again. These can be damaged on a virtual device, most likely when it is shut down while they are being
