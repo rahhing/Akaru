@@ -333,6 +333,8 @@ class FilmTest(SmallWindow):
         self.see_film()
 
     def test_a_phone_unfolds_and_folds_under_the_small_window(self):
+        if self.version < SYSTEM_OPENS_IT:
+            self.skipTest("this Android shrinks a larger screen into the middle of its own")
         self.addCleanup(self.device.shell, "wm size reset")
         self.watch()
 
