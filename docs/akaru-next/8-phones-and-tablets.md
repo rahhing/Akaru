@@ -320,8 +320,12 @@ Some things differ on a real phone from every simulator, and only this keeps the
   through `org.rustls.platformverifier.CertificateVerifier`, whose names are given by the crate. Web
   sockets read the same list from the files of the system.
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
-  peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
-  Cyrillic letters; other writing needs the fonts that are inside of the video.
+  peers.
+- Subtitles bring Inter along, which knows Latin, Greek and Cyrillic letters. For every other writing
+  libass asks fontconfig, which reads its list from the file that `AkaruActivity` names in
+  `FONTCONFIG_FILE` before anything of Akaru runs. `with_subtitle_font` writes that file: the fonts of
+  Android without the ones with serifs, and a folder in the cache for what fontconfig has learned
+  about them. Without that folder every film would begin with reading two hundred fonts.
 
 ### Power, mobile data and memory
 
@@ -566,7 +570,10 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The blur behind the controls doesn't reach the film; they stay dark glass. Beside the list of
   episodes on a tablet the film has square corners, and the interface draws a ring over them.
 - If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
-  (`GlUnderlayPresenter`), and without OpenGL by the processor.
+  (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
+  `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
+  window only with the first picture (`FilmWindow::OpensWithTheFilm`), so the presenter goes on asking
+  until then.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
@@ -944,6 +951,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
 | `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |
 | `player_test` | jumps with two taps, seeks with a drag, hurries with a held finger, pulls the picture down, fills the screen and locks the controls, and plays with each look of the controls |
+| `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one |
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
