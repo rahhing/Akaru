@@ -15,8 +15,8 @@ use std::{
 };
 
 use akaru_app::{
-    App, Book, BookItem, BookPosition, BookSource, ProfileId, TtsDevice, TtsModelView,
-    TtsPronunciations, TtsServiceError, TtsSettings,
+    App, Book, BookItem, BookPosition, BookSource, MobileData, ProfileId, Traffic, TtsDevice,
+    TtsModelView, TtsPronunciations, TtsServiceError, TtsSettings,
 };
 use akaru_tts::{
     Correction, DeviceError, HardwareProfile, InstallState, ModelId, TriedVoices, TtsError, Voice,
@@ -809,6 +809,12 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
     }
 }
 
+fn waits_for_wifi(ctx: &Context) -> bool {
+    let engine = ctx.app.downloads_engine();
+
+    engine.traffic() == Traffic::Metered && engine.mobile_data() != MobileData::Allowed
+}
+
 fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
     let state = &ctx.read_aloud;
     let data = ui.global::<TtsData>();
@@ -870,6 +876,13 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 }
                 render(state, &data);
             },
+        );
+        return;
+    }
+    if waits_for_wifi(ctx) {
+        data.set_message(
+            "You’re not on Wi-Fi. Allow downloads over mobile data in Settings, or try later."
+                .into(),
         );
         return;
     }
