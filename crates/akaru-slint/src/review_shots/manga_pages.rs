@@ -162,11 +162,9 @@ fn a_new_reader_shows_two_pages_and_a_click_on_either_side_turns_them() {
     assert_eq!(reading.after(RIGHT), "3–4");
     assert_eq!(data.get_status(), "");
 
-    reading.wait("the wide page", |_| {
-        reading.loaded() && data.get_spread().row_count() == 2
-    });
+    reading.click(RIGHT);
+    reading.wait("the wide page", |data| data.get_page_label() == "5");
 
-    assert_eq!(reading.after(RIGHT), "5");
     assert_eq!(reading.after(RIGHT), "6–7");
     assert_eq!(reading.after(LEFT), "5");
     assert_eq!(reading.after(LEFT), "3–4");
