@@ -329,7 +329,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   the next letter was typed. It then puts the older text back, the keyboard loses the word it is
   writing and writes it a second time ("OrbOrbit"). `packaging/android/slint-typing.patch` changes
   Slint's Java class: while letters are on their way to Akaru it puts its answers aside, and takes
-  the last one when `typedIsWritten` says that the newest letter is in the field. The app brings the
+  the last one when `typedIsWritten` says that the newest letter is in the field. It also tells the
+  keyboard which word that is when the cursor moves, or an old keyboard deletes at the end of the word
+  instead of the cursor; and it starts the keyboard anew when Akaru replaces the word, as Android's
+  own fields do, or the word comes back into a field that was cleared. The app brings the
   changed class along, and Android takes it because the class loader of Slint asks the one of the app
   first. `AkaruActivity` logs which of the two runs, and `typing_test` looks for that line. Of its
   twenty words, 15 came out wrong on Android 9 without the patch and none with it.
