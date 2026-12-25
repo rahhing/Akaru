@@ -1040,8 +1040,9 @@ AKARU_STAGE=1 AKARU_BUILT=1 AKARU_SIMULATOR=UDID scripts/mobile/test-ios-sim.sh 
 
 The classes in `apple/Phone/Tests/Stage` do in the Simulator what `idle::touch_walk::live` does on
 the computer, against the services of 8.6. Without `AKARU_STAGE=1` they are skipped.
-`AKARU_SIDEWAYS=1` lays an iPad on its side before each of them, where Akaru has the layout of the
-desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
+`AKARU_SIDEWAYS=1` lays an iPad on its side before each test, also the ones without the services;
+there Akaru has the layout of the desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run
+apart.
 
 | Tests | What the finger does |
 |---|---|

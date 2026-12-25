@@ -70,9 +70,6 @@ class StageTest: FingerTest {
     try XCTSkipIf(stage == nil, "the made-up services are not there")
     try place.open()
     try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
-    if isTablet, ProcessInfo.processInfo.environment["AKARU_SIDEWAYS"] == "1" {
-      XCUIDevice.shared.orientation = .landscapeLeft
-    }
     tellStage("again")
   }
 

@@ -33,9 +33,13 @@ class FingerTest: XCTestCase {
   var arguments: [String] { ["--offline"] }
   var environment: [String: String] { [:] }
 
+  private var isSideways: Bool {
+    isTablet && ProcessInfo.processInfo.environment["AKARU_SIDEWAYS"] == "1"
+  }
+
   override func setUp() async throws {
     continueAfterFailure = false
-    XCUIDevice.shared.orientation = .portrait
+    XCUIDevice.shared.orientation = isSideways ? .landscapeLeft : .portrait
   }
 
   func start(
