@@ -13,6 +13,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class Eye {
+    private static final String SLIDER = "android.widget.SeekBar";
+
     private final UiAutomation automation;
 
     Eye(UiAutomation automation) {
@@ -100,6 +102,10 @@ final class Eye {
     }
 
     private static String value(AccessibilityNodeInfo node) {
+        if (SLIDER.contentEquals(node.getClassName()) && node.getRangeInfo() == null) {
+            node.refresh();
+        }
+
         AccessibilityNodeInfo.RangeInfo range = node.getRangeInfo();
 
         return range == null ? words(node.getText()) : String.valueOf(range.getCurrent());
