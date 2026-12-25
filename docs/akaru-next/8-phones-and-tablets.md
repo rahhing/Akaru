@@ -1080,6 +1080,10 @@ window and without sound, in a network of its own that has no way out, installs 
 helper, runs all tests or the named ones, and shuts the device down. It removes an Akaru that is
 already on the virtual device, with its data.
 
+It also turns off the lock screen that `background_test` leaves behind, and clears the data of Google's
+speech engine. The files of its voices can be damaged on a virtual device, most likely when it is shut
+down while they are being written, and the engine then refuses every sentence.
+
 | Variable | What it does |
 |---|---|
 | `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests but `places_test` need; without it those are skipped |
