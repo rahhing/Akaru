@@ -40,6 +40,31 @@ extension StageTest {
     if !isTablet { press("Back", file: file, line: line) }
   }
 
+  func choose(look: String) {
+    let isChosen = {
+      self.things.contains {
+        $0.name == look && $0.isChosen || $0.name == "Controls" && $0.value == look
+      }
+    }
+
+    go(to: "Settings")
+    press("Playback")
+    wait(for: "Player look")
+    rest(0.6)
+    if shown(look).isEmpty { press("Controls") }
+    press(look)
+    until("the look \(look)", seconds: 5, isChosen)
+    rest(0.4)
+    keep("look \(look)")
+    if !isTablet { press("Back") }
+  }
+
+  func turn(_ side: UIDeviceOrientation) {
+    XCUIDevice.shared.orientation = side
+    until("the turn") { lies == side.isLandscape }
+    rest(1.2)
+  }
+
   func name(of episode: Int) -> String { "Episode \(episode + 1), \(Self.episodes[episode])" }
 
   func play(_ episode: Int, file: StaticString = #filePath, line: UInt = #line) {

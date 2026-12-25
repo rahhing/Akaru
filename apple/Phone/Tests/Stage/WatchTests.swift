@@ -131,31 +131,6 @@ final class WatchTests: StageTest {
     checkUnderstood(by: "jellyfin", "strangers")
   }
 
-  private func choose(look: String) {
-    let isChosen = {
-      self.things.contains {
-        $0.name == look && $0.isChosen || $0.name == "Controls" && $0.value == look
-      }
-    }
-
-    go(to: "Settings")
-    press("Playback")
-    wait(for: "Player look")
-    rest(0.6)
-    if shown(look).isEmpty { press("Controls") }
-    press(look)
-    until("the look \(look)", seconds: 5, isChosen)
-    rest(0.4)
-    keep("look \(look)")
-    if !isTablet { press("Back") }
-  }
-
-  private func turn(_ side: UIDeviceOrientation) {
-    XCUIDevice.shared.orientation = side
-    until("the turn") { lies == side.isLandscape }
-    rest(1.2)
-  }
-
   private func checkThatTheControlsAnswer() {
     let isShown = { !self.shown("Seek").isEmpty }
 

@@ -29,8 +29,6 @@ struct Look {
 
 extension FingerTest {
   func look(at frame: CGRect, of whole: CGSize? = nil) -> Look {
-    let picture = XCUIScreen.main.screenshot().image
-    let whole = whole ?? screen.size
     let width = Look.width
     let height = Look.height
     var greys = [UInt8](repeating: 0, count: width * height)
@@ -43,15 +41,57 @@ extension FingerTest {
           bitmapInfo: CGImageAlphaInfo.none.rawValue)
       else { return }
 
-      context.translateBy(x: 0, y: CGFloat(height))
-      context.scaleBy(x: CGFloat(width) / frame.width, y: -CGFloat(height) / frame.height)
-      context.translateBy(x: -frame.minX, y: -frame.minY)
-      UIGraphicsPushContext(context)
-      picture.draw(in: CGRect(origin: .zero, size: whole))
-      UIGraphicsPopContext()
+      draw(frame, of: whole ?? screen.size, in: context)
     }
 
     return Look(greys: greys)
+  }
+
+  private func draw(_ frame: CGRect, of whole: CGSize, in context: CGContext) {
+    let picture = XCUIScreen.main.screenshot().image
+    let width = CGFloat(context.width)
+    let height = CGFloat(context.height)
+
+    context.translateBy(x: 0, y: height)
+    context.scaleBy(x: width / frame.width, y: -height / frame.height)
+    context.translateBy(x: -frame.minX, y: -frame.minY)
+    UIGraphicsPushContext(context)
+    picture.draw(in: CGRect(origin: .zero, size: whole))
+    UIGraphicsPopContext()
+  }
+
+  func rowsOfWords(in frame: CGRect) -> [CGFloat] {
+    let scale: CGFloat = 2
+    let width = Int(frame.width * scale)
+    let height = Int(frame.height * scale)
+    var colours = [UInt8](repeating: 0, count: width * height * 4)
+
+    colours.withUnsafeMutableBytes { bytes in
+      guard
+        let context = CGContext(
+          data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+      else { return }
+
+      draw(frame, of: screen.size, in: context)
+    }
+
+    let rows = (0..<height).filter { row in
+      let light = (0..<width).filter { column in
+        let start = (row * width + column) * 4
+        let red = colours[start]
+        let green = colours[start + 1]
+        let blue = colours[start + 2]
+        let darkest = min(red, green, blue)
+
+        return darkest > 150 && max(red, green, blue) - darkest < 16
+      }
+
+      return light.count > 3
+    }
+
+    return rows.map { frame.minY + CGFloat($0) / scale }
   }
 
   func moves(
