@@ -1,6 +1,8 @@
 #[cfg(any(target_os = "ios", test))]
 mod batch;
 #[cfg(any(target_os = "android", test))]
+mod resting;
+#[cfg(any(target_os = "android", test))]
 mod wifi_job;
 
 use std::{cmp::Reverse, collections::BTreeMap};
@@ -9,13 +11,11 @@ use akaru_app::{DownloadEvent, DownloadJob, DownloadState, WaitReason};
 
 #[cfg(any(target_os = "ios", test))]
 pub use self::batch::Batch;
+#[cfg(any(target_os = "android", test))]
+pub use self::resting::{Rest, Resting};
 #[cfg(target_os = "android")]
 pub use self::wifi_job::{Order, Situation, WifiJob};
 use crate::{pages::downloads, text};
-
-const WITHOUT_WIFI: DownloadState = DownloadState::Waiting {
-    reason: WaitReason::NoWifi,
-};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notice {
@@ -50,7 +50,8 @@ struct Transfer {
 #[derive(Debug, Default)]
 pub struct Transfers {
     unfinished: BTreeMap<String, Transfer>,
-    without_wifi: BTreeMap<String, String>,
+    #[cfg(any(target_os = "android", test))]
+    resting: Resting,
     halted: bool,
 }
 
@@ -73,7 +74,8 @@ impl Transfers {
             DownloadEvent::Updated(job) => self.follow(job),
             DownloadEvent::Removed { global_key } => {
                 self.unfinished.remove(global_key);
-                self.without_wifi.remove(global_key);
+                #[cfg(any(target_os = "android", test))]
+                self.resting.remove(global_key);
             }
             DownloadEvent::QueueHalted(_) => self.halted = true,
             DownloadEvent::QueueResumed => self.halted = false,
@@ -86,7 +88,7 @@ impl Transfers {
     pub fn keys(&self) -> Vec<String> {
         self.unfinished
             .keys()
-            .chain(self.without_wifi.keys())
+            .chain(self.resting.keys())
             .cloned()
             .collect()
     }
@@ -97,17 +99,8 @@ impl Transfers {
     }
 
     #[cfg(any(target_os = "android", test))]
-    pub fn waits_for_wifi(&self) -> bool {
-        !self.halted && !self.without_wifi.is_empty()
-    }
-
-    #[cfg(any(target_os = "android", test))]
-    pub fn waiting_title(&self) -> Option<&str> {
-        self.without_wifi
-            .values()
-            .next()
-            .filter(|_| self.waits_for_wifi())
-            .map(String::as_str)
+    pub fn rests(&self) -> Option<(&str, Rest)> {
+        self.resting.next().filter(|_| !self.halted)
     }
 
     pub fn notice(&self) -> Option<Notice> {
@@ -126,11 +119,10 @@ impl Transfers {
     }
 
     fn follow(&mut self, job: &DownloadJob) {
-        if job.state == WITHOUT_WIFI {
-            self.without_wifi
-                .insert(job.global_key.clone(), downloads::title(job));
-        } else {
-            self.without_wifi.remove(&job.global_key);
+        #[cfg(any(target_os = "android", test))]
+        if self.resting.follow(job) {
+            self.unfinished.remove(&job.global_key);
+            return;
         }
 
         if !goes_on(&job.state) {
@@ -178,6 +170,9 @@ mod tests {
     };
 
     const HOUR: i64 = 60 * 60 * 1000;
+    const WITHOUT_WIFI: DownloadState = DownloadState::Waiting {
+        reason: WaitReason::NoWifi,
+    };
 
     fn job(key: &str, hour: i64, state: DownloadState) -> DownloadJob {
         DownloadJob {
@@ -340,21 +335,60 @@ mod tests {
     fn a_download_without_wifi_waits_until_it_runs_or_is_paused() {
         let mut transfers = Transfers::of(vec![job("Episode 1", 1, DownloadState::Running)], false);
 
-        assert!(!transfers.waits_for_wifi());
+        assert_eq!(transfers.rests(), None);
 
         for state in [DownloadState::Running, DownloadState::Paused] {
             transfers.hear(&updated(job("Episode 1", 1, WITHOUT_WIFI)));
 
-            assert!(transfers.waits_for_wifi());
-            assert_eq!(transfers.waiting_title(), Some("Orbit of Ash · Episode 1"));
+            assert_eq!(
+                transfers.rests(),
+                Some(("Orbit of Ash · Episode 1", Rest::UntilWifi))
+            );
             assert!(transfers.notice().is_none());
             assert_eq!(transfers.keys(), ["Episode 1"]);
 
             transfers.hear(&updated(job("Episode 1", 1, state)));
 
-            assert!(!transfers.waits_for_wifi());
-            assert_eq!(transfers.waiting_title(), None);
+            assert_eq!(transfers.rests(), None);
         }
+    }
+
+    #[test]
+    fn a_download_that_is_tried_again_much_later_rests_until_then() {
+        let from_now =
+            |millis| Timestamp::from_unix_millis(Timestamp::now().unix_millis() + millis);
+        let (soon, later, much_later) = (from_now(30_000), from_now(HOUR), from_now(2 * HOUR));
+
+        let mut transfers = Transfers::of(
+            vec![
+                job("Episode 1", 1, failed(Some(much_later))),
+                job("Episode 2", 2, failed(Some(later))),
+                job("Episode 3", 3, failed(Some(soon))),
+            ],
+            false,
+        );
+
+        assert_eq!(
+            transfers.notice().unwrap().title,
+            "Orbit of Ash · Episode 3"
+        );
+        assert_eq!(transfers.notice().unwrap().others, 0);
+        assert_eq!(transfers.keys().len(), 3);
+
+        transfers.hear(&updated(job("Episode 3", 3, DownloadState::Completed)));
+
+        assert!(transfers.notice().is_none());
+        assert_eq!(
+            transfers.rests(),
+            Some(("Orbit of Ash · Episode 2", Rest::Until(later)))
+        );
+
+        transfers.hear(&updated(job("Episode 1", 1, WITHOUT_WIFI)));
+
+        assert_eq!(
+            transfers.rests(),
+            Some(("Orbit of Ash · Episode 1", Rest::UntilWifi))
+        );
     }
 
     #[test]
@@ -362,7 +396,10 @@ mod tests {
         let mut transfers = Transfers::of(vec![job("Episode 1", 1, WITHOUT_WIFI)], false);
         let mut android = WifiJob::default();
 
-        assert_eq!(android.schedule(), Order::Schedule);
+        assert_eq!(
+            android.schedule(Rest::UntilWifi),
+            Order::Schedule(Rest::UntilWifi)
+        );
         assert_eq!(android.look_at(Situation::of(&transfers, false)), None);
 
         android.began();

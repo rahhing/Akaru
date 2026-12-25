@@ -80,6 +80,7 @@ public final class AkaruActivity extends NativeActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        DeviceState.lookAgain();
         smallWindow.resumed();
     }
 

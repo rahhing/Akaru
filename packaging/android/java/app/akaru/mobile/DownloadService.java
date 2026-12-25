@@ -101,10 +101,10 @@ public final class DownloadService extends Service {
         MAIN.post(() -> Notices.manager(context).notify(RESTING, resting.build()));
     }
 
-    static void askToOpenAkaru(Context context) {
+    static void askToOpenAkaru(Context context, String words) {
         Notices.manager(context).notify(
                 RESTING,
-                notice(context, "Downloads", "Wi-Fi is back. Open Akaru to go on")
+                notice(context, "Downloads", words)
                         .setContentIntent(Notices.openDownloads(context))
                         .setAutoCancel(true)
                         .build());

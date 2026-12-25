@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use akaru_app::App;
+use akaru_app::{App, MobileData, Timestamp};
 use jni::{
     Env,
     errors::Error,
@@ -21,7 +21,7 @@ use super::{
     java::{self, AndroidActivity, DownloadService, Notices, WifiJob as AndroidJob},
     with_activity,
 };
-use crate::transfers::{Notice, Order, Situation, Transfers, WifiJob};
+use crate::transfers::{Notice, Order, Rest, Situation, Transfers, WifiJob};
 
 const LOOKED_AT: Duration = Duration::from_secs(1);
 const IN_THE_DARK: Duration = Duration::from_secs(5);
@@ -31,6 +31,8 @@ const WHOLE: f32 = 1000.0;
 const UNKNOWN: i32 = -1;
 
 const WAITING_FOR_WIFI: &str = "Waiting for Wi-Fi";
+const WAITING_TO_TRY_AGAIN: &str = "Waiting to try again";
+const WIFI_IS_BACK: &str = "Wi-Fi is back. Open Akaru to go on";
 const OPEN_AKARU: &str = "Open Akaru to go on";
 const OUT_OF_TIME: &str = "Android allows six hours a day in the background. Open Akaru to go on";
 
@@ -129,10 +131,10 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
                 Err(RecvError::Lagged(_)) => keeper.transfers = transfers(&keeper.app),
                 Err(RecvError::Closed) => return,
             },
-            () = until(wifi_until) => keeper.give_up_on_wifi(),
+            () = until(wifi_until) => keeper.leave_until(Rest::UntilWifi),
             () = until(moves_until) => {
                 if let Some(order) = keeper.job.try_later() {
-                    carry_out(order);
+                    keeper.carry_out(order);
                 }
             },
             Some(wish) = wishes.recv() => keeper.obey(wish),
@@ -179,7 +181,7 @@ impl Keeper {
         let now = Situation::of(&self.transfers, *SEEN.borrow());
 
         if let Some(order) = self.job.look_at(now) {
-            carry_out(order);
+            self.carry_out(order);
 
             if self.told_without_service.is_some() {
                 self.forget();
@@ -196,9 +198,11 @@ impl Keeper {
         let moving = self.transfers.notice();
         let moves = moving.is_some();
         let waiting = || {
+            let (title, rest) = self.transfers.rests()?;
+
             Some(Notice {
-                title: self.transfers.waiting_title()?.to_owned(),
-                detail: WAITING_FOR_WIFI.to_owned(),
+                title: title.to_owned(),
+                detail: words_of(rest).to_owned(),
                 others: 0,
                 progress: None,
             })
@@ -215,7 +219,7 @@ impl Keeper {
 
         let says_the_same = moves
             && already_there.is_some_and(|told| {
-                told.detail != WAITING_FOR_WIFI && told.is_about_the_same(&notice)
+                !says_what_is_waited_for(told) && told.is_about_the_same(&notice)
             });
 
         if says_the_same && !is_screen_on() {
@@ -244,9 +248,18 @@ impl Keeper {
         let goes_on = !self.waits && (self.told.is_some() || self.transfers.has_begun());
         let notice = self.transfers.notice().filter(|_| goes_on);
 
-        if notice.is_none() && self.told.is_some() && self.transfers.waits_for_wifi() {
-            self.wait_for_wifi();
-            return Duration::ZERO;
+        if notice.is_none() && self.told.is_some() {
+            match self.transfers.rests().map(|(_, rest)| rest) {
+                Some(Rest::UntilWifi) => {
+                    self.wait_for_wifi();
+                    return Duration::ZERO;
+                }
+                Some(later) => {
+                    self.leave_until(later);
+                    return self.tell();
+                }
+                None => {}
+            }
         }
 
         let waited = self.wifi_until.take().is_some();
@@ -290,11 +303,54 @@ impl Keeper {
         self.wifi_until = Some(Instant::now() + UNTIL_WIFI_IS_BACK);
     }
 
-    fn give_up_on_wifi(&mut self) {
+    fn leave_until(&mut self, rest: Rest) {
         self.wifi_until = None;
         self.told = None;
         java::tell(|env, _| DownloadService::leave(env));
-        carry_out(self.job.schedule());
+
+        let order = self.job.schedule(rest);
+
+        self.carry_out(order);
+    }
+
+    fn carry_out(&self, order: Order) {
+        let (rest, holds_a_job) = match order {
+            Order::Schedule(rest) => (rest, false),
+            Order::Reschedule(rest) => (rest, true),
+            Order::Cancel => {
+                java::tell(|env, context| AndroidJob::cancel(env, context));
+                return;
+            }
+            Order::Finish { again } => {
+                java::tell(|env, _| AndroidJob::finish(env, again));
+                return;
+            }
+        };
+        let (wait, any_network, without_akaru) = match rest {
+            Rest::UntilWifi => (0, false, WIFI_IS_BACK),
+            Rest::Until(at) => (
+                at.unix_millis()
+                    .saturating_sub(Timestamp::now().unix_millis()),
+                self.app.mobile_data() == MobileData::Allowed,
+                OPEN_AKARU,
+            ),
+        };
+
+        java::tell(|env, context| {
+            let without_akaru = JString::new(env, without_akaru)?;
+
+            if holds_a_job {
+                AndroidJob::finish(env, false)?;
+            }
+
+            AndroidJob::schedule(env, context, wait, any_network, &without_akaru)
+        });
+    }
+
+    fn try_what_is_due(&self) {
+        if let Err(error) = self.app.set_mobile_data(self.app.mobile_data()) {
+            eprintln!("akaru-slint: {error}");
+        }
     }
 
     fn is_back(&mut self) {
@@ -341,7 +397,10 @@ impl Keeper {
                 self.waits = true;
                 self.told = None;
             }
-            Wish::JobBegan => self.job.began(),
+            Wish::JobBegan => {
+                self.job.began();
+                self.try_what_is_due();
+            }
             Wish::JobStopped => self.job.was_stopped(),
         }
     }
@@ -377,12 +436,15 @@ impl Keeper {
     }
 }
 
-fn carry_out(order: Order) {
-    java::tell(|env, context| match order {
-        Order::Schedule => AndroidJob::schedule(env, context),
-        Order::Cancel => AndroidJob::cancel(env, context),
-        Order::Finish { again } => AndroidJob::finish(env, again),
-    });
+fn words_of(rest: Rest) -> &'static str {
+    match rest {
+        Rest::UntilWifi => WAITING_FOR_WIFI,
+        Rest::Until(_) => WAITING_TO_TRY_AGAIN,
+    }
+}
+
+fn says_what_is_waited_for(notice: &Notice) -> bool {
+    [WAITING_FOR_WIFI, WAITING_TO_TRY_AGAIN].contains(&notice.detail.as_str())
 }
 
 fn thousandths(notice: &Notice) -> i32 {
