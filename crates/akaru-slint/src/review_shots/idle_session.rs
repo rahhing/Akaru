@@ -1,3 +1,8 @@
+#[cfg(target_os = "macos")]
+use std::{
+    io::ErrorKind,
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream},
+};
 use std::{process::Command, thread, time::Duration};
 
 use slint::{ComponentHandle, PhysicalSize};
@@ -14,6 +19,19 @@ use crate::{
 const CHILD: &str = "AKARU_IDLE_SESSION_CHILD";
 #[cfg(target_os = "linux")]
 const ONLY_THIS_COMPUTER: &str = "ip link set lo up && exec \"$@\"";
+#[cfg(target_os = "macos")]
+const ONLY_THIS_COMPUTER: &str = r#"(version 1)
+(allow default)
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))
+(deny network-outbound (remote tcp "*:*"))
+(deny network-outbound (remote udp "*:53"))
+(deny network-outbound (remote udp "*:123"))
+(deny network-outbound (remote udp "*:443"))
+(allow network-outbound (remote tcp "localhost:*"))"#;
+#[cfg(target_os = "macos")]
+const OUTSIDE: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), 443);
+#[cfg(target_os = "macos")]
+const A_SHORT_TRY: Duration = Duration::from_millis(200);
 const MODULE: &str = "screenshot::review_shots::idle::session";
 const WINDOW: PhysicalSize = PhysicalSize {
     width: 1024,
@@ -130,9 +148,32 @@ pub(crate) fn in_its_own_process_without_network(test: &str) -> bool {
     is_the_child(command, test)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 pub(crate) fn in_its_own_process_without_network(test: &str) -> bool {
-    println!("{test} is skipped: only Linux can close off the network for it");
+    let program = std::env::current_exe().unwrap();
+
+    if is_closed_off() {
+        return is_the_child(Command::new(program), test);
+    }
+
+    let mut command = Command::new("sandbox-exec");
+
+    command.args(["-p", ONLY_THIS_COMPUTER]).arg(program);
+
+    assert!(!is_the_child(command, test), "{test} can reach the network");
+
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn is_closed_off() -> bool {
+    TcpStream::connect_timeout(&OUTSIDE, A_SHORT_TRY)
+        .is_err_and(|error| error.kind() == ErrorKind::PermissionDenied)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn in_its_own_process_without_network(test: &str) -> bool {
+    println!("{test} is skipped: nothing closes off the network for it here");
 
     false
 }

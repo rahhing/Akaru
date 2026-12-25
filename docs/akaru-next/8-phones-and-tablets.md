@@ -940,7 +940,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
 
 They take memory, so run a few at a time. Each starts a process of its own with no network but the
-computer itself. Only Linux can do that, so on a Mac they are skipped.
+computer itself: `unshare` closes it off on Linux, `sandbox-exec` on a Mac. Elsewhere they are skipped.
 
 Video is played by libmpv without a window, and pictures are drawn in software, so blur and the
 video itself are missing in them. The Simulator shows both.
