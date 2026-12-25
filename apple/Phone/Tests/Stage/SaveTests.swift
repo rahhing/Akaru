@@ -42,6 +42,7 @@ final class SaveTests: StageTest {
     tell("download saved")
     XCTAssertEqual(state()?.awake, false, "the screen stays on after the download")
     XCTAssertTrue(try staysOutOfBackups("Downloads"))
+    waitUntilGone("Added to Downloads")
     press("Offline mode")
     wait(for: "Offline mode is on")
     rest(0.6)
