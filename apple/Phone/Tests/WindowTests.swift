@@ -4,49 +4,64 @@ final class WindowTests: FingerTest {
   private let desk = XCUIApplication(bundleIdentifier: "com.apple.springboard")
   private let buttons = CGRect(x: 10, y: 10, width: 116, height: 44)
 
-  private var window: CGRect { app.windows.firstMatch.frame }
+  private var window: XCUIElement {
+    let name = NSPredicate(format: "identifier BEGINSWITH 'card:app.akaru.mobile:'")
+
+    return desk.otherElements.matching(name).firstMatch
+  }
+
+  private var isFull: Bool { screen.size == desk.windows.firstMatch.frame.size }
 
   override func setUp() async throws {
     try await super.setUp()
     try XCTSkipUnless(isTablet, "a phone shows one app at a time")
   }
 
-  override func at(_ point: CGPoint) -> XCUICoordinate {
-    let corner = window.origin
+  override func tearDown() async throws {
+    if app.state == .runningForeground, !isFull { fill() }
+    try await super.tearDown()
+  }
 
-    return spot(
-      CGPoint(x: corner.x + point.x - screen.minX, y: corner.y + point.y - screen.minY))
+  override func at(_ point: CGPoint) -> XCUICoordinate {
+    window.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: point.x - screen.minX, dy: point.y - screen.minY))
   }
 
   override func at(_ across: CGFloat, _ down: CGFloat) -> XCUICoordinate {
-    at(
-      CGPoint(
-        x: screen.minX + screen.width * across, y: screen.minY + screen.height * down))
+    window.coordinate(withNormalizedOffset: CGVector(dx: across, dy: down))
   }
 
-  private func spot(_ point: CGPoint) -> XCUICoordinate {
-    desk.coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: point.x, dy: point.y))
-  }
+  private func pull(to size: CGSize, until fits: (CGSize) -> Bool) {
+    let corner = desk.otherElements["resize-grabber"].firstMatch
 
-  private func pull(cornerTo end: CGPoint) {
-    spot(CGPoint(x: window.maxX - 6, y: window.maxY - 6)).press(
-      forDuration: 0.4, thenDragTo: spot(end), withVelocity: .slow, thenHoldForDuration: 0.4)
+    for _ in 0..<6 where !fits(screen.size) {
+      let share = isFull ? 1 : 0.5
+      let across = (size.width - screen.width) * share
+      let down = (size.height - screen.height) * share
+      let isTurned = corner.frame.midX < screen.width / 2
+      let start = corner.coordinate(
+        withNormalizedOffset: CGVector(dx: isTurned ? 0.65 : 0.35, dy: 0.35))
+      let end = start.withOffset(
+        isTurned ? CGVector(dx: -down, dy: across) : CGVector(dx: across, dy: down))
+
+      start.press(
+        forDuration: 0.4, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+      rest(1)
+    }
+
+    XCTAssertTrue(fits(screen.size), "the window stays at \(screen.size)")
   }
 
   private func fill() {
-    let corner = window.origin
-
-    spot(CGPoint(x: corner.x + 41, y: corner.y + 32)).tap()
-    rest(0.8)
-    spot(CGPoint(x: corner.x + 103, y: corner.y + 32)).tap()
-    until("the full window") { window.width == desk.frame.width }
+    desk.buttons["window-controls:app.akaru.mobile"].firstMatch.tap()
+    desk.buttons["Zoom-button"].firstMatch.tap()
+    until("the full window") { isFull }
   }
 
   private func look(at page: String) {
     rest(0.8)
-    keep("window \(page)")
-    tell("window \(page)")
+    keep(page)
+    tell(page)
 
     let covered = things.filter { thing in
       !thing.name.isEmpty && thing.frame.height < 200 && thing.frame.intersects(buttons)
@@ -55,16 +70,19 @@ final class WindowTests: FingerTest {
     XCTAssertTrue(covered.isEmpty, "\(page): the window covers \(covered.map(\.name))")
   }
 
-  func testASmallWindowKeepsClearOfItsButtons() {
+  private func walk(
+    through shape: String, of size: CGSize, until fits: (CGSize) -> Bool
+  ) {
     start()
     wait(for: "Glass Harbor", seconds: 40)
-    if window.width == desk.frame.width {
-      pull(cornerTo: CGPoint(x: desk.frame.maxX - 380, y: desk.frame.maxY - 200))
-      until("the small window") { window.width < 500 }
+    pull(to: size, until: fits)
+    look(at: "\(shape) home")
+    if !isLaid {
+      showPlaces()
+      look(at: "\(shape) places")
+      if let close = title() { at(close.middle).tap() }
+      until("the end of the places") { isAt("Home") }
     }
-    defer { fill() }
-
-    look(at: "home")
     for (place, words) in [
       ("Libraries", "On this device"),
       ("Schedule", "Following"),
@@ -74,7 +92,25 @@ final class WindowTests: FingerTest {
     ] {
       go(to: place)
       wait(for: words)
-      look(at: place)
+      look(at: "\(shape) \(place)")
+    }
+  }
+
+  func testASmallWindowKeepsClearOfItsButtons() {
+    walk(through: "window", of: CGSize(width: 400, height: 720)) { size in
+      size.width < 500 && size.height >= 600
+    }
+  }
+
+  func testAFlatWindowKeepsClearOfItsButtons() {
+    walk(through: "flat window", of: CGSize(width: 780, height: 440)) { size in
+      size.width > size.height && size.height < 500
+    }
+  }
+
+  func testAWideWindowKeepsClearOfItsButtons() {
+    walk(through: "wide window", of: CGSize(width: 780, height: 600)) { size in
+      size.width >= 700 && (500..<700).contains(size.height)
     }
   }
 }

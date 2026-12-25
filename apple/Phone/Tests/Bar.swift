@@ -1,9 +1,13 @@
 import XCTest
 
 extension FingerTest {
-  private var top: CGFloat { screen.minY + 110 }
+  private var top: CGFloat { screen.minY + (screen.height < 700 ? 140 : 110) }
 
-  var isLaid: Bool { isTablet && screen.width > screen.height }
+  var isLaid: Bool {
+    let size = screen.size
+
+    return isTablet && size.width >= 700 && size.height >= 500 && size.width > size.height
+  }
 
   func title() -> Thing? {
     guard !isLaid else {
