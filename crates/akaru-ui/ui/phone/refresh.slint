@@ -18,8 +18,19 @@ export component PagePull inherits Rectangle {
     property <length> drawn: root.pulled;
     property <float> share: root.drawn / root.room;
     property <bool> ready: root.pulled >= root.room;
+    property <bool> wanted;
+    property <bool> in-place: !PagePlace.pulled;
 
     animate drawn { duration: root.pull == Pull.down ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+
+    changed in-place => { root.refresh-in-place(); }
+
+    function refresh-in-place() {
+        if root.wanted && root.in-place {
+            root.wanted = false;
+            root.refresh();
+        }
+    }
 
     function let-go() {
         root.pull = Pull.none;
@@ -45,7 +56,8 @@ export component PagePull inherits Rectangle {
         root.let-go();
         if asked {
             Motor.tap(MotorTap.firm);
-            root.refresh();
+            root.wanted = true;
+            root.refresh-in-place();
         }
     }
 

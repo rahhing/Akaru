@@ -9,7 +9,9 @@ use super::{
     LAID_TABLET, Live, PHONE, PRESS, TABLET, runs_alone, stream::add_extensions,
     track::connect_anilist, watch::sign_in,
 };
-use crate::{NavState, Navigation, NovelsData, PageKind, loader::Source, navigation::Page};
+use crate::{
+    NavState, Navigation, NovelsData, PageKind, PagePlace, loader::Source, navigation::Page,
+};
 
 const ALONE: &str = "visit";
 const EXTENSIONS: [&str; 3] = ["lantern", "manga", "streams"];
@@ -17,6 +19,7 @@ const HOME: &str = "Home";
 const REFRESH: &str = "Refresh this page";
 const TOO_SHORT: f32 = 70.0;
 const FAR_ENOUGH: f32 = 200.0;
+const BELOW_ITS_TOP: f32 = 185.0;
 
 fn dashed(name: &str) -> String {
     name.to_lowercase().replace(' ', "-")
@@ -100,7 +103,7 @@ fn every_place_opens_with_every_service_on_a_laid_tablet() {
     }
 }
 
-fn pull_down(live: &Live, asked: impl Fn() -> bool) {
+fn pull_down(live: &Live, asked: impl Fn() -> bool) -> LogicalPoint {
     let high = LogicalPoint::new(live.size.width as f32 / 2.0, live.size.height as f32 * 0.3);
     let low = LogicalPoint::new(high.x, high.y + FAR_ENOUGH);
 
@@ -117,17 +120,20 @@ fn pull_down(live: &Live, asked: impl Fn() -> bool) {
     }
     live.wait(PRESS);
     live.take("live", "pulled");
-    live.touch(low, TouchPhase::Ended);
+
+    low
+}
+
+fn asked_again(live: &Live) -> bool {
+    live.stage
+        .heard(Service::Jellyfin)
+        .iter()
+        .any(|heard| heard.path.ends_with("/Resume"))
 }
 
 fn refreshes_the_page(size: PhysicalSize) {
     let live = Live::new(size);
-    let asked = || {
-        live.stage
-            .heard(Service::Jellyfin)
-            .iter()
-            .any(|heard| heard.path.ends_with("/Resume"))
-    };
+    let asked = || asked_again(&live);
 
     sign_in(&live, Service::Jellyfin);
     live.stage.forget();
@@ -140,7 +146,10 @@ fn refreshes_the_page(size: PhysicalSize) {
         assert!(live.named(REFRESH).is_none());
 
         live.show_places(false);
-        pull_down(&live, asked);
+
+        let low = pull_down(&live, asked);
+
+        live.touch(low, TouchPhase::Ended);
     }
 
     live.until("a new answer", asked);
@@ -148,6 +157,31 @@ fn refreshes_the_page(size: PhysicalSize) {
 
     assert_eq!(live.ui.get_page(), PageKind::Home);
     assert!(!live.ui.global::<NavState>().get_more_open());
+}
+
+#[test]
+fn a_pulled_page_comes_back_before_it_is_refreshed() {
+    if !runs_alone(ALONE, "a_pulled_page_comes_back_before_it_is_refreshed") {
+        return;
+    }
+
+    let live = Live::new(PHONE);
+    let asked = || asked_again(&live);
+    let place = live.ui.global::<PagePlace>();
+
+    sign_in(&live, Service::Jellyfin);
+    live.stage.forget();
+
+    let low = pull_down(&live, asked);
+
+    place.invoke_moved(BELOW_ITS_TOP);
+    live.touch(low, TouchPhase::Ended);
+    live.rest();
+
+    assert!(!asked());
+
+    place.invoke_moved(0.0);
+    live.until("a new answer", asked);
 }
 
 #[test]
