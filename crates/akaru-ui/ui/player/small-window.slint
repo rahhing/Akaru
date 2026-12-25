@@ -1,0 +1,54 @@
+import { Motion } from "../components/motion.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { PillButton } from "parts.slint";
+
+export component SmallWindowNotice inherits Rectangle {
+    in property <length> gap: 18px;
+    property <bool> open: VideoData.pip-active;
+    property <float> presence: root.open ? 1 : 0;
+
+    animate presence { duration: root.open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    visible: root.presence > 0;
+    opacity: root.presence;
+    background: Overlay.dark;
+
+    VerticalLayout {
+        alignment: center;
+        padding-left: 24px;
+        padding-right: 24px;
+
+        Text {
+            text: VideoData.episode-title;
+            color: Overlay.light;
+            font-size: 17px;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle { height: 4px; }
+
+        Text {
+            text: "Playing in the small window";
+            color: Overlay.light.with-alpha(0.62);
+            font-size: 14px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle { height: root.gap; }
+
+        HorizontalLayout {
+            alignment: center;
+
+            PillButton {
+                width: self.min-width;
+                height: 44px;
+                label: "Watch here";
+                primary: true;
+                clicked => { if root.open { VideoData.toggle-pip(); } }
+            }
+        }
+    }
+}

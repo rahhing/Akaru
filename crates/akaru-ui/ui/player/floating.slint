@@ -156,7 +156,7 @@ export component FloatingControls inherits ControlsLayout {
             if VideoData.episodes-available: EpisodesButton { }
             SubtitlesButton { }
             SettingsButton { }
-            if !VideoData.tight && !Form.touch: PictureButton { }
+            if Form.touch ? VideoData.small-window-offered : !VideoData.tight: PictureButton { }
             if !Form.touch: FullscreenButton { }
         }
     }

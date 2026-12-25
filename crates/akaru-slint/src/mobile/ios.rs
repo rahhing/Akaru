@@ -2,6 +2,7 @@ mod device_state;
 mod downloads;
 mod motor;
 mod reminders;
+pub mod small_window;
 mod voices;
 mod web_page;
 

@@ -14,11 +14,15 @@ import android.widget.FrameLayout;
 final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     private static final int BELOW_EVERYTHING = 0;
     private static final long KEPT_AFTER_LEAVING = 90_000;
+    private static final long[] DRAWN_AGAIN_AFTER = {100, 500};
 
     private final Activity activity;
     private final Runnable lettingGo = this::letGo;
+    private final Runnable drawingAgain = VideoSurface::drawAgain;
 
     private FilmLayer film;
+    private FrameLayout.LayoutParams wanted = wholeWindow();
+    private boolean fills;
     private float picturesPerSecond;
 
     private VideoSurface(Activity activity) {
@@ -39,15 +43,18 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
 
     private static native void changed(int width, int height);
 
+    private static native void drawAgain();
+
     private static native void destroyed();
 
-    static void attach(Activity activity) {
+    static VideoSurface attach(Activity activity) {
         VideoSurface view = new VideoSurface(activity);
         ViewGroup window = (ViewGroup) activity.getWindow().getDecorView();
 
-        window.addView(view, BELOW_EVERYTHING, place(0, 0, FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT));
+        window.addView(view, BELOW_EVERYTHING, wholeWindow());
         attached(view);
+
+        return view;
     }
 
     void show(boolean wanted) {
@@ -62,7 +69,19 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     void move(int left, int top, int width, int height) {
-        activity.runOnUiThread(() -> setLayoutParams(place(left, top, width, height)));
+        activity.runOnUiThread(() -> {
+            wanted = place(left, top, width, height);
+            settle();
+        });
+    }
+
+    void fill(boolean fills) {
+        this.fills = fills;
+        settle();
+    }
+
+    private void settle() {
+        setLayoutParams(fills ? wholeWindow() : wanted);
     }
 
     void expect(float picturesPerSecond) {
@@ -97,6 +116,11 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
         }
 
         changed(width, height);
+        removeCallbacks(drawingAgain);
+
+        for (long delay : DRAWN_AGAIN_AFTER) {
+            postDelayed(drawingAgain, delay);
+        }
     }
 
     @Override
@@ -147,6 +171,11 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
             surface.setFrameRate(
                     picturesPerSecond, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
         }
+    }
+
+    private static FrameLayout.LayoutParams wholeWindow() {
+        return place(
+            0, 0, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
     }
 
     private static FrameLayout.LayoutParams place(int left, int top, int width, int height) {

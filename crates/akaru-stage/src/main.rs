@@ -6,7 +6,9 @@ use std::{
 };
 
 use akaru_stage::{Service, Setting, Stage, StageError};
-use tokio::runtime::Runtime;
+#[cfg(unix)]
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::{runtime::Runtime, signal::ctrl_c};
 
 const USAGE: &str = "akaru-stage [--listen 127.0.0.1:4700] [--props FOLDER] [--voices FOLDER]";
 const USUAL_PLACE: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 4700);
@@ -61,6 +63,21 @@ impl Plan {
     }
 }
 
+#[cfg(unix)]
+async fn asked_to_end() -> io::Result<()> {
+    let mut stopped = signal(SignalKind::terminate())?;
+
+    tokio::select! {
+        ended = ctrl_c() => ended,
+        _ = stopped.recv() => Ok(()),
+    }
+}
+
+#[cfg(not(unix))]
+async fn asked_to_end() -> io::Result<()> {
+    ctrl_c().await
+}
+
 async fn play(plan: Plan) -> Result<(), Problem> {
     let own = tempfile::tempdir()?;
     let props = plan.props.unwrap_or_else(|| own.path().join("props"));
@@ -86,9 +103,11 @@ async fn play(plan: Plan) -> Result<(), Problem> {
     stage.welcome(&Service::ALL);
 
     println!("The made-up services answer at {}", stage.base());
-    stage.until_closed().await;
 
-    Ok(())
+    tokio::select! {
+        () = stage.until_closed() => Ok(()),
+        ended = asked_to_end() => Ok(ended?),
+    }
 }
 
 fn main() -> ExitCode {

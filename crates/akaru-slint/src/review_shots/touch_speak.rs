@@ -21,7 +21,7 @@ const SMALL_PHONE: PhysicalSize = PhysicalSize {
     height: 740,
 };
 const RATE: u32 = 22_050;
-const LETTER: usize = 1_000;
+const LETTER: usize = 2_000;
 const READ: Duration = Duration::from_millis(900);
 
 struct MadeUpVoices {
@@ -160,11 +160,16 @@ fn speaks_at_once(size: PhysicalSize) {
     live.until("the words to move on", || {
         speech.get_playing() && !speech.get_preparing() && speech.get_start() > 10
     });
+    live.press_named("Pause");
+    live.until("the pause", || !speech.get_playing());
     live.take("live", "speak-tapped-line");
 
     let printed = LINES[block - 1];
+    let second = printed.find("One by one").unwrap() as i32;
     let word = &printed[speech.get_start() as usize..speech.get_end() as usize];
 
+    assert_eq!(speech.get_paragraph(), block as i32);
+    assert!(speech.get_start() < second);
     assert!(
         printed.split_whitespace().any(|part| part.contains(word)),
         "{word}"
@@ -172,11 +177,11 @@ fn speaks_at_once(size: PhysicalSize) {
 
     live.press_named("Next sentence");
     live.until("the next sentence", || {
-        speech.get_paragraph() == block as i32 && speech.get_start() >= 57
+        speech.get_paragraph() == block as i32 && speech.get_start() >= second
     });
     live.press_named("Previous sentence");
     live.until("the sentence before", || {
-        speech.get_paragraph() == block as i32 && speech.get_start() < 57
+        speech.get_paragraph() == block as i32 && speech.get_start() < second
     });
     live.press_named("Pause");
     live.until("the pause", || !speech.get_playing());

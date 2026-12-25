@@ -10,7 +10,7 @@ mod tests;
 use std::sync::atomic::AtomicBool;
 
 pub use self::{
-    android::{sound_from_android, voice_from_android},
+    android::{sound_from_android, voice_from_android, voices_once_loaded},
     cast::{Cast, choose},
     hearing::Hearing,
     marks::{DeviceMark, marks_from_android},

@@ -21,7 +21,7 @@ pub mod snapshot;
 pub mod storyboard;
 pub mod thumbnail;
 pub mod tracks;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 pub mod window;
 
 #[cfg(target_os = "android")]

@@ -23,6 +23,7 @@ public final class DownloadService extends Service {
     static final int REFUSED = 4;
 
     private static final int NOTICE = 2;
+    private static final int RESTING = 3;
     private static final int WHOLE = 1000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -82,15 +83,11 @@ public final class DownloadService extends Service {
         }
 
         leave();
-        MAIN.post(() -> Notices.manager(context).notify(NOTICE, resting.build()));
+        MAIN.post(() -> Notices.manager(context).notify(RESTING, resting.build()));
     }
 
     static void forget(Context context) {
-        MAIN.post(() -> {
-            if (running == null) {
-                Notices.manager(context).cancel(NOTICE);
-            }
-        });
+        MAIN.post(() -> Notices.manager(context).cancel(RESTING));
     }
 
     private static Notification.Builder notice(Context context, String title, String detail) {
@@ -134,7 +131,7 @@ public final class DownloadService extends Service {
     public int onStartCommand(Intent intent, int flags, int id) {
         if (notice == null) {
             Notices.manager(this).notify(
-                    NOTICE,
+                    RESTING,
                     notice(this, "Downloads", intent.getStringExtra("without Akaru"))
                             .setAutoCancel(true)
                             .build());
@@ -189,6 +186,9 @@ public final class DownloadService extends Service {
                 startForeground(NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             } else {
                 startForeground(NOTICE, notice);
+            }
+            if (wanted) {
+                Notices.manager(this).cancel(RESTING);
             }
         } catch (IllegalStateException refused) {
             end();

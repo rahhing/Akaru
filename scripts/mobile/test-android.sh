@@ -51,6 +51,7 @@ start_device() {
         kill -0 "$emulator" 2>/dev/null || { tail "$output/emulator.log" >&2; exit 1; }
         sleep 0.5
     done
+    adb shell settings put secure immersive_mode_confirmations confirmed
 }
 
 open_stage() {
@@ -84,7 +85,7 @@ adb install -g "$output/finger.apk" >/dev/null
 adb install -g "$AKARU_APK" >/dev/null
 
 if (( $# == 0 )); then
-    set -- places_test flows_test reminders_test motor_test
+    set -- places_test flows_test player_test services_test reminders_test motor_test small_window_test background_test
 fi
 PYTHONPATH=scripts/mobile/android python3 -m unittest -v "$@"
 printf 'The pictures are in %s\n' "$AKARU_PICTURES"

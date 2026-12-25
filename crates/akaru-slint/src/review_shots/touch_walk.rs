@@ -1,7 +1,7 @@
 use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::{
-    AniListId, AutoDownloaderTab, ProfileSettings, SettingsTab,
+    AniListId, AutoDownloaderTab, ProfileSettings, SearchScope, SettingsTab,
     settings::{ThemePreset, ThemeScheme},
 };
 use i_slint_core::{
@@ -33,6 +33,7 @@ use crate::{
     SettingsData, ShellLayout, SignInData, SignInStep, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
     form,
     navigation::Page,
+    pages::search::query_page,
     screenshot::Pump,
     styles::{self, Style},
     synthetic_key,
@@ -74,6 +75,9 @@ const WIDE_KEYBOARD: f32 = 400.0;
 const TALLEST_BUTTON: f32 = 60.0;
 const LINE: f32 = 15.0;
 const SLIDE_STEPS: u8 = 10;
+const FLICK_STEPS: u8 = 5;
+const FLICK: f32 = 260.0;
+const PULL_DOWN: f32 = 240.0;
 const PULL: f32 = 40.0;
 const TURN: Duration = Duration::from_millis(800);
 const FAINT: u8 = 12;
@@ -253,6 +257,17 @@ impl Walk {
         self.wait(Duration::from_millis(120));
         self.touch(at(SLIDE_STEPS), TouchPhase::Ended);
         self.wait(Duration::from_millis(400));
+    }
+
+    fn flick(&self, from: LogicalPoint, down: f32) {
+        self.touch(from, TouchPhase::Started);
+        for step in 1..=FLICK_STEPS {
+            let share = f32::from(step) / f32::from(FLICK_STEPS);
+            let at = LogicalPoint::new(from.x, from.y + down * share);
+
+            self.touch(at, TouchPhase::Moved);
+        }
+        self.touch(LogicalPoint::new(from.x, from.y + down), TouchPhase::Ended);
     }
 
     fn pinch(&self, centre: LogicalPoint, from: f32, to: f32) {
@@ -775,6 +790,114 @@ fn a_finger_scrolls_every_page_of_an_upright_tablet() {
 fn a_finger_scrolls_every_page_of_a_laid_tablet() {
     if runs_alone("a_finger_scrolls_every_page_of_a_laid_tablet") {
         each_page_scrolls(LAID_TABLET);
+    }
+}
+
+fn each_page_runs_on(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let low = LogicalPoint::new(size.width as f32 / 2.0, size.height as f32 * 0.7);
+    let results = query_page("orbit", SearchScope::All);
+    let places = pages().into_iter().chain([(results, PageKind::Search)]);
+    let mut stopped = Vec::new();
+    let mut ran_on = 0;
+
+    walk.settle();
+    for (page, kind) in places {
+        walk.open(page, kind);
+
+        let Some(scroller) = walk.page_scroller() else {
+            continue;
+        };
+        let before = scroll_of(&scroller).1;
+        let room = room_below(&scroller);
+
+        walk.flick(low, -FLICK);
+        walk.wait(Duration::from_millis(1500));
+
+        let moved = before - scroll_of(&scroller).1;
+
+        if moved < room.min(FLICK * 1.2) - 1.0 {
+            stopped.push(format!("{kind:?} moved {moved} of {room}"));
+        } else {
+            ran_on += 1;
+        }
+    }
+
+    assert!(stopped.is_empty(), "{stopped:#?}");
+    assert!(ran_on > 6, "{ran_on}");
+}
+
+#[test]
+fn every_page_of_a_phone_runs_on_after_a_flick() {
+    if runs_alone("every_page_of_a_phone_runs_on_after_a_flick") {
+        each_page_runs_on(PHONE);
+    }
+}
+
+#[test]
+fn every_page_of_a_tablet_runs_on_after_a_flick() {
+    if runs_alone("every_page_of_a_tablet_runs_on_after_a_flick") {
+        each_page_runs_on(TABLET);
+    }
+}
+
+fn only_the_top_is_pulled(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let middle = LogicalPoint::new(size.width as f32 / 2.0, size.height as f32 * 0.4);
+    let asked = Rc::new(Cell::new(0));
+
+    walk.settle();
+    walk.open(Page::library("all"), PageKind::Library);
+    walk.ui.on_navigate({
+        let asked = asked.clone();
+        let refresh = walk.ui.global::<Navigation>().get_refresh().key;
+
+        move |key| asked.set(asked.get() + i32::from(key == refresh))
+    });
+
+    let scroller = walk.page_scroller().unwrap();
+    let place = || scroll_of(&scroller).1;
+
+    walk.drag(middle, 0.0, -PULL_DOWN);
+
+    let below = place();
+
+    assert!(below < -PULL_DOWN / 2.0, "{below}");
+    assert_eq!(asked.get(), 0);
+
+    walk.drag(middle, 0.0, PULL_DOWN * 1.8);
+
+    assert_eq!(place(), 0.0);
+    assert_eq!(asked.get(), 0);
+
+    walk.drag(middle, PULL_DOWN / 2.0, PULL_DOWN / 4.0);
+    walk.drag(middle, 0.0, PULL_DOWN / 4.0);
+
+    assert_eq!(asked.get(), 0);
+
+    walk.drag(middle, 0.0, PULL_DOWN);
+
+    assert_eq!(place(), 0.0);
+    assert_eq!(asked.get(), 1);
+
+    walk.flick(middle, -PULL_DOWN);
+    walk.wait(Duration::from_millis(1500));
+
+    assert!(place() < -PULL_DOWN, "{}", place());
+    assert_eq!(asked.get(), 1);
+}
+
+#[test]
+fn a_phone_is_refreshed_only_by_a_pull_that_begins_at_the_top() {
+    if runs_alone("a_phone_is_refreshed_only_by_a_pull_that_begins_at_the_top") {
+        only_the_top_is_pulled(PHONE);
+    }
+}
+
+#[test]
+fn an_upright_tablet_is_refreshed_only_by_a_pull_that_begins_at_the_top() {
+    if runs_alone("an_upright_tablet_is_refreshed_only_by_a_pull_that_begins_at_the_top") {
+        only_the_top_is_pulled(TABLET);
     }
 }
 

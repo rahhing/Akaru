@@ -51,7 +51,7 @@ export component Segmented inherits Rectangle {
     border-color: Theme.ink.with-alpha(root.glass ? 0.13 : 0.08);
     background: !TabLook.boxed ? transparent : root.glass ? Glass.tint
         : root.filled ? Theme.ink.with-alpha(0.045) : transparent;
-    backdrop-blur: root.glass && TabLook.boxed && root.blur-enabled && Glass.blurred ? Glass.blur : 0px;
+    backdrop-blur: root.glass && TabLook.boxed && root.blur-enabled && Glass.blurred && !Form.phone ? Glass.blur : 0px;
 
     triggers := HorizontalLayout {
         x: root.span > 0px ? 0px : -root.flush;
