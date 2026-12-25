@@ -16,6 +16,7 @@ SETTINGS = "com.android.settings"
 PERMISSION = "PICTURE_IN_PICTURE"
 SWITCH = "Small window when you leave Akaru"
 NEXT_BY_ITSELF = "Play the next episode automatically"
+PLAY = 126
 SWITCH_APPS = 187
 PLAYING = "3"
 SILENCE, SOUND = ["--silent"], []
@@ -281,14 +282,14 @@ class FilmTest(SmallWindow):
         self.until("the upright screen", lambda: self.device.screen == upright)
 
     def test_a_dark_screen_pauses_the_small_window(self):
-        self.watch()
+        self.watch(SOUND)
         small = self.leave_for_small()
         self.device.shell(f"input keyevent {SLEEP}")
         self.until("the pause", lambda: not self.plays, 4)
         self.device.shell(f"input keyevent {WAKE}; wm dismiss-keyguard")
         self.rest(A_BLINK)
         self.assertFalse(self.plays)
-        self.press_small("Play")
+        self.device.shell(f"input keyevent {PLAY}")
         self.until("the film to go on", lambda: self.plays, 6)
         self.see_small_film(small)
 
