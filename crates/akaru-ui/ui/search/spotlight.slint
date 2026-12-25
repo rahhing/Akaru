@@ -187,7 +187,8 @@ export component SpotlightOverlay inherits Rectangle {
         property <length> gap: Form.slim ? 12px : 18px;
         property <float> places: (self.inside + self.gap) / (self.tile-limit + self.gap);
         property <length> top: root.field-y + root.field-height + 10px;
-        property <length> room: max(0px, root.height - self.top - ShellLayout.bottom - 18px);
+        property <length> covered-below: max(ShellLayout.bottom, Form.sideways ? 0px : Form.keyboard);
+        property <length> room: max(0px, root.height - self.top - self.covered-below - 18px);
         property <length> foot: SpotlightData.tools.length == 0 ? 0px : root.low ? 40px : 46px;
         property <bool> covered: !SpotlightData.linked && (SpotlightData.covers.length > 0 || SpotlightData.waiting);
         property <length> tile-limit: clamp((self.room - self.foot - 130px) * 0.69, 72px, 148px);
