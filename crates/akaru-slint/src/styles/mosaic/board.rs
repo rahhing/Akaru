@@ -14,6 +14,7 @@ const AGENDA_ROW: f32 = 64.0;
 const COVER_RHYTHM: [usize; 4] = [7, 5, 4, 7];
 const AROUND: f32 = 184.0;
 const LOWEST_LEAD: f32 = 340.0;
+const LOWEST_PHONE_LEAD: f32 = 160.0;
 const HIGHEST_LEAD: f32 = 680.0;
 const CARDS_BESIDE_LEAD: usize = 2;
 
@@ -94,6 +95,18 @@ impl Area {
 
     pub fn middle(&self) -> (f32, f32) {
         (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+}
+
+impl Space {
+    fn lowest_lead(self) -> f32 {
+        if self.width < PHONE_WIDTH {
+            (self.viewport - AROUND)
+                .floor()
+                .clamp(LOWEST_PHONE_LEAD, LOWEST_LEAD)
+        } else {
+            LOWEST_LEAD
+        }
     }
 }
 
@@ -224,7 +237,7 @@ fn roomy(wishes: &[Wish], space: Space) -> Option<Vec<(usize, Band)>> {
     let lead = chosen
         .iter_mut()
         .map(|(_, band)| band)
-        .find(|band| band.stretches() && band.height - excess >= LOWEST_LEAD);
+        .find(|band| band.stretches() && band.height - excess >= space.lowest_lead());
 
     match lead {
         Some(lead) => {
@@ -329,7 +342,7 @@ fn band(wishes: &[Wish], ordinals: &[usize], space: Space, shelves: Shelves) -> 
 }
 
 fn tall_band(wishes: &[Wish], columns: Vec<Column>, room: f32, space: Space) -> Option<Band> {
-    let height = ((space.viewport * 0.425 / 2.0).round() * 2.0).clamp(LOWEST_LEAD, 560.0);
+    let height = ((space.viewport * 0.425 / 2.0).round() * 2.0).clamp(space.lowest_lead(), 560.0);
     let card = (height - PADDING - HEADING - CAPTION - FOOT) / CARD_RATIO;
     let alone = columns.len() == 1;
     let mut taken = 0.0;
@@ -809,6 +822,27 @@ mod tests {
         assert_eq!(tiles[3].area.y, tiles[4].area.y);
         assert_eq!(tiles[5].area.y, tiles[6].area.y);
         assert!(tiles[6].area.width > tiles[5].area.width);
+    }
+
+    #[test]
+    fn the_first_tile_fits_into_a_low_window_of_a_phone() {
+        let height = |width, viewport| {
+            let space = Space {
+                width,
+                viewport,
+                scale: 1.0,
+            };
+
+            arrange(&[wish(Form::Resume, 8), wish(Form::Note, 1)], space)[0]
+                .area
+                .height
+        };
+
+        assert_eq!(height(371.0, 290.0), LOWEST_PHONE_LEAD);
+        assert_eq!(height(371.0, 430.0), 430.0 - AROUND);
+        assert_eq!(height(335.0, 486.0), 486.0 - AROUND);
+        assert!(height(320.0, 640.0) >= LOWEST_LEAD);
+        assert!(height(750.0, 390.0) >= LOWEST_LEAD);
     }
 
     #[test]
