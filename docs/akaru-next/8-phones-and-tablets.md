@@ -449,6 +449,10 @@ when something in it changes. That is what keeps a phone cool during a film.
 - After those 90 seconds, and on Android 9 right away, the video track is switched off. No decoder
   runs then, and the place stays. With the next surface the track comes back at the same place, but
   libmpv has thrown away what it had loaded and loads it again.
+- A film that was let go (8.5) is opened again only once the surface is there: a picture that is added
+  to a film already open moves its place by up to a second. While a film loads, libmpv has no output
+  yet. So `WindowOutput::show` calls a surface refused only when libmpv itself has set `force-window`
+  back to "no"; only then does Akaru turn to OpenGL, and the film stays at its place.
 - One view serves every film. `Lending` keeps apart who wants its surface and who has it, and `show`
   always begins with a new surface, so that a film never starts on the one of the film before.
 - A trailer has a player of its own, and the processor draws it.
