@@ -253,14 +253,11 @@ class PairTest(StageTest):
         self.rest(1)
         self.keep("link")
 
-        invite = self.tell_stage("invite")
-
-        self.press("Join an invite")
-        self.write(invite["address"], "Invite address")
-        self.write(invite["code"], "Pairing code")
+        self.open_link(self.tell_stage("invite")["scanned"])
+        self.until("the invite", lambda: self.field("Invite address"), 40)
+        self.rest(1)
         self.press("Continue")
         self.wait("Confirm device", 30)
-        self.wait_until_keyboard_leaves()
         self.rest(0.8)
         self.keep("link confirm")
         self.press("Confirm device")
