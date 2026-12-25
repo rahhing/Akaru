@@ -190,7 +190,7 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
             int rightBefore,
             int bottomBefore) {
         if (right - left != rightBefore - leftBefore || bottom - top != bottomBefore - topBefore) {
-            grown();
+            main.post(grown);
         }
     }
 
