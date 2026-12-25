@@ -1358,9 +1358,12 @@ fn turn_pages(blocks: Vec<crate::BookParagraphData>) {
             .collect();
 
         assert!(lengths.len() > 3, "{size} px shows {lengths:?}");
+
+        let heights: Vec<_> = seen.iter().map(|line| line.height).collect();
+
         assert!(
-            seen.iter().all(|line| line.height.abs_diff(whole) <= 1),
-            "{size} px cuts a line"
+            heights.iter().all(|height| height.abs_diff(whole) <= 1),
+            "{size} px cuts a line in {heights:?}"
         );
         assert!(
             lengths.windows(2).all(|pair| pair[1] == pair[0] + 1),
