@@ -1095,7 +1095,7 @@ export component AppWindow inherits Window {
             y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
         }
 
-        NotificationStack {
+        if !VideoData.compact: NotificationStack {
             width: min(360px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
             y: root.chrome ? ShellLayout.top + ShellLayout.page-top + 8px : 16px;
@@ -1113,7 +1113,7 @@ export component AppWindow inherits Window {
             triggered => { keys.tip-ready = true; }
         }
         tip := Presence { open: root.tip-shown && keys.tip-ready; }
-        if tip.mounted: Popout {
+        if tip.mounted && !VideoData.compact: Popout {
             presence: tip.amount;
             x: clamp(Tip.x + (Tip.side == 1 ? -self.width : Tip.side >= 2 ? -self.width / 2 : 0px), 4px, root.width - self.width - 4px);
             y: clamp(Tip.y + (Tip.side == 2 ? 0px : Tip.side == 3 ? -self.height : -self.height / 2), 4px, root.height - self.height - 4px) + self.rise;
@@ -1149,7 +1149,7 @@ export component AppWindow inherits Window {
         SelectPopup { }
 
         loading := Presence { open: root.route-loading; }
-        if loading.mounted: Popout {
+        if loading.mounted && !VideoData.compact: Popout {
             presence: loading.amount;
             x: parent.width - self.width - 24px - (root.chrome ? ShellLayout.right : 0px);
             y: parent.height - self.height - (root.page == PageKind.player && !VideoData.compact ? PlayerStage.floor : 24px + (root.chrome ? ShellLayout.bottom : 0px)) + self.rise;

@@ -1,81 +1,98 @@
-import { Overlay } from "../generated/tokens.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
 import { VideoData } from "../pages.slint";
 import { Motion } from "../components/motion.slint";
-import { GlyphButton, PillButton, PlayGlyph, SeekLine } from "parts.slint";
+import { GlyphButton, PillButton, PlayGlyph, SeekLine, TimeText } from "parts.slint";
+import { PlayerStage } from "stage.slint";
 
 export component CompactControls inherits Rectangle {
     in property <float> presence;
     property <length> lift: (1 - root.presence) * Motion.lift;
-    callback drag();
+    property <bool> short: root.height < 152px;
+    property <bool> next: VideoData.up-next != "";
+    property <length> button: root.short ? Tokens.button-sm : Tokens.button-lg;
+    property <length> pad: Tokens.chip-gap;
+    property <length> room: (root.width - play.width) / 2 - 2 * root.pad;
 
-    Rectangle {
-        y: -root.lift;
-        height: 52px;
-        background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
+    background: Overlay.dark.with-alpha(0.44);
 
-        TouchArea {
-            mouse-cursor: move;
-            pointer-event(event) => {
-                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                    root.drag();
-                }
-            }
-        }
+    GlyphButton {
+        x: root.pad;
+        y: root.pad - root.lift;
+        size: root.button;
+        label: "Close";
+        icon: @image-url("../assets/icons/close.svg");
+        focused: PlayerStage.control == 0;
+        clicked => { VideoData.back(); }
+    }
 
-        GlyphButton {
-            x: 4px;
-            y: 4px;
-            size: 44px;
-            label: "Close";
-            icon: @image-url("../assets/icons/close.svg");
-            clicked => { VideoData.back(); }
-        }
+    GlyphButton {
+        x: parent.width - self.width - root.pad;
+        y: root.pad - root.lift;
+        size: root.button;
+        label: "Restore video";
+        icon: @image-url("../assets/icons/picture-in-picture-exit.svg");
+        focused: PlayerStage.control == 12;
+        clicked => { VideoData.toggle-pip(); }
+    }
 
-        GlyphButton {
-            x: parent.width - self.width - 4px;
-            y: 4px;
-            size: 44px;
-            label: "Restore video";
-            icon: @image-url("../assets/icons/picture-in-picture-exit.svg");
-            clicked => { VideoData.toggle-pip(); }
+    play := GlyphButton {
+        size: root.short ? Tokens.button-md : Tokens.capsule-toolbar-height;
+        label: VideoData.paused ? "Play" : "Pause";
+        focused: PlayerStage.control == 1;
+        clicked => { VideoData.toggle-pause(); }
+
+        PlayGlyph { }
+    }
+
+    if root.next: PillButton {
+        x: root.pad;
+        width: min(root.room, Tokens.rail-width);
+        height: root.button;
+        fluid: true;
+        label: "Cancel";
+        focused: PlayerStage.control == 11;
+        clicked => { VideoData.cancel-next(); }
+    }
+
+    if root.next || VideoData.skip-label != "": PillButton {
+        x: parent.width - self.width - root.pad;
+        width: min(root.room, Tokens.hero-compact-cover-width);
+        height: root.button;
+        fluid: true;
+        label: !root.next ? (root.room < 96px ? "Skip" : VideoData.skip-label)
+            : VideoData.next-choose-source ? "Choose" : VideoData.countdown > 0 ? "Next · " + VideoData.countdown : "Next";
+        primary: true;
+        focused: PlayerStage.control == (root.next ? 10 : 9);
+        clicked => {
+            if root.next { VideoData.play-next(); }
+            else { VideoData.skip-marker(); }
         }
     }
 
     if VideoData.can-seek: Rectangle {
         y: parent.height - self.height + root.lift;
-        height: 52px;
-        background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
-    }
+        height: root.short ? Tokens.button-sm : Tokens.button-lg;
+        property <length> inset: max(elapsed.preferred-width, total.preferred-width) + 3 * root.pad;
 
-    Rectangle {
-        width: 56px;
-        height: 56px;
-        border-radius: 28px;
-        background: Overlay.dark.with-alpha(0.55);
-
-        GlyphButton {
-            size: 56px;
-            label: VideoData.paused ? "Play" : "Pause";
-            clicked => { VideoData.toggle-pause(); }
-
-            PlayGlyph { }
+        elapsed := TimeText {
+            x: root.pad;
+            text: VideoData.time-elapsed;
+            font-size: Tokens.text-xs;
         }
-    }
 
-    if VideoData.skip-label != "" && root.width >= 300px && root.height >= 158px: PillButton {
-        x: parent.width - self.width - 10px;
-        y: parent.height - self.height - 34px;
-        width: self.min-width;
-        label: VideoData.skip-label;
-        primary: true;
-        clicked => { VideoData.skip-marker(); }
-    }
+        SeekLine {
+            x: parent.inset;
+            width: max(1px, parent.width - 2 * parent.inset);
+            height: parent.height;
+            previews: false;
+            rest: Tokens.progress-strip;
+        }
 
-    if VideoData.can-seek: SeekLine {
-        x: 12px;
-        y: parent.height - self.height + root.lift;
-        width: parent.width - 24px;
-        previews: false;
-        rest: 4px;
+        total := TimeText {
+            x: parent.width - self.width - root.pad;
+            text: VideoData.time-total;
+            horizontal-alignment: right;
+            font-size: Tokens.text-xs;
+        }
     }
 }

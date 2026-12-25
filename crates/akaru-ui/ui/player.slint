@@ -31,8 +31,8 @@ export component PlayerPage inherits Rectangle {
 
     property <bool> menu-open: VideoData.menu != VideoMenuKind.none;
     property <bool> tracks-open: VideoData.menu == VideoMenuKind.subtitles || VideoData.menu == VideoMenuKind.audio;
-    property <bool> full: !VideoData.compact;
-    property <bool> shown: VideoData.controls-visible || root.menu-open || VideoData.episodes-open;
+    property <bool> full: !VideoData.compact && !VideoData.compact-window;
+    property <bool> shown: VideoData.controls-visible || (root.full ? root.menu-open || VideoData.episodes-open : VideoData.up-next != "");
     property <float> presence: root.shown ? 1 : 0;
     property <bool> rests: VideoData.resting && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open;
     property <float> rest-presence: root.rests ? 1 : 0;
@@ -78,11 +78,11 @@ export component PlayerPage inherits Rectangle {
     animate over { duration: Motion.base; easing: Tokens.ease-calm; }
 
     property <bool> still-blurs: PlayerStage.blur > 0px && !VideoData.pip-active;
-    property <bool> held: (PlayerStage.held && root.presence > 0) || tracks.held || rows.held || list.held;
+    property <bool> held: root.full && ((PlayerStage.held && root.presence > 0) || tracks.held || rows.held || list.held);
     property <bool> tight: root.width < 900px;
     property <string> skip-words;
     property <string> skip-label: VideoData.skip-label;
-    property <[VideoFrostRect]> frost-regions: [
+    property <[VideoFrostRect]> frost-regions: root.full ? [
         PlayerStage.shown(PlayerStage.first),
         PlayerStage.shown(PlayerStage.second),
         PlayerStage.shown(PlayerStage.third),
@@ -98,7 +98,7 @@ export component PlayerPage inherits Rectangle {
         volume.frost,
         list.frost,
         cast.frost,
-    ];
+    ] : [];
 
     function place() {
         VideoData.video-frame-changed(root.placed-frame.x, root.placed-frame.y, root.placed-frame.width, root.placed-frame.height, root.placed-frame.corner);
@@ -127,7 +127,18 @@ export component PlayerPage inherits Rectangle {
 
     surface := TouchArea {
         mouse-cursor: VideoData.controls-visible ? MouseCursor.default : MouseCursor.none;
+        property <bool> dragging;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { self.dragging = false; }
+        }
+        moved => {
+            if VideoData.compact && self.pressed && !self.dragging && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) >= Tokens.radius-md {
+                self.dragging = true;
+                root.drag();
+            }
+        }
         clicked => {
+            if self.dragging { return; }
             if root.menu-open {
                 VideoData.open-menu(VideoMenuKind.none);
             } else {
@@ -207,7 +218,7 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
-        if root.rest-presence > 0: PauseScreen {
+        if root.full && root.rest-presence > 0: PauseScreen {
             width: root.width;
             height: root.height;
             presence: root.rest-presence;
@@ -215,22 +226,23 @@ export component PlayerPage inherits Rectangle {
         }
 
         status := StatusHint {
+            visible: root.full && self.presence > 0;
             x: root.frame.x + (root.frame.width - self.width) / 2;
             y: root.frame.y + (root.frame.height - self.height) / 2;
             room: root.frame.width - 32px;
         }
 
-        PauseFlash {
+        if root.full: PauseFlash {
             x: root.frame.x + (root.frame.width - self.width) / 2;
             y: root.frame.y + (root.frame.height - self.height) / 2;
         }
 
-        JumpRipple {
+        if root.full: JumpRipple {
             x: root.frame.x + root.frame.width * 0.2 - self.width / 2;
             y: root.frame.y + (root.frame.height - self.height) / 2;
         }
 
-        JumpRipple {
+        if root.full: JumpRipple {
             forward: true;
             x: root.frame.x + root.frame.width * 0.8 - self.width / 2;
             y: root.frame.y + (root.frame.height - self.height) / 2;
@@ -292,7 +304,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         skip := PillButton {
-            visible: root.skip-presence > 0;
+            visible: root.full && root.skip-presence > 0;
             opacity: root.skip-presence;
             x: root.right-edge - self.width + (1 - root.skip-presence) * (Motion.on ? 24px : 0px);
             y: root.lowest - self.height - 6px;
@@ -304,7 +316,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         next := UpNextCard {
-            visible: root.next-presence > 0;
+            visible: root.full && root.next-presence > 0;
             presence: root.next-presence;
             opacity: root.next-presence;
             x: root.right-edge - self.width + (1 - root.next-presence) * (Motion.on ? 24px : 0px);
@@ -318,7 +330,6 @@ export component PlayerPage inherits Rectangle {
             width: root.width;
             height: root.height;
             presence: root.presence;
-            drag => { root.drag(); }
         }
 
         volume := VolumeHint {
@@ -328,6 +339,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         toast := Toast {
+            visible: root.full && self.presence > 0;
             x: root.frame.x + (root.frame.width - self.width) / 2;
             y: root.over + cast.presence * (cast.height + 8px) + (volume.visible ? volume.height + 8px : 0px);
             room: root.frame.width - 32px;

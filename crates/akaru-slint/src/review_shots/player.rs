@@ -238,6 +238,34 @@ fn opened(width: u32, height: u32) -> (Pump, AppWindow, SlintContext) {
     (pump, ui, context)
 }
 
+#[test]
+fn compact_player_clears_all_glass_even_during_a_hint() {
+    let (pump, ui, _context) = opened(1160, 720);
+    let video = ui.global::<VideoData>();
+
+    video.set_toast("Saved".into());
+    frames(&pump, 10);
+
+    assert!(!glass(&ui).is_empty());
+
+    video.set_compact(true);
+    ui.window().set_size(PhysicalSize::new(320, 180));
+    frames(&pump, 2);
+
+    assert!(glass(&ui).is_empty());
+
+    video.set_status("Waiting".into());
+    video.set_up_next("Next".into());
+    frames(&pump, 20);
+
+    assert!(glass(&ui).is_empty());
+
+    video.set_compact(false);
+    frames(&pump, 20);
+
+    assert!(!glass(&ui).is_empty());
+}
+
 fn point(ui: &AppWindow, x: f32, y: f32) {
     ui.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(x, y),

@@ -2109,6 +2109,7 @@ impl PlayerController {
             tight: data.get_tight(),
             skip: !data.get_skip_label().is_empty(),
             up_next: !data.get_up_next().is_empty(),
+            compact: data.get_compact(),
             in_sheet: data.get_trailer() && !data.get_fullscreen() && !data.get_compact(),
         }
     }
@@ -2328,6 +2329,10 @@ impl PlayerController {
                 self.ctx.toast("There is no other episode.");
             }
             PlayerAction::TogglePictureInPicture => self.toggle_pip(),
+            PlayerAction::ToggleEpisodes
+            | PlayerAction::CharacterStrip
+            | PlayerAction::Statistics
+                if self.pip_compact() => {}
             PlayerAction::ToggleEpisodes => self.toggle_episodes(),
             PlayerAction::CharacterStrip => self.toggle_cast(),
             PlayerAction::Statistics => self.toggle_statistics(),
@@ -3224,6 +3229,9 @@ impl PlayerController {
     }
 
     fn enter_compact(&self, ui: &AppWindow, video: (u32, u32)) {
+        self.close_episodes();
+        self.close_cast();
+        ui.global::<VideoData>().set_facts_open(false);
         match pip::Compact::enter(ui, pip::aspect(video), self.me.clone()) {
             Some(compact) => {
                 self.pip.replace(Some(pip::Pip::Compact(compact)));
