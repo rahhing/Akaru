@@ -49,7 +49,7 @@ pub struct Invite {
 
 pub(crate) struct Computer {
     link: Arc<Link>,
-    app: App,
+    pub(crate) app: App,
     plays: Arc<AtomicBool>,
     _folder: TempDir,
 }

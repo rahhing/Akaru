@@ -220,7 +220,7 @@ component Models inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
     property <length> gap: 10px;
-    property <int> cards-across: Form.slim ? 1 : max(1, TtsData.models.length);
+    property <int> cards-across: Form.slim ? 1 : clamp(TtsData.models.length, 1, 3);
     property <int> charts-across: Form.slim ? 1 : Form.phone ? 2 : 4;
     Rectangle {
         height: ceil(TtsData.models.length / root.cards-across) * (self.card + root.gap) - root.gap;
@@ -602,7 +602,7 @@ component ListeningSheet inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 3px;
                         Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: clamp(Look.section-size, 18px, 26px); font-weight: Look.section-weight; }
-                        Detail { text: root.models ? (TtsData.device-speaks ? "This device, or a download." : Form.slim ? "Download a model once." : "Download a model once to listen to novels on this " + Form.machine + ".")
+                        Detail { text: root.models ? (TtsData.device-speaks ? "Here, or on a paired computer." : Form.slim ? "Download a model once." : "Download a model once to listen to novels on this " + Form.machine + ".")
                             : root.voices ? TtsData.model.name + (Form.slim ? "" : " · Preview a voice before you start.")
                             : Form.slim ? "Voices and settings" : "Voices and listening settings for novels."; }
                     }

@@ -36,7 +36,7 @@ pub(super) const LINES: [&str; 8] = [
     "By sunrise the island had a shape, and by noon it had a name.",
 ];
 
-struct QuietVoice;
+pub(super) struct QuietVoice;
 
 impl Synthesizer for QuietVoice {
     fn model(&self) -> &'static ModelSpec {
@@ -68,7 +68,7 @@ impl Synthesizer for QuietVoice {
     }
 }
 
-fn put_voice_in_place(data: &Path) {
+pub(super) fn put_voice_in_place(data: &Path) {
     let spec = akaru_tts::model(ModelId::Kokoro82m);
     let store = ModelStore::new(data.join("tts").join("models"));
 

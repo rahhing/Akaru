@@ -51,6 +51,7 @@ fn first_sentence(text: &str) -> Option<&str> {
         let end = offset + part.len();
         let sentence = text[..end].trim_end();
         let last = sentence.split_whitespace().next_back()?;
+
         if end == text.len()
             || !matches!(
                 last,
@@ -86,6 +87,7 @@ pub(super) fn sentence_at(
         let end = start + sentence.len();
 
         remaining = block.text[end..].trim_start();
+
         if remaining.is_empty() || offset < block.text.len() - remaining.len() {
             return Some(start..end);
         }
@@ -125,6 +127,7 @@ impl Iterator for Sentences {
                     paragraph_end: block.text[self.cursor.byte..].trim().is_empty(),
                 });
             }
+
             self.cursor.position.block += 1;
             self.cursor.byte = 0;
         }
@@ -159,6 +162,7 @@ pub(super) fn adjacent(book: Arc<Book>, cursor: Cursor, direction: i32) -> Optio
                 previous = Some(Cursor { position, byte });
                 remaining = &block.text[byte + sentence.len()..end];
             }
+
             if previous.is_some() {
                 return previous;
             }
@@ -249,6 +253,7 @@ async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
         };
 
         early = false;
+
         if queue.send(Prepared::Begin(sentence, place)).is_err() {
             break;
         }
@@ -269,6 +274,7 @@ async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
             work: begun.elapsed(),
             unhurried,
         });
+
         if queue.send(Prepared::Audio(chunk, pause)).is_err() {
             break;
         }
@@ -409,6 +415,7 @@ async fn play(
                 .map_err(TtsServiceError::from)?;
             paused = requested;
         }
+
         if paused {
             continue;
         }
@@ -422,6 +429,7 @@ async fn play(
                 Err(Error::Playback)
             };
         }
+
         match snapshot.phase {
             PlaybackPhase::Ready => {}
             PlaybackPhase::Loading | PlaybackPhase::Idle | PlaybackPhase::Ended => continue,
@@ -445,6 +453,7 @@ async fn play(
             if events.send(mark.clone()).is_err() {
                 return Ok(());
             }
+
             last = Some(mark);
         }
     }
@@ -456,7 +465,7 @@ pub(super) enum Source {
 }
 
 fn supply(settings: &TtsSettings) -> Supply {
-    if settings.model == Some(ModelId::Device) {
+    if settings.model == Some(ModelId::Device) || settings.host.is_some() {
         Supply::Batches
     } else {
         Supply::Steady {
@@ -571,6 +580,7 @@ mod tests {
         assert!(!lines[0].paragraph_end);
         assert!(lines[1].paragraph_end);
         assert_eq!(lines[4].cursor.position.spine, 1);
+
         for pair in lines.windows(2) {
             assert_eq!(
                 adjacent(book.clone(), pair[0].cursor, 1),

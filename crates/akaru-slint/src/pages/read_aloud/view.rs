@@ -1,4 +1,4 @@
-use akaru_app::{TtsDevice, TtsModelView, TtsRuntime, TtsSettings};
+use akaru_app::{TtsDevice, TtsHost, TtsModelView, TtsRuntime, TtsSettings};
 use akaru_tts::{
     DeviceError, Fit, HardwareProfile, InstallState, ModelId, RequirementCheck, RequirementKind,
     Voice,
@@ -189,12 +189,31 @@ fn device_row(view: &TtsModelView, shown: Shown) -> TtsModelRow {
     }
 }
 
+fn host_row(view: &TtsModelView, host: &TtsHost) -> TtsModelRow {
+    let (voices, hidden) = voice_rows(view, Shown::Every);
+
+    TtsModelRow {
+        name: host.name.as_str().into(),
+        summary: format!("Reads for this {MACHINE} while Akaru is open there.").into(),
+        details: format!("{} · {} voices", view.spec.name, view.voices.len()).into(),
+        voices,
+        hidden,
+        built_in: true,
+        installed: true,
+        fit: "A paired computer".into(),
+        tone: GREEN,
+        status: "Nothing to download".into(),
+        ..Default::default()
+    }
+}
+
 pub(super) fn warn_of_the_battery(row: &mut TtsModelRow, view: &TtsModelView) {
     row.summary = format!(
         "Akaru’s own voices. They are a download of {} and keep the processor busy, so the battery empties sooner.",
         size(view.spec.download_bytes())
     )
     .into();
+
     if view.fit != Fit::Unsupported {
         row.fit = "Uses more battery".into();
         row.tone = GREY;
@@ -214,6 +233,10 @@ pub(crate) fn model_row(
     hardware: &HardwareProfile,
     shown: Shown,
 ) -> TtsModelRow {
+    if let Some(host) = &view.host {
+        return host_row(view, host);
+    }
+
     if view.is_of_device() {
         return device_row(view, shown);
     }
@@ -285,6 +308,7 @@ pub(crate) fn model_row(
                 issue.into()
             }
         }
+
         InstallState::Installed => row.status = format!("Installed · {}", size(bytes)).into(),
         InstallState::Partial { downloaded, total } => progress(&mut row, downloaded, total, false),
     }
@@ -292,7 +316,11 @@ pub(crate) fn model_row(
 }
 
 pub(crate) fn recommended(models: &[TtsModelView]) -> usize {
-    let place = |id: ModelId| models.iter().position(|model| model.spec.id == id);
+    let place = |id: ModelId| {
+        models
+            .iter()
+            .position(|model| model.spec.id == id && model.host.is_none())
+    };
 
     place(ModelId::Device)
         .filter(|&index| models[index].state == InstallState::Installed)
@@ -333,14 +361,20 @@ pub(crate) fn preferences(data: &TtsData<'_>, settings: &TtsSettings, on_a_phone
         TtsDevice::GraphicsCard => "Graphics card",
     };
 
-    let by_device = settings.model == Some(ModelId::Device);
+    let by_computer = settings.host.is_some();
+    let by_another = by_computer || settings.model == Some(ModelId::Device);
     let threads = advanced
         .threads
         .map_or_else(|| "Automatic".to_owned(), |count| count.to_string());
 
     let tuning = [
-        (!on_a_phone, "Device", "device", device.to_owned()),
-        (!by_device, "Processor threads", "threads", threads),
+        (
+            !on_a_phone && !by_computer,
+            "Device",
+            "device",
+            device.to_owned(),
+        ),
+        (!by_another, "Processor threads", "threads", threads),
         (
             true,
             "Sentence pause",
@@ -354,7 +388,7 @@ pub(crate) fn preferences(data: &TtsData<'_>, settings: &TtsSettings, on_a_phone
             format!("{} ms", advanced.paragraph_pause_ms),
         ),
         (
-            !by_device,
+            !by_another,
             "Sentences prepared ahead",
             "ahead",
             advanced.lookahead_sentences.to_string(),
@@ -374,6 +408,7 @@ pub(crate) fn preferences(data: &TtsData<'_>, settings: &TtsSettings, on_a_phone
     data.set_follow(settings.follow_text);
     data.set_highlight(settings.highlight);
     data.set_custom(settings.highlight_color.is_some());
+
     if let Some(rgb) = settings.highlight_color {
         data.set_chosen(Color::from_argb_encoded(rgb | 0xff000000));
     }

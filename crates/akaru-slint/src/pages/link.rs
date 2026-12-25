@@ -174,7 +174,10 @@ impl LinkUi {
     }
 
     fn rests(&self) -> bool {
-        self.ctx.app.device().condition().away && !self.is_needed() && !self.plays_from_a_peer()
+        self.ctx.app.device().condition().away
+            && !self.is_needed()
+            && !self.plays_from_a_peer()
+            && !super::read_aloud::listens_to_a_computer(&self.ctx)
     }
 
     fn plays_from_a_peer(&self) -> bool {

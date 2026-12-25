@@ -9,7 +9,7 @@ const ALONE: &str = "pair";
 const ANSWER: &str = "Pass the tea";
 const TOGETHER: usize = 2;
 
-fn pair_with_a_computer(live: &Live) {
+pub(super) fn pair_with_a_computer(live: &Live) {
     let data = live.ui.global::<LinkData>();
 
     live.session
