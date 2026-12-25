@@ -1159,7 +1159,12 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
                 rule.filters.groups.join(", "),
                 "Any group",
             ),
-            text("resolutions", "Resolutions", resolutions, "For example 1080, 720"),
+            text(
+                "resolutions",
+                "Resolutions",
+                resolutions,
+                "For example 1080, 720",
+            ),
             text(
                 "terms",
                 "Words that must be in the name",
