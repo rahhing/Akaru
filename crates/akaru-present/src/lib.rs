@@ -3,6 +3,8 @@ pub mod avfoundation;
 pub mod capture;
 #[cfg(any(target_os = "ios", test))]
 mod fitting;
+#[cfg(target_os = "ios")]
+mod floating;
 mod frost;
 pub mod host;
 #[cfg(any(target_os = "android", test))]

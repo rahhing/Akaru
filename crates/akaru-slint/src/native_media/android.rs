@@ -16,7 +16,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::Dispatch;
 use crate::{
-    AppWindow, Motion,
+    AppWindow, Motion, VideoData,
     media_controls::{
         Command, Metadata, Properties, Status,
         attention::{Attention, Sound},
@@ -198,9 +198,9 @@ impl Player {
     }
 
     fn is_akaru_seen(&self) -> bool {
-        self.ui
-            .upgrade()
-            .is_some_and(|ui| ui.global::<Motion>().get_seen())
+        self.ui.upgrade().is_some_and(|ui| {
+            ui.global::<Motion>().get_seen() || ui.global::<VideoData>().get_small_window()
+        })
     }
 
     fn answer(&self, active: bool) {

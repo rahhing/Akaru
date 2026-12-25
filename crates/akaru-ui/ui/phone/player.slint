@@ -5,7 +5,7 @@ import { Presence } from "../components/overlay.slint";
 import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
-import { AudioButton, BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "../player/buttons.slint";
+import { AudioButton, BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PictureButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "../player/buttons.slint";
 import { CastStrip, FactSheet } from "../player/details.slint";
 import { EpisodeEntry } from "../player/episode-list.slint";
 import { HintGlass, JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "../player/hints.slint";
@@ -199,17 +199,19 @@ component UprightControls inherits Rectangle {
         background: Overlay.dark;
 
         HorizontalLayout {
-            x: Form.margin - 12px;
+            property <length> reach: root.width < 320px ? 44px : 48px;
+            x: root.width < 320px ? 8px : Form.margin - 12px;
             y: 4px;
             width: root.width - 2 * self.x;
             height: 48px;
 
-            BackButton { size: 48px; glyph: 24px; }
+            BackButton { size: parent.reach; glyph: 24px; }
             Rectangle { horizontal-stretch: 1; }
-            SubtitlesButton { size: 48px; glyph: 24px; paired: false; }
-            AudioButton { size: 48px; glyph: 24px; }
-            SettingsButton { size: 48px; glyph: 24px; }
-            FullscreenButton { size: 48px; glyph: 24px; }
+            SubtitlesButton { size: parent.reach; glyph: 24px; paired: false; }
+            AudioButton { size: parent.reach; glyph: 24px; }
+            SettingsButton { size: parent.reach; glyph: 24px; }
+            if VideoData.small-window-offered: PictureButton { size: parent.reach; glyph: 24px; }
+            FullscreenButton { size: parent.reach; glyph: 24px; }
         }
     }
 }
@@ -348,7 +350,7 @@ component SidewaysControls inherits Rectangle {
 
                 if !root.loud: VerticalLayout {
                     alignment: center;
-                    max-width: root.width * 0.42;
+                    max-width: min(root.width * 0.42, root.width - root.left - root.right - tools.preferred-width - 84px);
                     opacity: root.titled;
 
                     Text {
@@ -385,6 +387,7 @@ component SidewaysControls inherits Rectangle {
                 SubtitlesButton { size: 48px; glyph: 22px; paired: false; cross-axis-self-alignment: center; }
                 AudioButton { size: 48px; glyph: 22px; cross-axis-self-alignment: center; }
                 SettingsButton { size: 48px; glyph: 22px; cross-axis-self-alignment: center; }
+                if VideoData.small-window-offered: PictureButton { size: 48px; glyph: 22px; cross-axis-self-alignment: center; }
             }
         }
     }

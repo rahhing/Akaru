@@ -49,6 +49,8 @@ mod router;
 mod screenshot;
 mod shell;
 mod shortcuts;
+#[cfg(any(mobile, test))]
+mod small_window;
 mod smart_backdrop;
 mod stream;
 mod stream_loading;
@@ -503,6 +505,8 @@ fn bind_session(
     };
 
     resting::connect(ui, &session);
+    #[cfg(mobile)]
+    mobile::small_window::connect(ui, session.app.device());
 
     Ok(session)
 }

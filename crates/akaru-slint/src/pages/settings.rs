@@ -47,6 +47,8 @@ mod reminders;
 mod search;
 mod sections;
 mod sharing;
+#[cfg(mobile)]
+mod small_window;
 mod sources;
 mod streaming;
 mod table;
@@ -1129,8 +1131,12 @@ impl SettingsHub {
             SettingsPanel::Home => home_rows(state),
             SettingsPanel::Player => {
                 let (binge, settings) = playback(state);
+                let rows = player_rows(&binge, &settings);
 
-                player_rows(&binge, &settings)
+                #[cfg(mobile)]
+                let rows = small_window::offered_among(rows, app);
+
+                rows
             }
             SettingsPanel::Library => {
                 let connected = app.servers().is_ok_and(|servers| !servers.is_empty());
@@ -1240,6 +1246,11 @@ impl SettingsHub {
     }
 
     fn change_table(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
+        #[cfg(mobile)]
+        if self.change_small_window(ui, id, value) {
+            return true;
+        }
+
         self.change_playback(ui, id, value)
             || self.change_look(ui, id, value)
             || self.change_reading(ui, id, value)
