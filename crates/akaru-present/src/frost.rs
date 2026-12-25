@@ -1095,15 +1095,22 @@ mod tests {
                 }
                 .ok()?;
 
-                api.initialize(display).ok()?;
-                api.bind_api(egl::OPENGL_API).ok()?;
+                api.initialize(display).unwrap();
+                api.bind_api(egl::OPENGL_API).unwrap();
 
                 let config = api
                     .choose_first_config(
                         display,
-                        &[egl::RENDERABLE_TYPE, egl::OPENGL_BIT, egl::NONE],
+                        &[
+                            egl::SURFACE_TYPE,
+                            egl::PBUFFER_BIT,
+                            egl::RENDERABLE_TYPE,
+                            egl::OPENGL_BIT,
+                            egl::NONE,
+                        ],
                     )
-                    .ok()??;
+                    .unwrap()
+                    .unwrap();
                 let context = api
                     .create_context(
                         display,
@@ -1117,9 +1124,10 @@ mod tests {
                             egl::NONE,
                         ],
                     )
-                    .ok()?;
+                    .unwrap();
 
-                api.make_current(display, None, None, Some(context)).ok()?;
+                api.make_current(display, None, None, Some(context))
+                    .unwrap();
 
                 let gl = Rc::new(unsafe {
                     glow::Context::from_loader_function(|name| {
@@ -1127,9 +1135,9 @@ mod tests {
                             .map_or(std::ptr::null(), |function| function as *const c_void)
                     })
                 });
-                let mut window = Target::new(&gl).ok()?;
+                let mut window = Target::new(&gl).unwrap();
 
-                window.reserve(SIZE, glow::RGBA8).ok()?;
+                window.reserve(SIZE, glow::RGBA8).unwrap();
 
                 Some(Self {
                     gl,
