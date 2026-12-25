@@ -1092,8 +1092,9 @@ helper, runs all tests or the named ones, and shuts the device down. It removes 
 already on the virtual device, with its data.
 
 It also turns off the lock screen that `background_test` leaves behind, and clears the data of Google's
-speech engine. The files of its voices can be damaged on a virtual device, most likely when it is shut
-down while they are being written, and the engine then refuses every sentence.
+keyboard and speech engine, so that both unpack their files again. These can be damaged on a virtual
+device, most likely when it is shut down while they are being written: the engine then refuses every
+sentence, and the keyboard loses its dictionary, offers no words and corrects none.
 
 The app for a real phone, built with `AKARU_TARGET=aarch64-linux-android`, can be tried there too,
 installed by hand with `adb install`: the image of Android 16 for this emulator translates it, more

@@ -53,17 +53,27 @@ start_device() {
     done
     adb shell settings put secure immersive_mode_confirmations confirmed
     adb shell "locksettings set-disabled true; wm dismiss-keyguard"
+    renew_the_words
     renew_the_voices
 }
 
-renew_the_voices() {
-    local engine=com.google.android.tts
+renew_the_words() {
+    renew com.google.android.inputmethod.latin android.settings.APP_SEARCH_SETTINGS \
+        "dumpsys input_method | grep mInputShown=true"
+}
 
-    adb shell "pm path $engine" >/dev/null || return 0
-    adb shell "pm clear $engine; am start -W -a com.android.settings.TTS_SETTINGS" >/dev/null
+renew_the_voices() {
+    renew com.google.android.tts com.android.settings.TTS_SETTINGS "pidof com.google.android.tts"
+}
+
+renew() {
+    local app="$1" page="$2" ready="$3"
+
+    adb shell "pm path $app" >/dev/null || return 0
+    adb shell "pm clear $app; am start -W -a $page" >/dev/null
 
     for _ in {1..40}; do
-        adb shell "pidof $engine" >/dev/null && break
+        adb shell "$ready" >/dev/null && break
         sleep 0.5
     done
 
