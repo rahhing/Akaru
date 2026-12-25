@@ -10,6 +10,7 @@ from finger_test import FingerTest
 EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
 ASKS_ABOUT_NOTIFICATIONS = 33
 ALLOW, REFUSE = "Allow", "Don’t allow"
+WIFI, INTERNET_CHECK = "AndroidWifi", "captive_portal_mode"
 SHARED = f"/sdcard/Android/data/{APP}/files"
 TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 
@@ -101,6 +102,23 @@ class StageTest(FingerTest):
         networks = self.device.shell("dumpsys connectivity | grep NetworkAgentInfo")
 
         return bool(re.search(r"WIFI\S*( |, state: )CONNECTED", networks))
+
+    def join_the_wifi(self):
+        def joins():
+            self.device.shell("cmd wifi start-scan || true")
+            self.rest(2)
+            self.device.shell(f"cmd wifi connect-network {WIFI} open || true")
+            self.rest(2)
+            return self.has_wifi
+
+        self.device.shell(f"settings put global {INTERNET_CHECK} 0; svc wifi enable")
+        self.until("the Wi-Fi", joins, 60)
+
+    def forget_the_wifi(self):
+        for number in re.findall(r"^(\d+)", self.device.shell("cmd wifi list-networks"), re.MULTILINE):
+            self.device.shell(f"cmd wifi forget-network {number}")
+
+        self.device.shell(f"settings delete global {INTERNET_CHECK}; svc wifi enable")
 
     def allow_mobile_data(self):
         if self.has_wifi:
