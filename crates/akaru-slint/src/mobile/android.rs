@@ -2,6 +2,7 @@ mod back;
 mod device_state;
 mod downloads;
 pub mod java;
+mod links;
 mod motor;
 mod reminders;
 mod screen_reader;
@@ -9,7 +10,18 @@ pub mod small_window;
 mod typing;
 mod voices;
 
-use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
+use std::{
+    env,
+    ffi::c_int,
+    fs, io,
+    path::PathBuf,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU32, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 
 use akaru_player::StartupProfile;
 use akaru_ui::LABEL_FONT;
@@ -25,7 +37,7 @@ use slint::{
 };
 
 pub use self::{
-    device_state::device, downloads::keep_going as keep_downloads_going, motor::tap,
+    device_state::device, downloads::keep_going as keep_downloads_going, links::links, motor::tap,
     reminders::reminders, voices::offer as offer_voices,
 };
 use crate::{
@@ -38,6 +50,10 @@ const ANIMATION_LENGTH: &str = "animator_duration_scale";
 const BRIGHTNESS: &str = "screen_brightness";
 const BRIGHTEST: i32 = 255;
 const AS_THE_SYSTEM: f32 = -1.0;
+const DRAWN_FOR_NOBODY: &str = "Error swapping buffers";
+const DRAWN_FOR_NOBODY_AT_MOST: u32 = 60;
+const UNTIL_ANDROID_SAYS_WHY: Duration = Duration::from_millis(16);
+const LIST_OF_FONTS: &str = "FONTCONFIG_FILE";
 #[cfg(staged)]
 const ARGUMENTS: &str = "arguments";
 
@@ -47,6 +63,7 @@ unsafe extern "C" {
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
+static LOST_DRAWINGS: AtomicU32 = AtomicU32::new(0);
 
 pub fn launch(app: AndroidApp) -> ! {
     if let Some(folder) = app.internal_data_path() {
@@ -80,6 +97,26 @@ fn start(app: AndroidApp) -> Result<(), LaunchError> {
         .map_err(PlatformError::SetPlatformError)?;
 
     open_window(&options)
+}
+
+pub fn run(ui: &AppWindow) -> Result<(), PlatformError> {
+    let mut outcome = ui.run();
+
+    while let Err(error) = &outcome
+        && window_was_taken(error)
+    {
+        eprintln!("akaru-slint: Android took the window while it was drawn: {error}");
+        thread::sleep(UNTIL_ANDROID_SAYS_WHY);
+
+        outcome = slint::run_event_loop();
+    }
+
+    outcome
+}
+
+fn window_was_taken(error: &PlatformError) -> bool {
+    error.to_string().contains(DRAWN_FOR_NOBODY)
+        && LOST_DRAWINGS.fetch_add(1, Ordering::Relaxed) < DRAWN_FOR_NOBODY_AT_MOST
 }
 
 fn trust_like_android(app: &AndroidApp) -> Result<(), jni::errors::Error> {
@@ -147,6 +184,12 @@ fn follow(event: &PollEvent<'_>) {
         PollEvent::Main(MainEvent::Stop) => false,
         PollEvent::Main(MainEvent::Resume { .. }) => {
             reminders::came_back();
+            links::came_back();
+            return;
+        }
+        PollEvent::Main(MainEvent::InitWindow { .. }) => {
+            LOST_DRAWINGS.store(0, Ordering::Relaxed);
+            measure_texts_again();
             return;
         }
         _ => return,
@@ -160,6 +203,12 @@ fn follow(event: &PollEvent<'_>) {
                 form::show_seen(&ui, seen);
             }
         });
+    }
+}
+
+fn measure_texts_again() {
+    if let Some(window) = WINDOW.get() {
+        let _closed = window.upgrade_in_event_loop(|ui| form::measure_texts_again(&ui));
     }
 }
 
@@ -183,16 +232,49 @@ pub fn shared_folder() -> Option<PathBuf> {
 }
 
 pub fn with_subtitle_font(profile: StartupProfile) -> StartupProfile {
+    let fonts_of_the_system = match list_fonts_of_the_system() {
+        Ok(()) => "auto",
+        Err(error) => {
+            eprintln!("akaru-slint: subtitles do without the fonts of Android: {error}");
+            "none"
+        }
+    };
+    let profile = profile.with_option("sub-font-provider", fonts_of_the_system);
+
     match keep_subtitle_font() {
         Ok(folder) => profile
             .with_option("sub-fonts-dir", folder.to_string_lossy())
-            .with_option("sub-font", "Inter SemiBold")
-            .with_option("sub-font-provider", "none"),
+            .with_option("sub-font", "Inter SemiBold"),
         Err(error) => {
             eprintln!("akaru-slint: subtitles have no font: {error}");
             profile
         }
     }
+}
+
+fn list_fonts_of_the_system() -> io::Result<()> {
+    let list = env::var_os(LIST_OF_FONTS)
+        .map(PathBuf::from)
+        .ok_or(io::ErrorKind::NotFound)?;
+    let known = list.with_extension("known");
+
+    fs::write(
+        &list,
+        format!(
+            r#"<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/system/fonts</dir>
+  <dir>/product/fonts</dir>
+  <cachedir>{}</cachedir>
+  <selectfont>
+    <rejectfont><glob>*/NotoSerif*</glob></rejectfont>
+  </selectfont>
+</fontconfig>
+"#,
+            known.display()
+        ),
+    )
 }
 
 fn keep_subtitle_font() -> io::Result<PathBuf> {

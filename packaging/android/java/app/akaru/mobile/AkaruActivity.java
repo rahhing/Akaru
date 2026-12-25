@@ -24,10 +24,12 @@ import android.view.WindowManager;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.window.OnBackInvokedDispatcher;
+import java.util.Set;
 
 public final class AkaruActivity extends NativeActivity {
     private static final String SLINT = "dev.slint.android.SlintAndroidJavaHelper";
     private static final String SLINT_INPUT = "dev.slint.android.SlintInputView";
+    private static final Set<String> SCHEMES = Set.of("akaru", "akaru-link");
     private static final String AS_A_TAB = "android.support.customtabs.extra.SESSION";
 
     @SuppressWarnings("deprecation")
@@ -57,7 +59,11 @@ public final class AkaruActivity extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        nameTemporaryFolder();
+        if (state != null || isFromTheListOfApps()) {
+            forgetLink();
+        }
+
+        nameFolders();
         DeviceState.follow(this);
         super.onCreate(state);
         smallWindow.show(VideoSurface.attach(this));
@@ -184,11 +190,14 @@ public final class AkaruActivity extends NativeActivity {
         smallWindow.close();
     }
 
-    private void nameTemporaryFolder() {
+    private void nameFolders() {
+        String folder = getCacheDir().getPath();
+
         try {
-            Os.setenv("TMPDIR", getCacheDir().getPath(), true);
+            Os.setenv("TMPDIR", folder, true);
+            Os.setenv("FONTCONFIG_FILE", folder + "/fonts.list", true);
         } catch (ErrnoException error) {
-            Log.w("Akaru", "The temporary folder has no name", error);
+            Log.w("Akaru", "The folder for temporary files has no name", error);
         }
     }
 
@@ -323,7 +332,32 @@ public final class AkaruActivity extends NativeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent);
+
+        if (!smallWindow.asksToGrow(intent)) {
+            setIntent(intent);
+            smallWindow.openedAgain();
+        }
+    }
+
+    String takeLink(int longest) {
+        Uri link = getIntent().getData();
+
+        if (link == null || link.getScheme() == null || !SCHEMES.contains(link.getScheme())) {
+            return null;
+        }
+
+        String text = link.toString();
+
+        forgetLink();
+        return text.substring(0, Math.min(text.length(), longest));
+    }
+
+    private boolean isFromTheListOfApps() {
+        return (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+    }
+
+    private void forgetLink() {
+        setIntent(new Intent(getIntent()).setData(null));
     }
 
     void leave() {

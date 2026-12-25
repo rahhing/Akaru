@@ -84,7 +84,7 @@ pub(super) fn show_controls(live: &Live) {
     live.wait(Duration::from_millis(400));
 }
 
-fn starts_over(live: &Live) {
+pub(super) fn starts_over(live: &Live) {
     let video = live.ui.global::<VideoData>();
 
     video.invoke_seek_to(0.0);

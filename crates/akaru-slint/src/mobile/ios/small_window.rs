@@ -27,7 +27,8 @@ use objc2_core_media::{
 };
 use objc2_foundation::{NSError, NSNotificationCenter, NSObject, NSObjectProtocol};
 use objc2_ui_kit::{
-    UIApplicationDidBecomeActiveNotification, UIApplicationDidEnterBackgroundNotification,
+    UIApplication, UIApplicationDidBecomeActiveNotification,
+    UIApplicationDidEnterBackgroundNotification, UIApplicationState,
 };
 use slint::{Timer, TimerMode};
 
@@ -53,9 +54,9 @@ thread_local! {
 }
 
 struct Window {
-    controller: Retained<AVPictureInPictureController>,
+    controller: RefCell<Option<Retained<AVPictureInPictureController>>>,
     layer: Retained<AVSampleBufferDisplayLayer>,
-    _ear: Retained<Ear>,
+    ear: Retained<Ear>,
 }
 
 impl Window {
@@ -64,23 +65,9 @@ impl Window {
 
         play_like_a_film();
 
-        let source = unsafe {
-            AVPictureInPictureControllerContentSource::initWithSampleBufferDisplayLayer_playbackDelegate(
-                AVPictureInPictureControllerContentSource::alloc(),
-                &layer,
-                ProtocolObject::from_ref(&*ear),
-            )
-        };
-        let controller = unsafe {
-            AVPictureInPictureController::initWithContentSource(
-                AVPictureInPictureController::alloc(),
-                &source,
-            )
-        };
+        let controller = ear.watch_over(&layer);
 
         unsafe {
-            controller.setDelegate(Some(ProtocolObject::from_ref(&*ear)));
-
             for (news, change) in [
                 (
                     UIApplicationDidEnterBackgroundNotification,
@@ -101,10 +88,16 @@ impl Window {
         }
 
         Some(Self {
-            controller,
+            controller: RefCell::new(Some(controller)),
             layer,
-            _ear: ear,
+            ear,
         })
+    }
+
+    fn ask<T: Default>(&self, about: impl FnOnce(&AVPictureInPictureController) -> T) -> T {
+        let controller = self.controller.borrow().clone();
+
+        controller.as_deref().map(about).unwrap_or_default()
     }
 
     fn clock(&self) -> Option<f64> {
@@ -114,7 +107,7 @@ impl Window {
     }
 
     fn is_possible(&self) -> bool {
-        unsafe { self.controller.isPictureInPicturePossible() }
+        self.ask(|controller| unsafe { controller.isPictureInPicturePossible() })
     }
 
     fn is_ready(&self) -> bool {
@@ -124,22 +117,30 @@ impl Window {
     }
 
     fn open_by_itself(&self, on: bool) {
-        unsafe {
-            self.controller
-                .setCanStartPictureInPictureAutomaticallyFromInline(on);
-        }
+        self.ask(|controller| unsafe {
+            controller.setCanStartPictureInPictureAutomaticallyFromInline(on);
+        });
     }
 
     fn start(&self) {
-        unsafe { self.controller.startPictureInPicture() };
+        self.ask(|controller| unsafe { controller.startPictureInPicture() });
     }
 
     fn stop(&self) {
-        unsafe { self.controller.stopPictureInPicture() };
+        self.ask(|controller| unsafe { controller.stopPictureInPicture() });
+    }
+
+    fn vanish(&self) {
+        if let Some(controller) = self.controller.take() {
+            unsafe { controller.setDelegate(None) };
+        }
+
+        self.controller
+            .replace(Some(self.ear.watch_over(&self.layer)));
     }
 
     fn ask_again(&self) {
-        unsafe { self.controller.invalidatePlaybackState() };
+        self.ask(|controller| unsafe { controller.invalidatePlaybackState() });
     }
 }
 
@@ -200,7 +201,15 @@ impl Stage {
     }
 
     fn stop(&self) {
-        if let Some(window) = self.window.get() {
+        let Some(window) = self.window.get() else {
+            return;
+        };
+
+        if is_out_of_sight() {
+            window.vanish();
+            window.open_by_itself(self.opens_by_itself.get());
+            self.take(Step::DidStop);
+        } else {
             window.stop();
         }
     }
@@ -250,7 +259,7 @@ impl Stage {
 
         self.settle_the_video();
 
-        if self.flight.get().is_up() && self.is_outdated(window, playback) {
+        if self.is_outdated(window, playback) {
             window.ask_again();
         }
     }
@@ -446,6 +455,33 @@ impl Ear {
 
         unsafe { msg_send![super(ear), init] }
     }
+
+    fn watch_over(
+        &self,
+        layer: &AVSampleBufferDisplayLayer,
+    ) -> Retained<AVPictureInPictureController> {
+        unsafe {
+            let source = AVPictureInPictureControllerContentSource::initWithSampleBufferDisplayLayer_playbackDelegate(
+                AVPictureInPictureControllerContentSource::alloc(),
+                layer,
+                ProtocolObject::from_ref(self),
+            );
+            let controller = AVPictureInPictureController::initWithContentSource(
+                AVPictureInPictureController::alloc(),
+                &source,
+            );
+
+            controller.setDelegate(Some(ProtocolObject::from_ref(self)));
+
+            controller
+        }
+    }
+}
+
+fn is_out_of_sight() -> bool {
+    MainThreadMarker::new().is_some_and(|main| {
+        UIApplication::sharedApplication(main).applicationState() == UIApplicationState::Background
+    })
 }
 
 fn seconds(seconds: f64) -> CMTime {

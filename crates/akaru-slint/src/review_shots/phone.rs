@@ -186,8 +186,11 @@ impl Phone {
 mod watching {
     use std::{cell::RefCell, rc::Rc};
 
+    use akaru_player::VideoFit;
+    use slint::{ModelRc, VecModel};
+
     use super::{super::player::film, *};
-    use crate::{PlayerStyle, PlayerTouch, VideoData, VideoMenuKind};
+    use crate::{MenuRow, PlayerStyle, PlayerTouch, VideoData, VideoMenuKind};
 
     const STYLES: [(PlayerStyle, &str); 3] = [
         (PlayerStyle::Islands, "islands"),
@@ -230,6 +233,20 @@ mod watching {
         });
     }
 
+    fn ways_to_fit() -> ModelRc<MenuRow> {
+        let rows: Vec<_> = VideoFit::ALL
+            .into_iter()
+            .map(|fit| MenuRow {
+                label: fit.label().into(),
+                detail: fit.detail().into(),
+                selected: fit == VideoFit::default(),
+                ..Default::default()
+            })
+            .collect();
+
+        ModelRc::new(VecModel::from(rows))
+    }
+
     fn draw(size: PhysicalSize, held: &str) {
         let phone = playing(size);
         let video = phone.ui.global::<VideoData>();
@@ -248,6 +265,8 @@ mod watching {
             video.set_menu(menu);
             phone.take(&format!("player-{held}-{name}"));
         }
+        video.set_menu_rows(ways_to_fit());
+        phone.take(&format!("player-{held}-fits"));
         video.set_menu(VideoMenuKind::None);
         video.set_skip_label("Skip opening".into());
         phone.take(&format!("player-{held}-skip"));
@@ -264,6 +283,12 @@ mod watching {
             video.set_resting(true);
             video.set_controls_visible(false);
             phone.take("player-sideways-pause");
+            video.set_controls_visible(true);
+            video.set_skip_label("Skip opening".into());
+            for (style, name) in STYLES {
+                video.set_style(style);
+                phone.take(&format!("player-sideways-pause-skip-{name}"));
+            }
         }
     }
 

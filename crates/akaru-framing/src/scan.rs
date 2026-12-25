@@ -45,9 +45,11 @@ impl<'a> Picture<'a> {
 
     pub fn reduced(&self) -> Planes {
         let (across, down) = self.tiles();
+
         let (width, height) = (across * TILE, down * TILE);
         let columns = looks(self.width, width);
         let rows = looks(self.height, height);
+
         let mut planes = Planes::new(3, width, height);
 
         for (y, rows) in rows.iter().enumerate() {

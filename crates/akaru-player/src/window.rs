@@ -8,6 +8,12 @@ use crate::{
 const OUTPUT: &str = "gpu";
 const SWITCH_OF_THE_DESKTOP: &str = "taskbar-progress";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilmWindow {
+    Open,
+    OpensWithTheFilm,
+}
+
 #[derive(Clone)]
 pub struct WindowOutput {
     core: Arc<MpvHandle>,
@@ -18,23 +24,37 @@ impl WindowOutput {
         Self { core }
     }
 
-    pub fn show(&self, window: i64) -> Result<(), PlayerError> {
+    pub fn show(&self, window: i64) -> Result<FilmWindow, PlayerError> {
         self.core.set_property("wid", &window.to_string())?;
         self.core.set_property("force-window", "yes")?;
         self.core.set_property("vo", OUTPUT)?;
         self.core.set_property("vid", "auto")?;
 
+        self.window()
+    }
+
+    pub fn window(&self) -> Result<FilmWindow, PlayerError> {
         if self.has_given_up_on_the_window() {
             return Err(PlayerError::WindowRefused);
         }
 
-        Ok(())
+        Ok(if self.draws() {
+            FilmWindow::Open
+        } else {
+            FilmWindow::OpensWithTheFilm
+        })
     }
 
     fn has_given_up_on_the_window(&self) -> bool {
         self.core
             .get_property_node("force-window")
             .is_ok_and(|kept| kept.as_bool() == Some(false))
+    }
+
+    fn draws(&self) -> bool {
+        self.core
+            .get_property_node("current-vo")
+            .is_ok_and(|output| output.as_str() == Some(OUTPUT))
     }
 
     pub fn resize(&self, width: i32, height: i32) -> Result<(), PlayerError> {
@@ -73,10 +93,11 @@ mod tests {
 
     use parking_lot::Mutex;
 
+    use super::FilmWindow;
     use crate::{MediaSource, PlayerSession, SessionConfig, StartupProfile};
 
     #[test]
-    fn a_window_that_comes_while_a_film_loads_is_not_refused() {
+    fn a_window_that_comes_while_a_film_loads_opens_with_the_film() {
         let session = PlayerSession::start(SessionConfig::new(StartupProfile::headless())).unwrap();
         let output = session.window_output();
         let (asked, asking) = mpsc::channel();
@@ -101,6 +122,9 @@ mod tests {
         output.release().unwrap();
         drop(answer);
 
-        assert!(shown.is_ok(), "{shown:?}");
+        assert!(
+            matches!(shown, Ok(FilmWindow::OpensWithTheFilm)),
+            "{shown:?}"
+        );
     }
 }

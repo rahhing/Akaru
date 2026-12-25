@@ -4,7 +4,7 @@ import { ArtworkGlow } from "components/banner.slint";
 import { Icon, SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { EmptyState, NoticeKind } from "components/empty-state.slint";
-import { SelectField, TextField } from "components/field.slint";
+import { SelectField, TextField, Writing } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
@@ -111,6 +111,7 @@ component SaveSearch inherits HorizontalLayout {
         size: 38px;
         rounded: true;
         placeholder: "Name this search";
+        writing: Writing.names;
         text <=> SearchData.save-name;
         accepted => { SearchData.save-search(); }
         init => { self.activate(); }

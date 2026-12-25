@@ -13,10 +13,12 @@ use crate::{AppWindow, Form, LibraryData, Styles, artwork_store::ArtworkStore};
 
 mod finger;
 mod frames;
+mod reader;
 
 use finger::Step;
 pub use finger::{Finger, FingerError};
 pub use frames::{Frames, Spread};
+pub use reader::{Reader, UnknownReader};
 
 const SETTLE: Duration = Duration::from_secs(3);
 const PAUSE: Duration = Duration::from_millis(500);
@@ -41,6 +43,7 @@ pub struct Plan {
     pub finger: Finger,
     pub steps_a_second: u32,
     pub style: Option<String>,
+    pub reader: Option<Reader>,
     pub pictures: Option<PathBuf>,
 }
 
@@ -60,6 +63,7 @@ impl Default for Plan {
             finger: Finger::default(),
             steps_a_second: STEPS_A_SECOND,
             style: None,
+            reader: None,
             pictures: None,
         }
     }
@@ -103,6 +107,15 @@ impl ScrollBench {
     }
 
     fn prepare(self: &Rc<Self>, ui: &AppWindow) {
+        if let Some(reader) = self.plan.reader {
+            reader.open(ui);
+            self.after(ui, SETTLE, Self::warm_up);
+        } else {
+            self.warm_up(ui);
+        }
+    }
+
+    fn warm_up(self: &Rc<Self>, ui: &AppWindow) {
         let Some(first) = &self.plan.first else {
             self.show(ui);
             return;

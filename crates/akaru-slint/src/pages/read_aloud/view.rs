@@ -103,7 +103,8 @@ fn chart(
 }
 
 pub(super) const NO_ENGINE: &str = "This device can’t speak yet. Get “Speech Recognition & Synthesis” from Google Play, or download Kokoro.";
-const NO_ANSWER: &str = "The voices of this device didn’t answer. Try again, or download Kokoro.";
+pub(super) const NO_ANSWER: &str =
+    "The voices of this device didn’t answer. Try again, or download Kokoro.";
 const NO_VOICE: &str = "There is no voice on this device yet. Add one in its settings under “text-to-speech”, or download Kokoro.";
 
 const GREEN: Color = Color::from_rgb_u8(77, 210, 169);

@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     f32::consts::TAU,
     sync::{
         Arc,
@@ -12,9 +13,10 @@ use parking_lot::Mutex;
 
 use super::{
     Cast, DeviceError, DeviceMark, DeviceSpeech, DeviceVoice, DeviceVoices, Grade, Hearing,
-    Speaker, choose, marks_from_android, resample::resample, speaker::deliver,
+    Speaker, TriedVoices, choose, marks_from_android, resample::resample, speaker::deliver,
+    stand_ins, voices_once_loaded,
 };
-use crate::{Correction, SPEECH_RATE, Script, SpeechRequest, Synthesizer, TtsError};
+use crate::{Correction, SPEECH_RATE, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError};
 
 const RATE: u32 = 22_050;
 const HOP: usize = RATE as usize / 100;
@@ -132,7 +134,7 @@ fn the_best_voice_in_the_language_of_the_book_comes_first() {
 }
 
 #[test]
-fn a_voice_without_a_name_gets_a_number_and_the_usual_one_goes_first() {
+fn a_voice_without_a_name_gets_a_number_and_real_voices_replace_the_usual_one() {
     let nameless = |id: &str, usual| DeviceVoice {
         name: None,
         usual,
@@ -143,6 +145,11 @@ fn a_voice_without_a_name_gets_a_number_and_the_usual_one_goes_first() {
             nameless("b", false),
             nameless("a", false),
             nameless("language", true),
+            DeviceVoice {
+                name: None,
+                usual: true,
+                ..voice("only-this", "en-GB", Grade::Plain)
+            },
         ],
         &languages(&["en"]),
     );
@@ -153,11 +160,45 @@ fn a_voice_without_a_name_gets_a_number_and_the_usual_one_goes_first() {
             .map(|voice| (voice.id.as_str(), voice.name.as_str()))
             .collect::<Vec<_>>(),
         [
-            ("language", "Usual voice"),
             ("a", "Voice 1"),
-            ("b", "Voice 2")
+            ("b", "Voice 2"),
+            ("only-this", "Usual voice")
         ]
     );
+}
+
+#[test]
+fn an_engine_that_still_loads_its_voices_is_asked_again() {
+    let away = || DeviceVoice {
+        sends_text_away: true,
+        ..voice("cloud", "en-US", Grade::Best)
+    };
+    let asked = Cell::new(0);
+    let patience = Duration::from_secs(20);
+
+    let loading = voices_once_loaded(patience, || {
+        asked.set(asked.get() + 1);
+        Ok(if asked.get() < 3 {
+            vec![away()]
+        } else {
+            vec![away(), voice("lark", "en-US", Grade::Plain)]
+        })
+    });
+
+    assert_eq!(loading.unwrap().len(), 2);
+    assert_eq!(asked.get(), 3);
+
+    let without_a_voice = voices_once_loaded(Duration::ZERO, || {
+        asked.set(asked.get() + 1);
+        Ok(vec![away()])
+    });
+
+    assert_eq!(without_a_voice.unwrap().len(), 1);
+    assert_eq!(asked.get(), 4);
+
+    let refused = voices_once_loaded(patience, || Err(DeviceError::NoEngine));
+
+    assert!(matches!(refused, Err(DeviceError::NoEngine)));
 }
 
 #[test]
@@ -170,8 +211,10 @@ fn a_chosen_voice_stays_unless_it_can_not_read_the_book() {
         ],
         &languages(&["en", "ja"]),
     );
+    let tried = TriedVoices::default();
+
     let chosen = |wanted, language| {
-        choose(&cast.voices, wanted, language).map(|index| cast.voices[index].id.as_str())
+        choose(&cast.voices, wanted, language, &tried).map(|index| cast.voices[index].id.as_str())
     };
 
     assert_eq!(chosen("daniel", Some("en")), Some("daniel"));
@@ -180,7 +223,7 @@ fn a_chosen_voice_stays_unless_it_can_not_read_the_book() {
     assert_eq!(chosen("daniel", Some("ko")), Some("daniel"));
     assert_eq!(chosen("gone", Some("en")), Some("ava"));
     assert_eq!(chosen("", Some("ko")), Some("ava"));
-    assert_eq!(choose(&[], "ava", Some("en")), None);
+    assert_eq!(choose(&[], "ava", Some("en"), &tried), None);
 }
 
 #[test]
@@ -443,7 +486,7 @@ impl DeviceVoices for Listening {
 #[test]
 fn the_reader_s_corrections_reach_the_device_and_only_english_becomes_words() {
     let device = Arc::new(Listening::default());
-    let speaker = Speaker::new(device.clone()).unwrap();
+    let speaker = Speaker::new(device.clone(), Arc::default()).unwrap();
     let ask = |text: &str, voice: &str| {
         speaker.synthesize(&SpeechRequest {
             corrections: [Correction {
@@ -475,4 +518,147 @@ fn the_reader_s_corrections_reach_the_device_and_only_english_becomes_words() {
     drop(speaker);
 
     assert!(device.rested.load(Ordering::Relaxed));
+}
+
+struct Moody {
+    asked: Mutex<Vec<String>>,
+    refusing: Mutex<Vec<&'static str>>,
+}
+
+impl Moody {
+    fn that_refuse(voices: &[&'static str]) -> Self {
+        Self {
+            asked: Mutex::default(),
+            refusing: Mutex::new(voices.to_vec()),
+        }
+    }
+
+    fn asked(&self) -> Vec<String> {
+        std::mem::take(&mut self.asked.lock())
+    }
+}
+
+impl DeviceVoices for Moody {
+    fn voices(&self) -> Result<Vec<DeviceVoice>, DeviceError> {
+        Ok(vec![
+            voice("a", "en-US", Grade::Good),
+            voice("b", "en-US", Grade::Good),
+            voice("c", "en-GB", Grade::Good),
+            voice("d", "en-GB", Grade::Plain),
+            voice("e", "de-DE", Grade::Best),
+        ])
+    }
+
+    fn languages(&self) -> Vec<String> {
+        languages(&["en-US"])
+    }
+
+    fn speak(
+        &self,
+        _text: &str,
+        voice: &str,
+        _cancelled: &AtomicBool,
+    ) -> Result<DeviceSpeech, DeviceError> {
+        self.asked.lock().push(voice.to_owned());
+
+        if self.refusing.lock().contains(&voice) {
+            return Err(DeviceError::Refused { code: -4 });
+        }
+
+        Ok(DeviceSpeech {
+            samples: hum(30),
+            sample_rate: RATE,
+            marks: Vec::new(),
+        })
+    }
+}
+
+fn read(speaker: &Speaker, voice: &str, others: &[String]) -> Result<SpeechChunk, TtsError> {
+    speaker.synthesize(&SpeechRequest {
+        stand_ins: others.into(),
+        ..SpeechRequest::new("The lamp was cold.", voice)
+    })
+}
+
+fn is_a_refusal(answer: &Result<SpeechChunk, TtsError>) -> bool {
+    matches!(
+        answer,
+        Err(TtsError::Device(DeviceError::Refused { code: -4 }))
+    )
+}
+
+#[test]
+fn the_next_best_voice_reads_when_the_one_akaru_chose_refuses() {
+    let device = Arc::new(Moody::that_refuse(&["a", "b"]));
+    let tried = Arc::new(TriedVoices::default());
+
+    let speaker = Speaker::new(device.clone(), tried.clone()).unwrap();
+    let cast = Cast::of(device.voices().unwrap(), &device.languages());
+
+    let others = stand_ins(&cast.voices, "a", &tried);
+
+    assert_eq!(others, ["b", "c"]);
+
+    let first = read(&speaker, "a", &others);
+    let asked_first = device.asked();
+    let second = read(&speaker, "a", &others);
+    let asked_second = device.asked();
+
+    assert!(!first.unwrap().samples.is_empty());
+    assert!(second.is_ok());
+    assert_eq!(asked_first, ["a", "b", "c"]);
+    assert_eq!(asked_second, ["c"]);
+    assert!(tried.refused("a") && tried.refused("b") && !tried.refused("c"));
+
+    let next = choose(&cast.voices, "", Some("en"), &tried).unwrap();
+
+    assert_eq!(cast.voices[next].id, "c");
+    assert_eq!(stand_ins(&cast.voices, "c", &tried), ["d"]);
+}
+
+#[test]
+fn three_voices_are_tried_and_no_more() {
+    let device = Arc::new(Moody::that_refuse(&["a", "b", "c", "d"]));
+    let tried = Arc::new(TriedVoices::default());
+
+    let speaker = Speaker::new(device.clone(), tried.clone()).unwrap();
+    let cast = Cast::of(device.voices().unwrap(), &device.languages());
+
+    let answer = read(&speaker, "a", &stand_ins(&cast.voices, "a", &tried));
+
+    assert!(is_a_refusal(&answer));
+    assert_eq!(device.asked(), ["a", "b", "c"]);
+}
+
+#[test]
+fn a_picked_voice_is_never_replaced_and_may_try_again() {
+    let device = Arc::new(Moody::that_refuse(&["a"]));
+    let speaker = Speaker::new(device.clone(), Arc::default()).unwrap();
+
+    let at_first = read(&speaker, "a", &[]);
+
+    device.refusing.lock().clear();
+
+    let later = read(&speaker, "a", &[]);
+
+    assert!(is_a_refusal(&at_first));
+    assert!(later.is_ok());
+    assert_eq!(device.asked(), ["a", "a"]);
+}
+
+#[test]
+fn a_voice_that_has_spoken_is_not_replaced_in_the_middle_of_a_book() {
+    let device = Arc::new(Moody::that_refuse(&[]));
+    let speaker = Speaker::new(device.clone(), Arc::default()).unwrap();
+    let others = ["b".to_owned()];
+
+    let first = read(&speaker, "a", &others);
+
+    device.refusing.lock().push("a");
+
+    let second = read(&speaker, "a", &others);
+
+    assert!(first.is_ok());
+    assert!(is_a_refusal(&second));
+    assert_eq!(device.asked(), ["a", "a"]);
 }

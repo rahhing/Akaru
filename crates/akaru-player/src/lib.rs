@@ -25,7 +25,10 @@ pub mod tracks;
 pub mod window;
 
 #[cfg(target_os = "android")]
-pub use crate::{android::use_java_machine, window::WindowOutput};
+pub use crate::{
+    android::use_java_machine,
+    window::{FilmWindow, WindowOutput},
+};
 pub use crate::{
     command::{
         PlayerCommand, SeekMode, SeekTarget, ShaderPreset, TrackTarget, VideoFit, VideoMargins,

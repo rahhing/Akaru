@@ -1,3 +1,4 @@
+mod coverage;
 mod files;
 mod http_transfer;
 mod offline_log;
@@ -34,7 +35,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-pub use self::progress::Pace;
+pub use self::{coverage::Coverage, progress::Pace};
 use self::{
     files::{clean_reading_requests, delete_job_files, resolve_local_copy},
     http_transfer::request_headers,
@@ -114,6 +115,7 @@ struct EngineInner {
     meta: RwLock<EngineMeta>,
     rules: RwLock<TrafficRules>,
     pace: RwLock<Pace>,
+    coverage: RwLock<Coverage>,
     queue_halted: RwLock<Option<QueueHalt>>,
     active: Mutex<HashMap<String, Arc<ActiveWorker>>>,
     notify: Notify,
@@ -212,6 +214,7 @@ impl DownloadEngine {
             meta: RwLock::new(meta),
             rules: RwLock::new(rules),
             pace: RwLock::default(),
+            coverage: RwLock::default(),
             queue_halted: RwLock::new(None),
             active: Mutex::new(HashMap::new()),
             notify: Notify::new(),
@@ -245,6 +248,10 @@ impl DownloadEngine {
 
     pub fn set_pace(&self, pace: Pace) {
         *self.inner.pace.write() = pace;
+    }
+
+    pub fn set_coverage(&self, coverage: Coverage) {
+        *self.inner.coverage.write() = coverage;
     }
 
     pub fn root(&self) -> PathBuf {

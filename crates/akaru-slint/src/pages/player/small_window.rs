@@ -7,7 +7,7 @@ use akaru_present::DesktopPresenter;
 use akaru_ui::{AppWindow, VideoData};
 use slint::{ComponentHandle, Timer, TimerMode};
 
-use super::{PlayerController, labels, mpris, pip};
+use super::{Binge, PlayerController, labels, mpris, pip};
 use crate::{
     media_controls::{Command, micros},
     mobile::small_window as window,
@@ -23,6 +23,18 @@ pub(super) struct State {
     played: Cell<bool>,
     closing: Cell<bool>,
     soon: Timer,
+}
+
+impl Binge {
+    fn goes_on(&self, auto_play_next: bool) -> bool {
+        let is_ready = self.card.is_some()
+            && self
+                .ready
+                .as_ref()
+                .is_some_and(|next| !next.choose_source());
+
+        self.task.is_some() || (auto_play_next && is_ready)
+    }
 }
 
 impl PlayerController {
@@ -105,7 +117,7 @@ impl PlayerController {
             window::forget();
         }
 
-        let is_done = presenter.is_none() || self.is_over(&data, snapshot);
+        let is_done = presenter.is_none() || self.is_over(snapshot);
 
         if is_done && data.get_small_window() && !self.small_window.closing.replace(true) {
             window::close();
@@ -124,12 +136,20 @@ impl PlayerController {
             .filter(|presenter| !is_music && window::can_show(presenter))
     }
 
-    fn is_over(&self, data: &VideoData<'_>, snapshot: &PlayerSnapshot) -> bool {
+    fn is_over(&self, snapshot: &PlayerSnapshot) -> bool {
         match snapshot.phase {
             PlaybackPhase::Ended => {
-                self.part.get() + 1 >= self.playback.borrow().parts.len()
-                    && data.get_up_next().is_empty()
-                    && self.binge.borrow().task.is_none()
+                let auto_play_next = self.preferences.get().auto_play_next;
+                let playback = self.playback.borrow();
+                let part = self.part.get();
+
+                let is_the_last = part + 1 >= playback.parts.len();
+                let is_this_film = playback
+                    .parts
+                    .get(part)
+                    .is_some_and(|part| snapshot.path.as_deref() == Some(&part.source.uri));
+
+                is_this_film && is_the_last && !self.binge.borrow().goes_on(auto_play_next)
             }
             PlaybackPhase::Failed | PlaybackPhase::Condemned | PlaybackPhase::Closed => true,
             PlaybackPhase::Idle | PlaybackPhase::Loading | PlaybackPhase::Ready => false,

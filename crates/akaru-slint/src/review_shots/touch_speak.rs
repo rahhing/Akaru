@@ -21,11 +21,13 @@ const SMALL_PHONE: PhysicalSize = PhysicalSize {
     height: 740,
 };
 const RATE: u32 = 22_050;
-const LETTER: usize = 1_000;
+const LETTER: usize = 2_000;
 const READ: Duration = Duration::from_millis(900);
 
+#[derive(Default)]
 struct MadeUpVoices {
-    has_an_engine: bool,
+    has_no_engine: bool,
+    refusing: &'static [&'static str],
 }
 
 fn voice(id: &str, name: &str, tag: &str, language: &str, region: &str) -> DeviceVoice {
@@ -42,7 +44,7 @@ fn voice(id: &str, name: &str, tag: &str, language: &str, region: &str) -> Devic
 
 impl DeviceVoices for MadeUpVoices {
     fn voices(&self) -> Result<Vec<DeviceVoice>, DeviceError> {
-        if !self.has_an_engine {
+        if self.has_no_engine {
             return Err(DeviceError::NoEngine);
         }
 
@@ -75,9 +77,13 @@ impl DeviceVoices for MadeUpVoices {
     fn speak(
         &self,
         text: &str,
-        _voice: &str,
+        voice: &str,
         _cancelled: &AtomicBool,
     ) -> Result<DeviceSpeech, DeviceError> {
+        if self.refusing.contains(&voice) {
+            return Err(DeviceError::Refused { code: -4 });
+        }
+
         let mut marks = Vec::new();
         let mut at = 0;
 
@@ -107,7 +113,7 @@ impl DeviceVoices for MadeUpVoices {
     }
 }
 
-fn open_a_book(size: PhysicalSize, has_an_engine: bool) -> Live {
+fn open_a_book(size: PhysicalSize, voices: MadeUpVoices) -> Live {
     let live = Live::new(size);
     let reader = live.ui.global::<BookReaderData>();
     let shelf = live.folder.path().join("Books");
@@ -115,8 +121,7 @@ fn open_a_book(size: PhysicalSize, has_an_engine: bool) -> Live {
     std::fs::create_dir_all(&shelf).unwrap();
     super::listen::write_book(&shelf.join(format!("{BOOK}.epub")), 1);
     akaru_player::profile::play_silently();
-    live.app
-        .offer_device_voices(Arc::new(MadeUpVoices { has_an_engine }));
+    live.app.offer_device_voices(Arc::new(voices));
     live.session
         .runtime
         .block_on(live.app.add_library_root(shelf))
@@ -134,7 +139,7 @@ fn open_a_book(size: PhysicalSize, has_an_engine: bool) -> Live {
 }
 
 fn speaks_at_once(size: PhysicalSize) {
-    let live = open_a_book(size, true);
+    let live = open_a_book(size, MadeUpVoices::default());
     let speech = live.ui.global::<TtsData>();
     let slim = size.width < 600;
     let stored = || {
@@ -160,11 +165,16 @@ fn speaks_at_once(size: PhysicalSize) {
     live.until("the words to move on", || {
         speech.get_playing() && !speech.get_preparing() && speech.get_start() > 10
     });
+    live.press_named("Pause");
+    live.until("the pause", || !speech.get_playing());
     live.take("live", "speak-tapped-line");
 
     let printed = LINES[block - 1];
+    let second = printed.find("One by one").unwrap() as i32;
     let word = &printed[speech.get_start() as usize..speech.get_end() as usize];
 
+    assert_eq!(speech.get_paragraph(), block as i32);
+    assert!(speech.get_start() < second);
     assert!(
         printed.split_whitespace().any(|part| part.contains(word)),
         "{word}"
@@ -172,11 +182,11 @@ fn speaks_at_once(size: PhysicalSize) {
 
     live.press_named("Next sentence");
     live.until("the next sentence", || {
-        speech.get_paragraph() == block as i32 && speech.get_start() >= 57
+        speech.get_paragraph() == block as i32 && speech.get_start() >= second
     });
     live.press_named("Previous sentence");
     live.until("the sentence before", || {
-        speech.get_paragraph() == block as i32 && speech.get_start() < 57
+        speech.get_paragraph() == block as i32 && speech.get_start() < second
     });
     live.press_named("Pause");
     live.until("the pause", || !speech.get_playing());
@@ -236,7 +246,13 @@ fn speaks_at_once(size: PhysicalSize) {
 }
 
 fn says_what_is_missing(size: PhysicalSize) {
-    let live = open_a_book(size, false);
+    let live = open_a_book(
+        size,
+        MadeUpVoices {
+            has_no_engine: true,
+            ..MadeUpVoices::default()
+        },
+    );
     let speech = live.ui.global::<TtsData>();
 
     live.press_named("Read aloud");
@@ -252,6 +268,69 @@ fn says_what_is_missing(size: PhysicalSize) {
     live.take("live", "speak-no-engine-why");
 
     assert!(speech.get_model().issue.contains("Google Play"));
+}
+
+fn goes_on_with_another_voice(size: PhysicalSize) {
+    let live = open_a_book(
+        size,
+        MadeUpVoices {
+            refusing: &["lark"],
+            ..MadeUpVoices::default()
+        },
+    );
+    let speech = live.ui.global::<TtsData>();
+
+    live.press_named("Read aloud");
+    live.until("the buttons", || speech.get_controls());
+
+    assert_eq!(speech.get_voice_name(), "Lark");
+
+    live.press_named("Play");
+    live.until("the words to move on", || {
+        speech.get_playing() && !speech.get_preparing() && speech.get_start() > 0
+    });
+
+    assert_eq!(speech.get_voice_name(), "Wren");
+    assert_eq!(speech.get_panel(), TtsPanel::Closed);
+    assert_eq!(live.app.tts_settings().unwrap().voice, "");
+
+    live.press_named("Stop reading aloud");
+    live.until("the end", || !speech.get_controls());
+}
+
+fn says_that_no_voice_speaks(size: PhysicalSize) {
+    let live = open_a_book(
+        size,
+        MadeUpVoices {
+            refusing: &["lark", "wren", "finch"],
+            ..MadeUpVoices::default()
+        },
+    );
+    let speech = live.ui.global::<TtsData>();
+
+    live.press_named("Read aloud");
+    live.until("the buttons", || speech.get_controls());
+    live.press_named("Play");
+    live.until("the settings", || speech.get_panel() == TtsPanel::Settings);
+    live.wait(READ);
+    live.take("live", "speak-none-speaks");
+
+    assert!(!speech.get_playing());
+    assert!(speech.get_message().contains("download Kokoro"));
+}
+
+#[test]
+fn another_voice_reads_when_the_first_one_refuses() {
+    if runs_alone(ALONE, "another_voice_reads_when_the_first_one_refuses") {
+        goes_on_with_another_voice(PHONE);
+    }
+}
+
+#[test]
+fn a_phone_whose_voices_all_refuse_says_so() {
+    if runs_alone(ALONE, "a_phone_whose_voices_all_refuse_says_so") {
+        says_that_no_voice_speaks(PHONE);
+    }
 }
 
 #[test]

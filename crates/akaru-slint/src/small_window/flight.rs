@@ -40,10 +40,6 @@ impl Flight {
         self == Self::Landed
     }
 
-    pub fn is_up(self) -> bool {
-        !matches!(self, Self::Landed | Self::Asked)
-    }
-
     pub fn take(&mut self, step: Step) -> (&'static [News], Then) {
         const BACK: News = News::Returned { in_one_move: false };
 

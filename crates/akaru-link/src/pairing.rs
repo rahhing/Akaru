@@ -1,4 +1,8 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    fmt::{self, Debug, Formatter},
+    sync::Arc,
+    time::Duration,
+};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, KeyInit, Mac};
@@ -108,6 +112,41 @@ pub struct PairInvite {
     pub code: Zeroizing<String>,
     pub qr_payload: Zeroizing<String>,
     pub pairing: Pairing,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct InviteText {
+    text: Zeroizing<String>,
+    needs_code: bool,
+}
+
+impl InviteText {
+    pub fn parse(text: &str) -> Result<Self, LinkError> {
+        let text = text.trim();
+        let token = read(text)?;
+
+        Ok(Self {
+            text: Zeroizing::new(text.to_owned()),
+            needs_code: token.qr.is_none(),
+        })
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    pub fn needs_code(&self) -> bool {
+        self.needs_code
+    }
+}
+
+impl Debug for InviteText {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("InviteText")
+            .field("needs_code", &self.needs_code)
+            .finish_non_exhaustive()
+    }
 }
 
 pub struct PairQr {
@@ -227,10 +266,7 @@ fn encode(token: &InviteToken) -> Result<String, LinkError> {
     ))
 }
 
-pub(crate) fn decode(
-    invite: &str,
-    code: &str,
-) -> Result<(InviteToken, Zeroizing<Vec<u8>>), LinkError> {
+fn read(invite: &str) -> Result<InviteToken, LinkError> {
     let payload = invite
         .trim()
         .strip_prefix(INVITE_PREFIX)
@@ -245,7 +281,15 @@ pub(crate) fn decode(
             .decode(payload)
             .map_err(|_| LinkError::Invite)?,
     );
-    let token: InviteToken = serde_json::from_slice(&bytes).map_err(|_| LinkError::Invite)?;
+
+    serde_json::from_slice(&bytes).map_err(|_| LinkError::Invite)
+}
+
+pub(crate) fn decode(
+    invite: &str,
+    code: &str,
+) -> Result<(InviteToken, Zeroizing<Vec<u8>>), LinkError> {
+    let token = read(invite)?;
     let password = match token.qr {
         Some(qr) => qr.to_vec(),
         None if code.len() == 8 && code.bytes().all(|byte| byte.is_ascii_digit()) => {
@@ -494,4 +538,44 @@ async fn exchange_approval(
     tokio::try_join!(local, remote)?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use iroh::SecretKey;
+
+    use super::{InviteText, MAX_INVITE, invite};
+    use crate::{EndpointAddr, LinkError};
+
+    #[test]
+    fn an_invite_is_read_before_it_is_used() {
+        let (invite, _) =
+            invite(EndpointAddr::new(SecretKey::from_bytes(&[7; 32]).public())).unwrap();
+        let typed = InviteText::parse(&format!(" {}\n", invite.address)).unwrap();
+        let scanned = InviteText::parse(&invite.qr_payload).unwrap();
+
+        assert_eq!(typed.as_str(), invite.address);
+        assert!(typed.needs_code());
+        assert!(!scanned.needs_code());
+        assert!(!format!("{scanned:?}").contains(scanned.as_str()));
+    }
+
+    #[test]
+    fn other_text_is_no_invite() {
+        let long = format!("akaru-link:1:{}", "A".repeat(MAX_INVITE + 1));
+
+        for text in [
+            "",
+            "akaru-link:1:",
+            "akaru-link:2:e30",
+            "akaru-link:1:e30",
+            "/etc/hosts",
+            &long,
+        ] {
+            assert!(
+                matches!(InviteText::parse(text), Err(LinkError::Invite)),
+                "{text}"
+            );
+        }
+    }
 }

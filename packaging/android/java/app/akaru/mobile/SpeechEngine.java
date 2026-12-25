@@ -61,7 +61,7 @@ final class SpeechEngine extends UtteranceProgressListener implements TextToSpee
         voices.clear();
 
         if (known == null) {
-            return new String[0];
+            return null;
         }
 
         String[] rows = new String[known.size()];

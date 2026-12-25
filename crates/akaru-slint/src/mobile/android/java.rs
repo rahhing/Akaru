@@ -57,6 +57,7 @@ bind_java_type! {
         fn hold_word(text: JString, from: jint, to: jint, count: jint),
         fn keep_screen_on(on: jboolean),
         fn open_sign_in(address: JString) -> jboolean,
+        fn take_link(longest: jint) -> JString,
         fn show_bars(shown: jboolean),
         fn leave(),
         fn small_window_buttons() -> jint,

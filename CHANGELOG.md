@@ -24,6 +24,7 @@
 - Kept downloads on a phone for Wi-Fi. Akaru asks once before it uses mobile data, and Settings
   has a switch for it. On mobile data it plays a smaller version of a film when the server has
   one.
+- Let a download on a phone wait out a tunnel or a lift: it tries again for about ten minutes.
 - Stopped decorative motion and blur, and loaded less ahead, while a phone saves power.
 - Told on a phone when an episode of a followed title is out, also while Akaru is closed, for
   those who turn on "New episodes" in Settings.
@@ -39,6 +40,8 @@
 - Added a lock against stray touches to the player on a phone, a drag on the left for the
   brightness, and finer seeking through a long film.
 - Let a held episode be marked as watched or unwatched on Plex, Jellyfin and Emby.
+- Kept the keyboard of Android from correcting addresses, names, codes and searches, and opened it
+  with digits where only a number fits.
 - Answered a held card, a turned switch and a passed chapter with a light tap of the phone.
 - Sent the pictures and the text of a list to the graphics chip once instead of at every step
   while it scrolls, on every system.

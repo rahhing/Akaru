@@ -6,15 +6,17 @@ mod resample;
 mod speaker;
 #[cfg(test)]
 mod tests;
+mod tried;
 
 use std::sync::atomic::AtomicBool;
 
 pub use self::{
-    android::{sound_from_android, voice_from_android},
-    cast::{Cast, choose},
+    android::{sound_from_android, voice_from_android, voices_once_loaded},
+    cast::{Cast, choose, stand_ins},
     hearing::Hearing,
     marks::{DeviceMark, marks_from_android},
     speaker::Speaker,
+    tried::TriedVoices,
 };
 use crate::{ModelFamily, ModelId, ModelSpec, Requirements};
 
