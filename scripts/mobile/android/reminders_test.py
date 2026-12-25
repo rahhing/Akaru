@@ -1,8 +1,9 @@
 import re
 import time
+from datetime import datetime
 
 from device import APP, WAKE
-from stage_test import ALLOW, REFUSE, StageTest
+from stage_test import REFUSE, StageTest
 
 APP_NAME = "Akaru"
 FOLLOWED = "Fixture Anime"
@@ -11,6 +12,7 @@ PROMISE = "Akaru tells you when an episode is out"
 REFUSAL = "Allow notifications for Akaru in the settings of this device"
 REASON = "This device doesn’t allow them yet"
 BOOT = "cat /proc/sys/kernel/random/boot_id"
+SHELL_SETS_THE_CLOCK = 30
 PLANNING = 25
 MINUTE = 60
 UNTIL_THE_FIRST_AIRS = 10 * MINUTE
@@ -31,11 +33,22 @@ class RemindersTest(StageTest):
         super().tearDown()
 
     def set_clock(self, ahead):
-        self.device.shell(f"cmd alarm set-time {int((time.time() + ahead) * 1000)}")
+        now = time.time() + ahead
+
+        if self.version < SHELL_SETS_THE_CLOCK:
+            self.device.shell(f"su 0 date -u @{int(now)}")
+        else:
+            self.device.shell(f"cmd alarm set-time {int(now * 1000)}")
+
+    def words_of(self, moment):
+        zone = datetime.strptime(self.device.shell("date +%z").strip(), "%z").tzinfo
+
+        return datetime.fromtimestamp(moment, zone).strftime("%Y-%m-%d %H:%M:%S")
 
     @property
     def alarms(self):
-        waiting = self.device.shell("dumpsys alarm").partition("pending alarms:")[2]
+        words = self.device.shell("dumpsys alarm")
+        waiting = re.split(r"[Pp]ending alarm(?:s| batches):", words, maxsplit=1)[-1]
         waiting = waiting.partition("Past-due")[0]
 
         return [
@@ -46,7 +59,7 @@ class RemindersTest(StageTest):
 
     @property
     def planned(self):
-        return max(re.findall(r"origWhen=(\S+ \S+)", "".join(self.alarms)), default="")
+        return max(re.findall(r"(?:origWhen| when)=(\S+ \S+)", "".join(self.alarms)), default="")
 
     @property
     def notices(self):
@@ -83,7 +96,7 @@ class RemindersTest(StageTest):
     def turn_on(self):
         self.follow_a_title()
         self.press("Turn on")
-        self.answer(ALLOW)
+        self.allow_notifications()
         self.wait(PROMISE)
         self.until("the alarm", lambda: self.alarms, PLANNING)
         self.leave_the_app()
@@ -161,14 +174,14 @@ class RemindersTest(StageTest):
 
         self.set_clock(0)
 
-        earliest = int(time.time()) + UNTIL_THE_FIRST_AIRS
-        earliest = self.device.shell(f"date -d @{earliest} '+%F %T'").strip()
+        earliest = self.words_of(time.time() + UNTIL_THE_FIRST_AIRS)
 
         self.assertLess(self.planned, earliest)
         self.come_back()
         self.until("the new time", lambda: self.planned >= earliest, 2 * PLANNING)
 
     def test_a_refusal_says_where_to_allow_them(self):
+        self.skip_without_a_question()
         self.follow_a_title()
         self.press("Turn on")
         self.answer(REFUSE)

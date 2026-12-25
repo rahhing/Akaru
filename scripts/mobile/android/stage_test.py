@@ -116,7 +116,9 @@ class StageTest(FingerTest):
         self.until("the Wi-Fi", joins, 60)
 
     def forget_the_wifi(self):
-        for number in re.findall(r"^(\d+)", self.device.shell("cmd wifi list-networks"), re.MULTILINE):
+        known = self.device.shell("cmd wifi list-networks || true")
+
+        for number in re.findall(r"^(\d+)", known, re.MULTILINE):
             self.device.shell(f"cmd wifi forget-network {number}")
 
         self.device.shell(f"settings delete global {INTERNET_CHECK}; svc wifi enable")
@@ -156,6 +158,10 @@ class StageTest(FingerTest):
     def grant_notifications(self):
         if self.version >= ASKS_ABOUT_NOTIFICATIONS:
             self.device.shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+
+    def skip_without_a_question(self):
+        if self.version < ASKS_ABOUT_NOTIFICATIONS:
+            self.skipTest("this Android allows notifications without a question")
 
     def allow_notifications(self):
         if self.version >= ASKS_ABOUT_NOTIFICATIONS:

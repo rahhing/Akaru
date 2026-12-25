@@ -6,10 +6,14 @@ from stage_test import StageTest
 FIRM, STEP = 0, 4
 CARD = "Lanterns at Low Tide"
 SETTING = "haptic_feedback_enabled"
+LISTS_WHAT_THE_MOTOR_DID = 31
 
 
 class MotorTest(StageTest):
     def setUp(self):
+        if self.version < LISTS_WHAT_THE_MOTOR_DID:
+            self.skipTest("this Android doesn’t say what its motor did")
+
         self.let_the_motor(True)
         super().setUp()
 

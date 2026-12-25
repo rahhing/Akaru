@@ -1127,6 +1127,10 @@ names and waits until they stand still, as its namesake in 8.7 does, and `StageT
 `stage_test.py` starts with an empty Akaru and the services. Android keeps the elements an app told
 it, and on a busy computer it may keep old ones, so the helper makes it forget them before each look.
 
+They run on every Android from 9 on. A test leaves itself out where the system lacks what it is about:
+Android 9 has no swipe from the edge, no question about notifications and no folding screens, and it
+doesn't say what its motor did. From Android 12 on the system opens the small window itself.
+
 | Tests | What the finger does |
 |---|---|
 | `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key and with a swipe from the edge, turns the device, leaves and returns, also after Android ended Akaru, and looks at Home and the keyboard with a light and a dark system |
