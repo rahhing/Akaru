@@ -104,6 +104,11 @@ class BackgroundTest(StageTest):
 
         return bool(sound) and sound.state == state and title in (None, sound.title)
 
+    def is_about(self, words):
+        sound = self.sound
+
+        return bool(sound) and words in sound.words
+
     def wait_for_sound(self, state, title=None, seconds=20):
         name = "playing" if state == PLAYING else "paused"
 
@@ -350,12 +355,13 @@ class ReadAloudTest(BackgroundTest):
         self.press("Web novels")
         self.rest(1)
         self.press("Details")
+        self.press("Read")
         self.press("Start reading")
         self.listen()
-        self.assertIn(CHAPTERS[0], self.sound.words)
+        self.assertTrue(self.is_about(CHAPTERS[0]))
         self.leave_the_app()
         self.lock()
-        self.until("the next chapter", lambda: CHAPTERS[1] in self.sound.words, SPEECH)
+        self.until("the next chapter", lambda: self.is_about(CHAPTERS[1]), SPEECH)
         self.wait_for_sound(PLAYING)
         self.assertTrue(self.holds(PLAYBACK))
         self.assertEqual(self.locks, ["akaru:playback"])
