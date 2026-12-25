@@ -333,8 +333,16 @@ What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares
 
 A download tells the interface once a second on a phone, every five seconds when Akaru is not on
 show, and is written to the disk every five or fifteen seconds. If the app is ended in between, it
-goes on from the length of the file. Drawing video in software waits for mpv to announce a picture
-instead of asking every 16 ms, on every system.
+goes on from the length of the file.
+
+A phone loses its line in tunnels and lifts. A download whose server is out of reach therefore tries
+again there for about ten minutes and not for 15 seconds, and a try that moved it forward starts the
+count anew (`Coverage::Patchy` in `akaru-downloads`). That holds only for tries that cost next to
+nothing. A server that begins the file anew each time, a torrent and a video from the web keep the
+usual four, or they would empty the battery and use up the mobile data.
+
+Drawing video in software waits for mpv to announce a picture instead of asking every 16 ms, on every
+system.
 
 The radio of a phone stays awake for some seconds after every request, so while a film plays nothing
 asks at a fixed pace of its own. The server hears the place in the film together with a burst of the

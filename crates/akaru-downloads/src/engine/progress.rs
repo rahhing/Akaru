@@ -80,6 +80,7 @@ fn tell_progress(inner: &EngineInner, job: &DownloadJob) {
 }
 
 pub(super) struct SpeedMeter {
+    loaded: u64,
     window_start: Instant,
     window_bytes: u64,
     last_rate: u64,
@@ -88,13 +89,19 @@ pub(super) struct SpeedMeter {
 impl SpeedMeter {
     pub(super) fn new() -> Self {
         Self {
+            loaded: 0,
             window_start: Instant::now(),
             window_bytes: 0,
             last_rate: 0,
         }
     }
 
+    pub(super) fn loaded(&self) -> u64 {
+        self.loaded
+    }
+
     pub(super) fn record(&mut self, delta: u64) -> u64 {
+        self.loaded = self.loaded.saturating_add(delta);
         self.window_bytes = self.window_bytes.saturating_add(delta);
 
         let elapsed = self.window_start.elapsed();

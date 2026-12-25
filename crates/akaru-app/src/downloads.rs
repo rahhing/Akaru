@@ -379,6 +379,11 @@ pub fn format_download_state(state: &DownloadState) -> String {
         },
         DownloadState::Running => "Downloading".to_owned(),
         DownloadState::Paused => "Paused".to_owned(),
+        DownloadState::Failed {
+            error,
+            next_retry_at: Some(_),
+            ..
+        } => format!("Trying again: {error}"),
         DownloadState::Failed { error, .. } => format!("Failed: {error}"),
         DownloadState::Completed => "Saved".to_owned(),
     }

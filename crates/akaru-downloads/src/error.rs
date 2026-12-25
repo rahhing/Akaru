@@ -117,6 +117,16 @@ impl DownloadErrorClass {
         )
     }
 
+    pub fn is_out_of_reach(&self) -> bool {
+        matches!(
+            self,
+            Self::DnsFailure { .. }
+                | Self::ConnectionRefused { .. }
+                | Self::Timeout
+                | Self::Transport
+        )
+    }
+
     pub fn from_status(code: u16, retry_after_ms: Option<u64>) -> Self {
         match code {
             401 => Self::Unauthorized,

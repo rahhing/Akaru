@@ -6,7 +6,7 @@ use std::{
 
 use akaru_core::ScopeClosed;
 use akaru_device::{Condition, Device};
-use akaru_downloads::{Pace, Traffic};
+use akaru_downloads::{Coverage, Pace, Traffic};
 
 use crate::App;
 
@@ -22,6 +22,7 @@ const OUT_OF_SIGHT: Pace = Pace {
 impl App {
     pub fn spare_the_device(self: &Arc<Self>) -> Result<(), ScopeClosed> {
         self.spare(self.device.condition());
+        self.downloads.set_coverage(Coverage::Patchy);
 
         let _sparing = self
             .scope
