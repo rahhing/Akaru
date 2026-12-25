@@ -27,7 +27,7 @@ final class KeepingTests: FingerTest {
     waitUntilKeyboardLeaves()
     rest(0.6)
     keep("first start style")
-    press("Cover, One cover fills the top")
+    press(isLaid ? "Poster, The cover beside the title" : "Cover, One cover fills the top")
     press("Continue")
     wait(for: "Connect AniList")
     rest(0.6)

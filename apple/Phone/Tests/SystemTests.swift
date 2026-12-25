@@ -37,7 +37,7 @@ final class SystemTests: FingerTest {
     XCTAssertEqual(still, 1, accuracy: 0.35, "the shelf rolled on")
     go(to: "Settings")
     press("Look and feel")
-    wait(for: "Cards to swipe through")
+    wait(for: "Titles as huge words")
     reach("Animations", across: isTablet ? 0.7 : 0.5)
     until("the setting") { shown("Like this device").contains(where: \.isChosen) }
     rest(0.5)
@@ -58,7 +58,7 @@ final class SystemTests: FingerTest {
     start("--route", "settings")
     wait(for: "Accounts and sharing", seconds: 40)
     if !isTablet { press("Look and feel") }
-    wait(for: "Cards to swipe through")
+    wait(for: "Titles as huge words")
     reach("Paper", across: isTablet ? 0.7 : 0.5) { $0.kind == .button }
     press("Paper")
     rest(1)

@@ -1,6 +1,11 @@
 import XCTest
 
 final class StylesTests: FingerTest {
+  private let wide = [
+    "Poster", "Cinema", "Big type", "Mosaic", "Stage", "Magazine", "Compact", "Today", "Floating",
+  ]
+  private let narrow = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
+
   private func choose(_ name: String) {
     press("Home menu")
     press("Change style")
@@ -32,16 +37,12 @@ final class StylesTests: FingerTest {
   }
 
   func testTheBackSignOfEveryStyleOnATurnedTablet() throws {
-    let styles = [
-      "Poster", "Cinema", "Big type", "Mosaic", "Stage", "Magazine", "Compact", "Today", "Floating",
-    ]
-
     try XCTSkipUnless(isTablet, "a phone has this sign at the thumb")
     XCUIDevice.shared.orientation = .landscapeLeft
     start()
     wait(for: "Glass Harbor", seconds: 40)
 
-    for name in styles {
+    for name in wide {
       choose(name)
       XCTAssertTrue(shown("Back").isEmpty, "\(name) goes back from Home")
       openInTheNavigation("Libraries")
@@ -63,12 +64,10 @@ final class StylesTests: FingerTest {
   }
 
   func testEveryStyleOnHome() {
-    let styles = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
-
     start()
     wait(for: "Glass Harbor", seconds: 40)
 
-    for name in styles {
+    for name in isLaid ? wide : narrow {
       choose(name)
       keep("home \(name)")
       tell("home \(name)")
