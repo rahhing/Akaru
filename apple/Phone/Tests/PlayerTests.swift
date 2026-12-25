@@ -262,7 +262,8 @@ final class PlayerTests: FingerTest {
     waitUntilGone(next)
   }
 
-  func testLeavingTheAppPausesTheFilm() {
+  func testLeavingTheAppPausesTheFilm() throws {
+    try XCTSkipIf(hasSmallWindow, "the film goes on in a small window")
     play()
     XCUIDevice.shared.press(.home)
     _ = app.wait(for: .runningBackground, timeout: 10)
