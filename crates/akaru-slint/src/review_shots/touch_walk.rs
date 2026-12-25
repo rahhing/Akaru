@@ -1482,7 +1482,10 @@ fn return_leads_from_one_field_to_the_next() {
     assert_eq!(sent.get(), 1);
 
     walk.show_keyboard(0.0);
-    walk.open(Page::Settings(SettingsTab::Downloads), PageKind::Settings);
+    walk.open(
+        Page::Settings(SettingsTab::TorrentClient),
+        PageKind::Settings,
+    );
     settings.set_torrent_client_edit(true);
     walk.wait(Duration::from_millis(600));
     walk.write_in("Address");
