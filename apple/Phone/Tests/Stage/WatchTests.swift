@@ -11,6 +11,16 @@ final class WatchTests: StageTest {
     rest(0.7)
   }
 
+  private var isJapanese: Bool {
+    things.contains { $0.name.hasPrefix("Audio, Japanese") && $0.isChosen }
+  }
+
+  private func openSound() {
+    pressControl("Audio", "Audio and subtitles")
+    until("the sound tracks") { things.contains { $0.name.hasPrefix("Audio, Japanese") } }
+    rest(0.7)
+  }
+
   private func openSettings() {
     pressControl("Settings")
     until("the settings of the player") { things.contains { $0.name.hasPrefix("Speed ") } }
@@ -19,7 +29,11 @@ final class WatchTests: StageTest {
 
   private func closeMenu() {
     at(outside.dx, outside.dy).tap()
-    until("the closed menu") { !things.contains { $0.name.hasPrefix("Subtitles, ") || $0.name.hasPrefix("Speed ") } }
+    until("the closed menu") {
+      !things.contains { thing in
+        ["Subtitles, ", "Audio, ", "Speed "].contains { thing.name.hasPrefix($0) }
+      }
+    }
     rest(0.4)
   }
 
@@ -46,6 +60,13 @@ final class WatchTests: StageTest {
     keep("film subtitles")
     tell("film subtitles")
     closeMenu()
+    openSound()
+    XCTAssertFalse(isJapanese)
+    press(starting("Audio, Japanese"))
+    until("the Japanese sound") { isJapanese }
+    keep("film sound tracks")
+    tell("film sound tracks")
+    closeMenu()
 
     if shown(name(of: 1)).isEmpty, !shown("Episodes").isEmpty { press("Episodes") }
     reach(name(of: 1))
@@ -56,6 +77,9 @@ final class WatchTests: StageTest {
     tell("second episode")
     openSubtitles()
     XCTAssertTrue(isGerman, "the second episode lost the German subtitles")
+    closeMenu()
+    openSound()
+    XCTAssertTrue(isJapanese, "the second episode lost the Japanese sound")
     closeMenu()
     openSettings()
     keep("film settings")
@@ -99,9 +123,11 @@ final class WatchTests: StageTest {
 
     let started = reports("Playing").compactMap { $0.body["ItemId"] as? String }
     let places = reports("Playing/Stopped").compactMap { $0.body["PositionTicks"] as? Int }
+    let sounds = reports("Playing/Stopped").compactMap { $0.body["AudioStreamIndex"] as? Int }
 
     XCTAssertEqual(started, ["episode-0", "episode-1"])
     XCTAssertGreaterThan(places.first ?? 0, 600_000_000)
+    XCTAssertEqual(sounds.first, 1)
     checkUnderstood(by: "jellyfin", "strangers")
   }
 

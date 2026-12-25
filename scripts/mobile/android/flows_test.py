@@ -68,6 +68,36 @@ class WatchTest(StageTest):
 
         return self.until("the report of the end", reports)
 
+    def track(self, start):
+        return next((thing for thing in self.things if thing.name.startswith(start)), None)
+
+    def choose_a_track(self, button, start):
+        self.press_control(button, "Audio and subtitles")
+        self.until("the tracks", lambda: self.track(start))
+        self.rest(0.7)
+        self.assertFalse(self.track(start).is_chosen, start)
+        self.press(self.track(start).name)
+        self.until(start, lambda: self.track(start).is_chosen)
+        self.keep(f"film {button}")
+        self.tap(*self.at(0.5, 0.2))
+        self.until("the closed menu", lambda: not self.track(start))
+        self.rest(0.4)
+
+    def test_sound_and_subtitles_are_switched(self):
+        self.begin("Jellyfin")
+        self.open_series()
+        self.play(0)
+        self.see_film()
+        self.choose_a_track("Subtitles", "Subtitles, German")
+        self.choose_a_track("Audio", "Audio, Japanese")
+        self.leave_film()
+
+        report = self.wait_for_the_report("jellyfin")[0]["body"]
+
+        self.assertEqual(report["AudioStreamIndex"], 1)
+        self.assertEqual(report["SubtitleStreamIndex"], 4)
+        self.check_understood("jellyfin", "strangers")
+
     def test_an_episode_plays_from_a_server(self):
         self.begin("Jellyfin")
         self.open_series()

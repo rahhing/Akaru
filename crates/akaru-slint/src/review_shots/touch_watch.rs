@@ -228,6 +228,13 @@ fn watches_an_episode(size: PhysicalSize) {
             .any(|track| track.chosen && track.name.contains("German"))
     };
 
+    let japanese = || {
+        video
+            .get_audio_tracks()
+            .iter()
+            .any(|track| track.chosen && track.name.contains("Japanese"))
+    };
+
     sign_in(&live, Service::Jellyfin);
     open_series(&live);
     play(&live, 0);
@@ -260,6 +267,23 @@ fn watches_an_episode(size: PhysicalSize) {
     live.take("live", "subtitles");
     live.press_named("Subtitles, German SRT");
     live.until("the German subtitles", german);
+    if !live.lies() {
+        live.press(outside);
+        live.until("the closed subtitles", || {
+            video.get_menu() == VideoMenuKind::None
+        });
+        press_control(&live, "Audio");
+        live.until("the sound tracks", || {
+            video.get_menu() == VideoMenuKind::Audio
+        });
+        live.wait(Duration::from_millis(700));
+    }
+
+    assert!(!japanese());
+
+    live.press_named(&live.starting("Audio, Japanese"));
+    live.until("the Japanese sound", japanese);
+    live.take("live", "sound-tracks");
     live.press(outside);
     live.until("the closed menu", || {
         video.get_menu() == VideoMenuKind::None
@@ -272,7 +296,7 @@ fn watches_an_episode(size: PhysicalSize) {
     });
     live.wait(Duration::from_millis(900));
     live.take("live", "second-episode");
-    live.until("the kept subtitles", german);
+    live.until("the kept subtitles and sound", || german() && japanese());
     open_settings(&live);
     live.take("live", "player-settings");
 
@@ -286,7 +310,7 @@ fn watches_an_episode(size: PhysicalSize) {
 
     plays_faster(&live);
     live.press_named(&live.containing("Back to defaults"));
-    live.until("the usual subtitles", || !german());
+    live.until("the usual subtitles and sound", || !german() && !japanese());
 
     let speed = live.named(&live.containing("Speed")).unwrap().center();
 
@@ -320,6 +344,7 @@ fn watches_an_episode(size: PhysicalSize) {
 
     assert_eq!(started, ["\"episode-0\"", "\"episode-1\""]);
     assert_eq!(stopped.len(), 2);
+    assert_eq!(stopped[0].body["AudioStreamIndex"], 1);
     assert!(stopped[0].body["PositionTicks"].as_u64().unwrap() > 200_000_000);
 
     live.was_understood_by(Service::Jellyfin);
