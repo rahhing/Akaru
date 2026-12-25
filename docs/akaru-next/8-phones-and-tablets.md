@@ -559,7 +559,9 @@ which shape the window gets, where the picture lies in the player, and what the 
   picture while it is small.
 - Apple's bar shows the place from the clock of the layer. Akaru tells it again after a pause, a jump,
   and when both are more than a quarter of a second apart. It does so while the film is large too:
-  the window opens by itself only when Apple has heard that the film plays.
+  the window opens by itself only when Apple has heard that the film plays. A film that fills the
+  screen opens it even without `canStartPictureInPictureAutomaticallyFromInline`, so with the
+  setting off Akaru says that the film rests until the button is pressed.
 - Apple ignores `stopPictureInPicture` while Akaru is in the background. A film that ends there is
   closed by letting its controller go and making a new one. Taking the source away from the
   controller closes the window as well, but then Apple's sign stays over the film.
