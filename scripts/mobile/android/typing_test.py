@@ -1,4 +1,5 @@
 import unittest
+from itertools import zip_longest
 
 from finger_test import FingerTest
 
@@ -42,12 +43,18 @@ class TypingTest(FingerTest):
         for letter in letters:
             self.tap(*self.keys[letter])
 
-    def type_word(self, *parts, name="Search"):
+    def type_word(self, *parts):
         for part in parts:
             self.type_fast(part)
             self.rest(1.2)
 
-        return self.field(name).value.lower().split(" ")[-1]
+    def words_in(self, name):
+        field = self.field(name)
+
+        return field.value.lower().split() if field else []
+
+    def until_the_last_word_is(self, word, name="Search"):
+        self.until(f"the word {word}", lambda: self.words_in(name)[-1:] == [word])
 
     def next_word(self):
         self.tap_out(" ")
@@ -57,19 +64,22 @@ class TypingTest(FingerTest):
         self.open_search()
         self.assertIn(OUR_CLASS, self.device.shell("logcat -d -s Akaru"))
 
-        wrong = []
-
         for parts in WORDS * ROUNDS:
-            written = self.type_word(*parts)
-            if written != "".join(parts):
-                wrong.append(f"{'|'.join(parts)} became {written}")
+            self.type_word(*parts)
             self.next_word()
+        self.rest(2)
         self.keep("twenty words")
-        self.assertFalse(wrong, f"{len(wrong)} of {len(WORDS) * ROUNDS} words are wrong: {wrong}")
+
+        typed = ["".join(parts) for parts in WORDS * ROUNDS]
+        written = self.words_in("Search")
+        wrong = sum(word != wanted for word, wanted in zip_longest(written, typed))
+
+        self.assertEqual(written, typed, f"{wrong} of {len(typed)} words are wrong")
 
     def test_a_letter_leaves_the_middle_of_a_word(self):
         self.open_the_search_of_settings()
-        self.type_word("orb", "it", name=SETTINGS)
+        self.type_word("orb", "it")
+        self.until_the_last_word_is("orbit", SETTINGS)
         for _ in range(2):
             self.press_key(LEFT)
             self.rest(0.5)
@@ -98,11 +108,12 @@ class TypingTest(FingerTest):
             lambda: self.field("Search").value.lower().strip() == words[0],
         )
         self.rest(1)
-        self.assertEqual(self.type_word("orb", "it"), "orbit")
+        self.type_word("orb", "it")
+        self.until_the_last_word_is("orbit")
 
     def test_a_cleared_field_stays_empty(self):
         self.open_the_search_of_settings()
-        self.type_word("orb", name=SETTINGS)
+        self.type_word("orb")
         self.type_fast("it")
         self.press("Clear search")
         self.until("an empty field", lambda: self.holds_letters(SETTINGS, ""))
@@ -110,12 +121,13 @@ class TypingTest(FingerTest):
         self.assertTrue(self.holds_letters(SETTINGS, ""))
         self.tap_field(SETTINGS)
         self.rest(1)
-        self.assertEqual(self.type_word("gla", "ss", name=SETTINGS), "glass")
-        self.assertTrue(self.holds_letters(SETTINGS, "glass"))
+        self.type_word("gla", "ss")
+        self.until("only the new word", lambda: self.holds_letters(SETTINGS, "glass"))
 
     def test_a_password_keeps_every_letter(self):
         self.start("--route", "sign-in")
         self.wait("Jellyfin", 60)
+        self.rest(1.5)
         self.press("Jellyfin")
         self.tap_field("Password")
         self.read_the_keys()
