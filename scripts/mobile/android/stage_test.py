@@ -94,6 +94,22 @@ class StageTest(FingerTest):
         self.wait_until_keyboard_leaves()
         self.rest(0.4)
 
+    @property
+    def has_wifi(self):
+        networks = self.device.shell("dumpsys connectivity | grep NetworkAgentInfo")
+
+        return bool(re.search(r"WIFI\S*( |, state: )CONNECTED", networks))
+
+    def allow_mobile_data(self):
+        if self.has_wifi:
+            return
+
+        self.wait("Use mobile data")
+        self.rest(0.6)
+        self.keep("mobile data")
+        self.press("Use mobile data")
+        self.wait_until_gone("Use mobile data")
+
     def connect_anilist(self):
         self.go_to("Settings")
         self.press("Accounts and sharing")
