@@ -153,6 +153,10 @@ class StageTest(FingerTest):
         self.press_in("permission", answer)
         self.until("the answer", lambda: not self.frame_in("permission", answer))
 
+    def grant_notifications(self):
+        if self.version >= ASKS_ABOUT_NOTIFICATIONS:
+            self.device.shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+
     def allow_notifications(self):
         if self.version >= ASKS_ABOUT_NOTIFICATIONS:
             self.answer(ALLOW)
