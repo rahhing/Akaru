@@ -454,8 +454,18 @@ impl Previews {
             if let Some(on_demand) = &mut self.on_demand {
                 on_demand.busy = busy;
             }
-            self.storyboard
-                .set_held(busy || (self.on_demand.is_some() && self.hover.is_none()));
+
+            let held = busy || (self.on_demand.is_some() && self.hover.is_none());
+            let was_held = self.storyboard.is_held();
+
+            self.storyboard.set_held(held);
+
+            if was_held
+                && !held
+                && let Some(thumbnailer) = &self.thumbnailer
+            {
+                thumbnailer.wake();
+            }
         }
     }
 

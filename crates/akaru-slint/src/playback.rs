@@ -1231,6 +1231,7 @@ pub struct Timeline {
     ended: bool,
     state: Option<(bool, Instant)>,
     loading: StreamLoading,
+    joins_loading: bool,
     plex_threshold: Option<u8>,
     reached: bool,
 }
@@ -1411,6 +1412,7 @@ impl Timeline {
                 ended: false,
                 state: None,
                 loading: StreamLoading::default(),
+                joins_loading: ctx.app.device().is_handheld(),
                 plex_threshold,
                 reached: false,
             },
@@ -1446,7 +1448,8 @@ impl Timeline {
             self.flush_clock();
         }
 
-        let loads_again = self.loading.begins_again(now, snapshot.buffered_until);
+        let loads_again =
+            self.loading.begins_again(now, snapshot.buffered_until) && self.joins_loading;
 
         if let Some(remote) = remote {
             remote.playback.set_loading(self.loading.goes_on(now));

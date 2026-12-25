@@ -655,6 +655,7 @@ impl DownloadsController {
         };
         let jobs = self.ctx.app.downloads().unwrap_or_default();
         let rules = self.ctx.app.sync_rules().unwrap_or_default();
+        let waits_out_tunnels = self.ctx.app.device().is_handheld();
         let mut queue_rows = Vec::new();
         let mut completed_keys = BTreeSet::new();
         let mut saved_groups: BTreeMap<String, Vec<DownloadJob>> = BTreeMap::new();
@@ -673,7 +674,7 @@ impl DownloadsController {
                     .or_default()
                     .push(job);
             } else {
-                queue_rows.push(queue_row(&job));
+                queue_rows.push(queue_row(&job, waits_out_tunnels));
             }
         }
 
@@ -989,7 +990,18 @@ pub(crate) fn amount(progress: &DownloadProgress) -> String {
     }
 }
 
-fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
+fn next_try(job: &DownloadJob) -> Option<String> {
+    match &job.state {
+        DownloadState::Failed {
+            error,
+            next_retry_at: Some(_),
+            ..
+        } => Some(format!("Trying again: {error}")),
+        _ => None,
+    }
+}
+
+fn queue_row(job: &DownloadJob, waits_out_tunnels: bool) -> DownloadQueueRow {
     let subtitle = text::joined([
         Some(place(&job.metadata).as_str()),
         Some(&job.source.display_name()),
@@ -1022,6 +1034,7 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         subtitle: subtitle.into(),
         status: web_step(job)
             .filter(|_| running)
+            .or_else(|| next_try(job).filter(|_| waits_out_tunnels))
             .unwrap_or_else(|| format_download_state(&job.state))
             .into(),
         progress,
