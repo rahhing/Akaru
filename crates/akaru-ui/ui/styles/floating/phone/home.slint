@@ -101,11 +101,18 @@ export component StyleHome inherits PhoneHome {
     property <length> above-the-bar: root.height - ShellLayout.bottom-overlay - root.top - 74px;
     property <length> deck-height: round(min(root.height * 0.58, (root.width - 60px) * 1.52, Form.sideways ? root.above-the-bar : root.height) / 1px) * 1px;
     property <length> card-width: round(min(root.width - 60px, root.deck-height * (Form.sideways ? 1.9 : 0.72)) / 1px) * 1px;
-    property <int> shelf: clamp(HomeData.phone-shelf, 0, max(0, Feed.rails.length - 1));
+    property <int> first-with-something: !root.has-nothing(0) ? 0 : !root.has-nothing(1) ? 1 : !root.has-nothing(2) ? 2 : 0;
+    property <int> shelf: clamp(HomeData.phone-shelf < 0 ? root.first-with-something : HomeData.phone-shelf, 0, max(0, Feed.rails.length - 1));
 
     property <bool> filtered: Feed.catalogue && Feed.rails.length > 0 && Feed.rails[root.shelf].row >= NovelsData.filter-before;
 
     top: Form.safe.top + 10px;
+
+    pure function has-nothing(index: int) -> bool {
+        let rail = Feed.rails[index];
+
+        return index < Feed.rails.length && !rail.loading && !rail.failed && rail.episodes.length == 0 && rail.posters.length == 0;
+    }
 
     if root.featured: Deck {
         height: root.deck-height;
