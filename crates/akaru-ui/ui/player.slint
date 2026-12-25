@@ -49,7 +49,8 @@ export component PlayerPage inherits Rectangle {
     property <length> margin: root.width < 1200px ? 16px : 28px;
     property <length> list-width: min(root.width - 2 * root.margin, clamp(root.width * 0.25, root.width < 1200px ? 340px : 400px, 560px));
     property <bool> shrinks: VideoData.episodes-open && VideoData.video-moves && root.full && !root.embedded && root.width >= 1100px;
-    property <float> shrink: root.shrinks ? 1 : 0;
+    property <float> beside: root.shrinks ? 1 : 0;
+    property <float> shrink: root.full ? root.beside : 0;
     property <length> free-width: root.width - 2 * root.margin - root.list-width - 32px;
     property <length> free-height: root.height - 88px - PlayerStage.floor;
     property <length> small-width: min(root.free-width, root.free-height * 16 / 9);
@@ -74,7 +75,7 @@ export component PlayerPage inherits Rectangle {
     property <length> over: root.shown && root.full ? PlayerStage.ceiling : 28px;
     property <length> lowest: min(root.height - PlayerStage.floor, root.frame.y + root.frame.height - root.shrink * 20px);
 
-    animate shrink { duration: Motion.enter; easing: Tokens.ease-calm; }
+    animate beside { duration: Motion.enter; easing: Tokens.ease-calm; }
     animate over { duration: Motion.base; easing: Tokens.ease-calm; }
 
     property <bool> still-blurs: root.full && PlayerStage.blur > 0px && !VideoData.pip-active;
