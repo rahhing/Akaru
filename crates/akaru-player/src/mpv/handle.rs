@@ -18,7 +18,7 @@ use crate::{
         stream::{self, ProtocolStream, StreamRegistration},
         sys,
     },
-    profile::{LUA_OPTIONS, StartupProfile},
+    profile::{NOT_IN_EVERY_MPV, StartupProfile},
 };
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -109,7 +109,7 @@ impl MpvHandle {
                 Err(PlayerError::OptionRejected {
                     code: MpvErrorCode::OPTION_NOT_FOUND,
                     ..
-                }) if LUA_OPTIONS.contains(&name.as_str()) => {}
+                }) if NOT_IN_EVERY_MPV.contains(&name.as_str()) => {}
                 result => result?,
             }
         }

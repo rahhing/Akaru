@@ -247,7 +247,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   radio is awake for 90 of the first 300 seconds. Bursts without the pieces need 249, and a buffer
   that is topped up all the time needs all 300. A server that hangs up on a quiet connection gets a
   new one, which costs about 20 seconds more. Larger pieces save a little more, but a phone with a
-  small network buffer can't take the rest of such a piece and is knocked at again.
+  small network buffer can't take the rest of such a piece and is knocked at again. The mpv of an
+  iPhone loads through FFmpeg and the one of Android through curl, so the pieces are asked for in both
+  ways (`stream-lavf-o` and `curl-max-request-size`). curl also asks after a quiet minute whether the
+  server is still there, so an Android phone needs 113 seconds instead of 90, and 240 without pieces.
 - Films above about 18 Mbit/s fill 128 MB with less than a minute and load without a rest. A channel
   has no end, so it isn't asked for in pieces (`MediaSource::without_end`).
 - Covers and seek pictures lie in the folder for caches of the system (`Library/Caches`, and `cache`
