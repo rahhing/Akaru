@@ -150,7 +150,7 @@ impl Keeper {
             return Duration::ZERO;
         }
 
-        self.wifi_until = None;
+        let waited = self.wifi_until.take().is_some();
 
         if notice == self.told {
             return Duration::ZERO;
@@ -163,7 +163,10 @@ impl Keeper {
         };
         let already_there = self.told.as_ref();
 
-        if already_there.is_some_and(|told| told.is_about_the_same(&notice)) && !is_screen_on() {
+        let says_the_same =
+            !waited && already_there.is_some_and(|told| told.is_about_the_same(&notice));
+
+        if says_the_same && !is_screen_on() {
             return IN_THE_DARK;
         }
         if already_there.is_none() && *SEEN.borrow() {

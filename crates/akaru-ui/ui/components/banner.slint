@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { Motion } from "motion.slint";
 import { BackdropForm, Look } from "../styles.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
@@ -252,6 +253,7 @@ export component MediaBackdrop inherits Rectangle {
         duration: Motion.enter;
         easing: Tokens.ease-calm;
     }
+    property <bool> bare: Form.touch && root.front-weight <= 0 && root.back-weight <= 0;
     property <float> zoom: Motion.on ? min(1.02, 1.01 + root.scroll / 1px * 0.0002) : 1;
     property <float> text-shade: Look.backdrop == BackdropForm.full ? 1.2 : 1;
     property <length> text-shade-width: min(root.width, max(620px, root.width * 0.70));
@@ -371,7 +373,7 @@ export component MediaBackdrop inherits Rectangle {
         }
     }
 
-    Rectangle {
+    if !root.bare: Rectangle {
         x: -root.bleed-left;
         y: -root.bleed-top;
         width: root.paint-width;
@@ -379,7 +381,7 @@ export component MediaBackdrop inherits Rectangle {
         background: Theme.background.with-alpha(1 - 0.88 * root.image-strength);
     }
 
-    if root.bleed-top > 0: Rectangle {
+    if !root.bare && root.bleed-top > 0: Rectangle {
         x: 0px;
         y: -root.bleed-top;
         width: root.width;
@@ -387,7 +389,7 @@ export component MediaBackdrop inherits Rectangle {
         background: Theme.background.with-alpha(0.43);
     }
 
-    Rectangle {
+    if !root.bare: Rectangle {
         x: -root.bleed-left;
         y: 0px;
         width: root.paint-width;
@@ -395,7 +397,7 @@ export component MediaBackdrop inherits Rectangle {
         background: @linear-gradient(180deg, Theme.background.with-alpha(0.43) 0%, transparent 100%);
     }
 
-    Rectangle {
+    if !root.bare: Rectangle {
         x: -root.side-left;
         y: 0px;
         width: root.text-shade-width + root.side-left;
@@ -403,7 +405,7 @@ export component MediaBackdrop inherits Rectangle {
         background: @linear-gradient(90deg, Theme.background.with-alpha(0.68 * root.text-shade) 0%, Theme.background.with-alpha(0.64 * root.text-shade) 42%, Theme.background.with-alpha(0.56 * root.text-shade) 64%, transparent 100%);
     }
 
-    Rectangle {
+    if !root.bare: Rectangle {
         x: -root.bleed-left;
         y: root.paint-height - self.height;
         width: root.paint-width;
@@ -411,7 +413,7 @@ export component MediaBackdrop inherits Rectangle {
         background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.97) 12%, Theme.background.with-alpha(0.56) 52%, transparent 100%);
     }
 
-    if root.under-list: Rectangle {
+    if !root.bare && root.under-list: Rectangle {
         x: -root.bleed-left;
         y: root.viewport-height * 0.24;
         width: root.paint-width;
@@ -419,7 +421,7 @@ export component MediaBackdrop inherits Rectangle {
         background: @linear-gradient(180deg, transparent 0%, Theme.background.with-alpha(0.7) 36%, Theme.background.with-alpha(0.88) 64%, Theme.background 100%);
     }
 
-    Rectangle {
+    if !root.bare: Rectangle {
         x: -root.bleed-left;
         y: root.paint-height - root.opaque-tail;
         width: root.paint-width;

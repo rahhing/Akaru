@@ -517,7 +517,9 @@ impl PlayerHost {
         let weak = Rc::downgrade(&controller);
 
         presenter.when_ready(move || {
-            if let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) {
+            if let Some(controller) = weak.upgrade().filter(|page| !page.left.get())
+                && !controller.reopen()
+            {
                 controller.load_part(controller.part.get());
             }
         });

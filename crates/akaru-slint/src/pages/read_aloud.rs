@@ -92,6 +92,8 @@ pub(super) struct State {
     chapters: RefCell<Option<ChapterOrder>>,
     pending_chapter: RefCell<Option<String>>,
     #[cfg(mobile)]
+    spoken: RefCell<Option<Arc<Book>>>,
+    #[cfg(mobile)]
     lock_screen: RefCell<Option<crate::media_controls::Service>>,
 }
 
@@ -968,6 +970,8 @@ pub(super) fn leave(ctx: &Context) {
         data.set_controls(false);
         data.set_reader(false);
         state.novel.take();
+        #[cfg(mobile)]
+        state.spoken.take();
         if BUILT_FOR_TOUCH {
             rest_soon(ctx);
         }
@@ -1094,8 +1098,16 @@ fn play_from(ctx: &Rc<Context>, ui: &AppWindow, book: Arc<Book>, cursor: Cursor)
     let data = ui.global::<TtsData>();
 
     data.set_queued(false);
+
+    #[cfg(mobile)]
+    let shown = state.lock_screen.take();
+
     stop(state, &data);
+    #[cfg(mobile)]
+    state.lock_screen.replace(shown);
     state.cursor.set(Some(cursor));
+    #[cfg(mobile)]
+    state.spoken.replace(Some(book.clone()));
     data.set_controls(true);
     data.set_playing(true);
     data.set_preparing(true);
@@ -1167,6 +1179,8 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                 return;
             }
             if !preview && let Some(ui) = ctx.ui.upgrade() {
+                #[cfg(mobile)]
+                lock_screen::follow(&ctx, &ui, mark.cursor);
                 ctx.read_aloud.cursor.set(Some(mark.cursor));
                 mark_word(&ui, mark);
             }

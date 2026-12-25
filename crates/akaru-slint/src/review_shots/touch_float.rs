@@ -51,7 +51,8 @@ fn the_page_says_where_the_film_is(upright: PhysicalSize, laid: PhysicalSize) {
     open_series(&live);
     play(&live, 0);
 
-    let video = live.ui.global::<VideoData>();
+    let ui = live.ui.clone_strong();
+    let video = ui.global::<VideoData>();
     let asked = Rc::new(Cell::new(0));
 
     video.on_toggle_pip({

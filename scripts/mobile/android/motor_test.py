@@ -21,16 +21,6 @@ class MotorTest(StageTest):
         self.device.shell(f"settings put system {SETTING} {int(move)}")
 
     @property
-    def progress(self):
-        times = [
-            int(minutes) * 60 + int(seconds)
-            for thing in self.things
-            for minutes, seconds in re.findall(r"^(\d+):(\d\d)$", thing.name)
-        ]
-
-        return times[0] / times[-1] if len(times) > 1 else -1
-
-    @property
     def moves(self):
         words = self.device.shell("dumpsys vibrator_manager").partition("Recent vibrations:")[2]
         lines = words.partition("Aggregated")[0].splitlines()

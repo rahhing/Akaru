@@ -1,4 +1,11 @@
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
+
 use super::{DeviceError, DeviceVoice, Grade};
+
+const ASK_AGAIN: Duration = Duration::from_millis(200);
 
 const SIXTEEN_BITS: i32 = 2;
 const EIGHT_BITS: i32 = 3;
@@ -7,6 +14,22 @@ const FLOATS: i32 = 4;
 const FAIR: i32 = 300;
 const HIGH: i32 = 400;
 const VERY_HIGH: i32 = 500;
+
+pub fn voices_once_loaded(
+    patience: Duration,
+    ask: impl Fn() -> Result<Vec<DeviceVoice>, DeviceError>,
+) -> Result<Vec<DeviceVoice>, DeviceError> {
+    let begun = Instant::now();
+
+    loop {
+        let voices = ask()?;
+
+        if voices.iter().any(DeviceVoice::is_usable) || begun.elapsed() >= patience {
+            return Ok(voices);
+        }
+        thread::sleep(ASK_AGAIN);
+    }
+}
 
 pub fn sound_from_android(
     format: i32,

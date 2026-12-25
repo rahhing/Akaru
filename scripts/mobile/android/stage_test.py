@@ -8,7 +8,8 @@ from device import APP, Frame
 from finger_test import FingerTest
 
 EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
-TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
+ASKS_ABOUT_NOTIFICATIONS = 33
+ALLOW, REFUSE = "Allow", "Don’t allow"
 SHARED = f"/sdcard/Android/data/{APP}/files"
 TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 
@@ -95,6 +96,48 @@ class StageTest(FingerTest):
         self.wait_until_keyboard_leaves()
         self.rest(0.4)
 
+    @property
+    def has_wifi(self):
+        networks = self.device.shell("dumpsys connectivity | grep NetworkAgentInfo")
+
+        return bool(re.search(r"WIFI\S*( |, state: )CONNECTED", networks))
+
+    def allow_mobile_data(self):
+        if self.has_wifi:
+            return
+
+        self.wait("Use mobile data")
+        self.rest(0.6)
+        self.keep("mobile data")
+        self.press("Use mobile data")
+        self.wait_until_gone("Use mobile data")
+
+    def frame_in(self, package, name):
+        return next(
+            (
+                thing["frame"]
+                for thing in self.device.ask(do="look")["things"]
+                if package in thing["package"] and name in (thing["name"], thing["value"])
+            ),
+            None,
+        )
+
+    def press_in(self, package, name):
+        x, y, width, height = self.until(name, lambda: self.frame_in(package, name))
+
+        self.device.shell(f"input tap {x + width / 2:.0f} {y + height / 2:.0f}")
+
+    def answer(self, answer):
+        self.until("the question", lambda: self.frame_in("permission", answer))
+        self.rest(0.6)
+        self.keep("question")
+        self.press_in("permission", answer)
+        self.until("the answer", lambda: not self.frame_in("permission", answer))
+
+    def allow_notifications(self):
+        if int(self.device.shell("getprop ro.build.version.sdk")) >= ASKS_ABOUT_NOTIFICATIONS:
+            self.answer(ALLOW)
+
     def connect_anilist(self):
         self.go_to("Settings")
         self.press("Accounts and sharing")
@@ -159,19 +202,6 @@ class StageTest(FingerTest):
         self.wait_until_gone("Where to start")
         self.rest(1)
 
-    def connect_anilist(self):
-        self.go_to("Settings")
-        self.press("Accounts and sharing")
-        self.press("Profiles and accounts, Manage")
-        self.wait("Media servers")
-        self.rest(0.8)
-        self.press("Paste a token instead")
-        self.write(TOKEN, "Token")
-        self.press("Sign in")
-        self.wait("Sign out")
-        self.wait_until_keyboard_leaves()
-        self.rest(0.6)
-
     @staticmethod
     def name_of(episode):
         return f"Episode {episode + 1}, {EPISODES[episode]}"
@@ -228,15 +258,30 @@ class StageTest(FingerTest):
 
         return Frame(width * 0.2, middle - film / 2, width * 0.6, film)
 
-    def see_film(self):
+    def see_film(self, place=None):
+        place = place or self.film_place
+
         def is_lit():
-            before = self.look(self.film_place)
+            before = self.look(place)
             self.rest(0.5)
-            after = self.look(self.film_place)
+            after = self.look(place)
 
             return max(after) > 60 and self.difference(before, after) > 0.3
 
         self.until("a moving picture", is_lit, 20)
+
+    @property
+    def small_window(self):
+        windows = re.split(r"(?=RootTask id|Stack id)", self.device.shell("am stack list"))
+        window = next((words for words in windows if "=pinned" in words and APP in words), "")
+        edges = re.search(r"bounds=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", window)
+
+        if not edges:
+            return None
+
+        left, top, right, bottom = (int(edge) / self.device.density for edge in edges.groups())
+
+        return Frame(left, top, right - left, bottom - top)
 
     def wait_for_next(self, episode):
         def plays():

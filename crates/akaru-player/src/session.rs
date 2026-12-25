@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 use crate::window::WindowOutput;
 use crate::{
     command::{
@@ -211,7 +211,7 @@ impl PlayerSession {
         }
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub fn window_output(&self) -> WindowOutput {
         WindowOutput::new(Arc::clone(&self.core))
     }
