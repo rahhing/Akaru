@@ -282,12 +282,15 @@ class FilmTest(SmallWindow):
 
     def test_a_dark_screen_pauses_the_small_window(self):
         self.watch()
-        self.leave_for_small()
+        small = self.leave_for_small()
         self.device.shell(f"input keyevent {SLEEP}")
         self.until("the pause", lambda: not self.plays, 4)
         self.device.shell(f"input keyevent {WAKE}; wm dismiss-keyguard")
         self.rest(A_BLINK)
         self.assertFalse(self.plays)
+        self.press_small("Play")
+        self.until("the film to go on", lambda: self.plays, 6)
+        self.see_small_film(small)
 
     def test_the_app_switcher_leads_to_the_small_window(self):
         self.watch()
