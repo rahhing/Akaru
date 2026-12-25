@@ -71,7 +71,7 @@ component ThumbTab inherits Rectangle {
         transform-scale: 1 + root.raised * 0.07;
         width: parent.width;
         text: root.item.label;
-        font-size: 16px;
+        font-size: Form.narrow ? 14px : 16px;
         rest: 0.62;
         lit: root.lit;
         near: touch.pressed;

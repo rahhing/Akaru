@@ -14,7 +14,7 @@ window size and the safe edges; everything else is derived.
 | `touch` | Akaru was built for a phone or tablet, or started with `--touch` |
 | `phone` | touch, and the window is upright, narrower than 700 px or lower than 500 px |
 | `slim` | a phone form narrower than 600 px |
-| `narrow` | a slim form narrower than 380 px: small iPhones and many Android phones. Rows of buttons use shorter words or a sign there |
+| `narrow` | a slim form narrower than 380 px: small iPhones and many Android phones. Rows of buttons use shorter words or a sign there, and the words in the bar of Cinema are smaller |
 | `pocket` | a phone in the hand, upright (`slim`) or on its side (`sideways`) |
 | `roomy` | a phone form at least 600 px in both directions: an upright tablet |
 | `sideways` | a phone form lying on its side |
