@@ -17,6 +17,7 @@ test -f "$libmpv/libmpv.so"
 
 oldest=28
 newest=35
+described_by=36
 profile="${AKARU_PROFILE:-release}"
 target="${AKARU_TARGET:-aarch64-linux-android}"
 features="${AKARU_FEATURES:-}"
@@ -38,12 +39,19 @@ first() {
 }
 
 platform="$ANDROID_HOME/platforms/android-$newest/android.jar"
+description="$ANDROID_HOME/platforms/android-$described_by/android.jar"
 tools="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
 clang="$(first "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)"
 name="${target//-/_}"
 version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)"
 
-test -f "$platform"
+for needed in "$platform" "$description"; do
+    if [[ ! -f "$needed" ]]; then
+        printf 'Missing: %s\nInstall it with: sdkmanager "platforms;%s"\n' \
+            "$needed" "$(basename -- "$(dirname -- "$needed")")" >&2
+        exit 2
+    fi
+done
 test -x "$tools/aapt2"
 test -x "$clang/$target$oldest-clang"
 
@@ -70,7 +78,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/apk/lib/$abi" "$work/classes" "$work/names"
 
 "$tools/aapt2" compile --dir packaging/android/res -o "$work/res.zip"
-"$tools/aapt2" link -o "$work/unaligned.apk" -I "$platform" \
+"$tools/aapt2" link -o "$work/unaligned.apk" -I "$description" \
     --manifest packaging/android/AndroidManifest.xml --java "$work/names" \
     --min-sdk-version "$oldest" --target-sdk-version "$newest" \
     --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
