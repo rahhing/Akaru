@@ -19,6 +19,7 @@ export component BigTypeControls inherits ControlsLayout {
     animate listed { duration: VideoData.episodes-open ? Motion.exit : Motion.base; easing: Tokens.ease-calm; }
     side: root.width < 1200px ? 28px : 52px;
     floor: root.bottom + root.hit + root.line + 14px;
+    title-above-floor: root.headline * 1.25 + 28px;
     holding: back.hovered || controls.has-hover;
 
     Rectangle {

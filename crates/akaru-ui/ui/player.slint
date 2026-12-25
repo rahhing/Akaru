@@ -78,8 +78,13 @@ export component PlayerPage inherits Rectangle {
         - list.presence * (root.list-width + root.margin - PlayerStage.side + (root.shrinks ? 56px : 16px));
     property <length> over: root.shown && root.full ? PlayerStage.ceiling : 28px;
     property <length> lowest: min(root.height - PlayerStage.floor, root.frame.y + root.frame.height - root.shrink * 20px);
-    property <length> covered: root.shown && root.full && !root.shrinks ? PlayerStage.floor : 0px;
-    property <float> lifted: root.covered / max(1px, root.height);
+    property <length> action-gap: 6px;
+    property <length> action-foot: (root.shrinks ? 20px : PlayerStage.floor) + root.action-gap;
+    property <length> covered: VideoData.small-window ? 0px : max(
+        root.shown && root.full && !root.shrinks ? PlayerStage.floor + PlayerStage.title-above-floor : 0px,
+        root.skip-open ? root.action-foot + skip.height : 0px,
+        root.next-open ? root.action-foot + next.height : 0px);
+    property <float> lifted: root.covered / max(1px, root.shrinks ? root.small-height : root.height);
 
     animate shrink { duration: Motion.enter; easing: Tokens.ease-calm; }
     animate over { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -347,7 +352,7 @@ export component PlayerPage inherits Rectangle {
             visible: root.skip-presence > 0;
             opacity: root.skip-presence;
             x: root.right-edge - self.width + (1 - root.skip-presence) * (Motion.on ? 24px : 0px);
-            y: root.lowest - self.height - 6px;
+            y: root.lowest - self.height - root.action-gap;
             width: self.min-width;
             label: root.skip-words;
             primary: true;
@@ -360,7 +365,7 @@ export component PlayerPage inherits Rectangle {
             presence: root.next-presence;
             opacity: root.next-presence;
             x: root.right-edge - self.width + (1 - root.next-presence) * (Motion.on ? 24px : 0px);
-            y: max(4px, root.lowest - self.height - 6px);
+            y: max(4px, root.lowest - self.height - root.action-gap);
             width: clamp(root.width - 32px, 0px, 432px);
         }
 

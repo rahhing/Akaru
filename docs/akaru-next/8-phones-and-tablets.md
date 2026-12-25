@@ -144,10 +144,12 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.
-- With the phone or tablet on its side the subtitles stand above the bar of the controls while it
-  shows, and lower again when it goes. The page tells which share of its height the bar covers
-  (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the controls lie
-  below the picture, so the subtitles stay where they are, and so they do on a PC.
+- The subtitles stand above everything Akaru shows at the foot of the film, and lower again when it
+  goes: the bar of the controls, the large title of "Big type", "Skip intro", the card "Up next" and
+  "Unlock the controls". The page tells which share of the film is covered
+  (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the controls and
+  the card lie below the film, so only "Skip intro" lifts the subtitles there. In the small window of
+  the system nothing covers the film, and on a PC the subtitles stay where they are.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
 - Turning the device keeps what is open, the page of a manga, the paragraph of a book and the titles

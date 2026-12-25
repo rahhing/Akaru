@@ -29,10 +29,10 @@ use crate::{
     HomeRail, LibraryData, LinkData, LinkFileRow, ListRow, ListSection, MangaImage,
     MangaReaderData, MenuRow, MetadataData, MusicCardData, MusicData, MusicMode, MyListsData,
     NavState, Navigation, NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace,
-    PlaybackFailure, PlayerStyle, Poster, ProfilesData, RewatchData, SafeEdges, ScheduleData,
-    SearchChip, SearchData, SearchMode, SelectMenu, SettingsData, ShellLayout, SignInData,
-    SignInStep, SpotlightCover, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
-    form,
+    PlaybackFailure, PlayerStyle, PlayerTouch, Poster, ProfilesData, RewatchData, SafeEdges,
+    ScheduleData, SearchChip, SearchData, SearchMode, SelectMenu, SettingsData, ShellLayout,
+    SignInData, SignInStep, SpotlightCover, SpotlightData, Styles, TitleData, TitleMenu, VideoData,
+    appearance, form,
     navigation::Page,
     pages::search::query_page,
     screenshot::Pump,
@@ -1716,19 +1716,65 @@ fn a_film_on_a_phone_offers_no_next_episode() {
     assert!(walk.named("Forward 10 seconds").is_some());
 }
 
+const UNUSED_ROOM: f32 = 100.0;
+
+struct SubtitlePlace {
+    picture: Cell<LogicalRect>,
+    lifted: Cell<f32>,
+}
+
+impl SubtitlePlace {
+    fn of(walk: &Walk) -> Rc<Self> {
+        let place = Rc::new(Self {
+            picture: Cell::default(),
+            lifted: Cell::new(1.0),
+        });
+        let video = walk.ui.global::<VideoData>();
+        let framed = place.clone();
+        let told = place.clone();
+
+        video.on_video_frame_changed(move |x, y, width, height, _| {
+            framed.picture.set(LogicalRect::new(
+                LogicalPoint::new(x, y),
+                LogicalSize::new(width, height),
+            ));
+        });
+        video.on_subtitles_lifted(move |share| told.lifted.set(share));
+
+        place
+    }
+
+    fn end(&self) -> f32 {
+        let picture = self.picture.get();
+
+        picture.min_y() + picture.height() * (1.0 - self.lifted.get())
+    }
+
+    fn stands_above(&self, top: f32, what: &str) {
+        let end = self.end();
+
+        assert!(end <= top, "{what} begins at {top}, the words end at {end}");
+        assert!(
+            end > top - UNUSED_ROOM,
+            "{what} begins at {top}, the words end far above at {end}"
+        );
+    }
+}
+
 fn subtitles_make_room(size: PhysicalSize, upright: PhysicalSize) {
     let mut walk = Walk::new(size);
-    let lifted = Rc::new(Cell::new(1.0_f32));
+
+    let place = SubtitlePlace::of(&walk);
 
     walk.settle();
 
     {
         let video = walk.ui.global::<VideoData>();
-        let told = lifted.clone();
 
-        video.on_subtitles_lifted(move |share| told.set(share));
         video.set_can_seek(true);
         video.set_time_total("24:00".into());
+        video.set_series_title("Harbour Lights".into());
+        video.set_episode_title("Opening Signal".into());
     }
 
     walk.ui.set_page(PageKind::Player);
@@ -1740,37 +1786,100 @@ fn subtitles_make_room(size: PhysicalSize, upright: PhysicalSize) {
         PlayerStyle::BigType,
     ] {
         let video = walk.ui.global::<VideoData>();
+        let middle = walk.size.height as f32 / 2.0;
 
         video.set_style(style);
         video.set_controls_visible(true);
         walk.wait(Duration::from_millis(600));
+        walk.take("subtitles", &format!("{style:?}-controls"));
 
-        let height = walk.size.height as f32;
-        let end_of_the_words = height * (1.0 - lifted.get());
         let top_of_the_bar = clickables(&every_item(&walk.ui))
             .iter()
-            .map(|clickable| clickable.rect.min_y())
-            .chain(walk.words("24:00").map(|time| time.min_y()))
-            .filter(|top| *top > height / 2.0)
+            .map(|clickable| clickable.rect)
+            .chain(
+                ["24:00", "Harbour Lights", "Opening Signal"]
+                    .iter()
+                    .filter_map(|words| walk.words(words)),
+            )
+            .map(|rect| rect.min_y())
+            .filter(|top| *top > middle)
             .min_by(f32::total_cmp)
             .unwrap();
 
-        assert!(
-            end_of_the_words < top_of_the_bar,
-            "{style:?}: {end_of_the_words} {top_of_the_bar}"
-        );
+        place.stands_above(top_of_the_bar, &format!("the bar of {style:?}"));
 
-        video.set_controls_visible(false);
+        for visible in [true, false] {
+            let names = format!("{style:?} with controls {visible}");
+
+            video.set_controls_visible(visible);
+            video.set_skip_label("Skip intro".into());
+            walk.wait(Duration::from_millis(600));
+            walk.take("subtitles", &format!("{style:?}-skip-{visible}"));
+
+            let skip = walk.named("Skip intro").unwrap();
+
+            assert!(place.end() <= skip.min_y(), "{names}: {skip:?}");
+
+            video.set_skip_label("".into());
+            video.set_up_next("Episode 2".into());
+            video.set_next_title("Second Signal".into());
+            walk.wait(Duration::from_millis(600));
+            walk.take("subtitles", &format!("{style:?}-next-{visible}"));
+
+            let next = walk.words("Up next").unwrap();
+
+            assert!(place.end() <= next.min_y(), "{names}: {next:?}");
+
+            video.set_up_next("".into());
+            video.set_next_title("".into());
+            walk.wait(Duration::from_millis(600));
+        }
+
+        assert_eq!(place.lifted.get(), 0.0, "{style:?}");
+    }
+
+    if walk.ui.global::<Form>().get_phone() {
+        walk.ui.global::<PlayerTouch>().set_locked(true);
         walk.wait(Duration::from_millis(600));
+        walk.take("subtitles", "locked");
 
-        assert_eq!(lifted.get(), 0.0, "{style:?}");
+        let unlock = walk.named("Unlock the controls").unwrap();
+
+        place.stands_above(unlock.min_y(), "the button that unlocks");
+
+        walk.wait(Duration::from_millis(3200));
+
+        assert_eq!(place.lifted.get(), 0.0);
+
+        walk.ui.global::<PlayerTouch>().set_locked(false);
     }
 
     walk.ui.global::<VideoData>().set_controls_visible(true);
     walk.turn(upright);
     walk.wait(Duration::from_millis(600));
 
-    assert_eq!(lifted.get(), 0.0);
+    assert_eq!(place.lifted.get(), 0.0);
+
+    walk.ui
+        .global::<VideoData>()
+        .set_skip_label("Skip intro".into());
+    walk.wait(Duration::from_millis(600));
+    walk.take("subtitles", "skip");
+
+    let skip = walk.named("Skip intro").unwrap();
+
+    assert!(place.picture.get().contains(skip.center()));
+
+    place.stands_above(skip.min_y(), "the button that skips");
+
+    let lifted = place.lifted.get();
+
+    for is_small in [true, false] {
+        walk.ui.global::<VideoData>().set_small_window(is_small);
+        walk.wait(Duration::from_millis(600));
+
+        assert_eq!(place.lifted.get(), if is_small { 0.0 } else { lifted });
+    }
 }
 
 #[test]

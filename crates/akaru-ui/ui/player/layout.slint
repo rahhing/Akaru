@@ -9,6 +9,7 @@ export component ControlsLayout inherits Rectangle {
     in property <float> titled;
     in property <length> side: 28px;
     in property <length> floor;
+    in property <length> title-above-floor;
     in property <length> ceiling: 84px;
     in property <bool> holding;
     out property <length> lift: (1 - root.presence) * Motion.rise;
@@ -16,6 +17,7 @@ export component ControlsLayout inherits Rectangle {
     function measure() {
         PlayerStage.side = root.side;
         PlayerStage.floor = root.floor;
+        PlayerStage.title-above-floor = root.title-above-floor;
         PlayerStage.ceiling = root.ceiling;
         PlayerStage.held = root.holding;
     }
@@ -23,6 +25,7 @@ export component ControlsLayout inherits Rectangle {
     init => { root.measure(); }
     changed side => { root.measure(); }
     changed floor => { root.measure(); }
+    changed title-above-floor => { root.measure(); }
     changed ceiling => { root.measure(); }
     changed holding => { root.measure(); }
 }

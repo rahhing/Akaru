@@ -285,11 +285,13 @@ component LockButton inherits GlyphButton {
 }
 
 component LockedScreen inherits Rectangle {
-    property <float> offered: 0;
+    in property <length> foot;
+    in property <length> button-height;
+    property <float> offered: PlayerTouch.offers-to-unlock ? 1 : 0;
     property <int> asked: PlayerTouch.asked-to-unlock;
 
     function offer() {
-        root.offered = 1;
+        PlayerTouch.offers-to-unlock = true;
         fading.running = true;
         fading.restart();
     }
@@ -305,7 +307,7 @@ component LockedScreen inherits Rectangle {
         running: false;
         triggered => {
             self.running = false;
-            root.offered = 0;
+            PlayerTouch.offers-to-unlock = false;
         }
     }
 
@@ -319,12 +321,15 @@ component LockedScreen inherits Rectangle {
     if root.offered > 0: PillButton {
         opacity: root.offered;
         x: (parent.width - self.width) / 2;
-        y: parent.height - self.height - max(24px, Form.safe.bottom);
+        y: parent.height - self.height - root.foot;
         width: self.min-width;
-        height: 48px;
+        height: root.button-height;
         label: "Unlock the controls";
         primary: true;
-        clicked => { PlayerTouch.locked = false; }
+        clicked => {
+            PlayerTouch.locked = false;
+            PlayerTouch.offers-to-unlock = false;
+        }
     }
 }
 
@@ -533,10 +538,20 @@ export component PhonePlayerPage inherits Rectangle {
     property <string> skip-label: VideoData.skip-label;
     property <length> foot: max(12px, Form.safe.bottom);
     property <length> bar: VideoData.style == PlayerStyle.big-type && VideoData.up-next == "" ? 120px : 54px;
-    property <length> covered: root.controlled ? root.foot + root.bar : 0px;
-    property <float> lifted: root.covered / max(1px, root.height);
-    property <length> action-end: root.upright ? root.picture-top + root.picture-height - 12px
-        : root.height - root.foot - (root.controlled ? root.bar : 0px) - 12px;
+    property <length> bar-and-title: VideoData.style == PlayerStyle.big-type ? 134px : 54px;
+    property <length> button-height: 44px;
+    property <length> offer-height: 157px;
+    property <length> unlock-height: 48px;
+    property <length> unlock-foot: max(24px, Form.safe.bottom);
+    property <bool> offers-next: VideoData.up-next != "" && !root.menu-open;
+    property <length> action-foot: root.upright ? 12px : root.foot + (root.controlled ? root.bar : 0px) + 12px;
+    property <length> action-end: root.picture-top + root.picture-height - root.action-foot;
+    property <length> covered: VideoData.small-window ? 0px : max(
+        root.controlled ? root.foot + root.bar-and-title : 0px,
+        root.skippable ? root.action-foot + root.button-height : 0px,
+        root.offers-next && !root.upright ? root.action-foot + root.offer-height : 0px,
+        PlayerTouch.locked && PlayerTouch.offers-to-unlock ? root.unlock-foot + root.unlock-height : 0px);
+    property <float> lifted: root.covered / max(1px, root.picture-height);
     property <length> right-edge: root.width - (root.upright ? 12px : max(20px, Form.safe.right));
     property <bool> pressed: PlayerStage.pressed;
     property <bool> seen: Motion.seen;
@@ -695,13 +710,13 @@ export component PhonePlayerPage inherits Rectangle {
         x: root.right-edge - self.width - self.beside-the-signs * 180px;
         y: root.action-end - self.height + self.beside-the-signs * 68px;
         width: self.min-width;
-        height: 44px;
+        height: root.button-height;
         label: root.skip-words;
         primary: true;
         clicked => { if root.skippable { VideoData.skip-marker(); } }
     }
 
-    next := Presence { open: VideoData.up-next != "" && !root.menu-open; }
+    next := Presence { open: root.offers-next; }
     if next.mounted: UpNextCard {
         slot: 4;
         presence: next.amount;
@@ -824,5 +839,8 @@ export component PhonePlayerPage inherits Rectangle {
         room: root.width - 32px;
     }
 
-    if PlayerTouch.locked: LockedScreen { }
+    if PlayerTouch.locked: LockedScreen {
+        foot: root.unlock-foot;
+        button-height: root.unlock-height;
+    }
 }
