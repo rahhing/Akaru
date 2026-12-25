@@ -23,10 +23,10 @@ use crate::{AppWindow, VideoData};
 
 const SHARE: f64 = 0.25;
 const MIN_WIDTH: f64 = 320.0;
-const MAX_WIDTH: f64 = 640.0;
+pub(super) const MAX_WIDTH: f64 = 640.0;
 const FLOOR: (f64, f64) = (200.0, 112.0);
-const MARGIN_RIGHT: f64 = 24.0;
-const MARGIN_BOTTOM: f64 = 72.0;
+pub(super) const MARGIN_RIGHT: f64 = 24.0;
+pub(super) const MARGIN_BOTTOM: f64 = 72.0;
 const DEADLINE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy)]
@@ -41,6 +41,8 @@ pub(in crate::pages::player) struct Compact {
     phase: Cell<Phase>,
     aspect: Cell<f64>,
     last: Cell<PhysicalSize<u32>>,
+    #[cfg(target_os = "linux")]
+    prepared: Cell<bool>,
     queued: Cell<bool>,
     deadline: Timer,
     controller: Weak<PlayerController>,
@@ -71,6 +73,8 @@ impl Compact {
             phase: Cell::new(Phase::Windowing),
             aspect: Cell::new(aspect),
             last: Cell::default(),
+            #[cfg(target_os = "linux")]
+            prepared: Cell::default(),
             queued: Cell::default(),
             deadline: Timer::default(),
             controller,
@@ -137,6 +141,26 @@ impl Compact {
                 ui.window().set_maximized(false);
             }
             Action::Shrink => {
+                #[cfg(target_os = "linux")]
+                if !self.prepared.replace(true)
+                    && ui.window().with_winit_window(super::kwin::available) == Some(true)
+                    && let Some(controller) = self.controller.upgrade()
+                {
+                    let weak = Rc::downgrade(self);
+                    let window = ui.as_weak();
+
+                    self.phase.set(Phase::Preparing);
+                    controller.ctx.spawn(super::kwin::prepare(), move |_| {
+                        if let (Some(compact), Some(ui)) = (weak.upgrade(), window.upgrade())
+                            && compact.phase.get() == Phase::Preparing
+                        {
+                            compact.phase.set(Phase::Windowing);
+                            compact.advance(&ui, false);
+                        }
+                    });
+                    return;
+                }
+
                 let Some((target, position)) = ui.window().with_winit_window(|window| {
                     let monitor = window
                         .current_monitor()

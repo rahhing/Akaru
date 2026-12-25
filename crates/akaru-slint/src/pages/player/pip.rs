@@ -4,6 +4,8 @@ use std::{rc::Rc, time::Duration};
 use akaru_player::PlayerSnapshot;
 
 mod compact;
+#[cfg(target_os = "linux")]
+mod kwin;
 #[cfg(target_os = "macos")]
 mod macos;
 mod transition;

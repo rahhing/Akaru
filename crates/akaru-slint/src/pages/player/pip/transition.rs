@@ -5,6 +5,8 @@ use super::super::WindowMode;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Phase {
     Windowing,
+    #[cfg(target_os = "linux")]
+    Preparing,
     Shrinking(PhysicalSize<u32>),
     Playing,
     Restoring(PhysicalSize<u32>),
@@ -32,6 +34,8 @@ impl Phase {
     ) -> Action {
         match self {
             Self::Windowing if !mode.fullscreen && !mode.maximized => Action::Shrink,
+            #[cfg(target_os = "linux")]
+            Self::Preparing if expired => Action::Cancel,
             Self::Windowing if expired => Action::Cancel,
             Self::Windowing if !mode.fullscreen => Action::Unmaximize,
             Self::Shrinking(target)
