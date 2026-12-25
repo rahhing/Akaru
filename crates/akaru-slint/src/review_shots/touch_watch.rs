@@ -1,10 +1,14 @@
-use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 use akaru_stage::{
     Service,
     words::{EPISODES, PASSWORD, SERIES, USER},
 };
-use i_slint_core::{input::TouchPhase, lengths::LogicalPoint};
+use akaru_ui::EdgeGrip;
+use i_slint_core::{
+    input::TouchPhase,
+    lengths::{LogicalPoint, LogicalRect, LogicalSize},
+};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
@@ -184,9 +188,33 @@ fn plays_faster(live: &Live) {
     assert_eq!(live.containing("Speed"), "Speed 1.5×");
 }
 
+fn watch_the_edge(live: &Live) -> Rc<Cell<LogicalRect>> {
+    let held = Rc::new(Cell::new(LogicalRect::default()));
+    let grip = live.ui.global::<EdgeGrip>();
+
+    grip.on_hold({
+        let held = Rc::clone(&held);
+
+        move |x, y, width, height| {
+            held.set(LogicalRect::new(
+                LogicalPoint::new(x, y),
+                LogicalSize::new(width, height),
+            ));
+        }
+    });
+    grip.on_let_go({
+        let held = Rc::clone(&held);
+
+        move || held.set(LogicalRect::default())
+    });
+
+    held
+}
+
 fn watches_an_episode(size: PhysicalSize) {
     let live = Live::new(size);
     let video = live.ui.global::<VideoData>();
+    let held = watch_the_edge(&live);
     let outside = bare_place(&live);
     let subtitles = if live.lies() {
         "Audio and subtitles"
@@ -214,6 +242,8 @@ fn watches_an_episode(size: PhysicalSize) {
 
     let line = live.placed_named("Seek").unwrap();
     let share = |at: f32| LogicalPoint::new(line.min_x() + line.width() * at, line.center().y);
+
+    assert!(held.get().contains(share(0.0)), "{:?}", held.get());
 
     live.drag(share(video.get_progress()), line.width() * 0.3, 0.0);
     live.until("the new place", || {
@@ -276,6 +306,7 @@ fn watches_an_episode(size: PhysicalSize) {
     live.until("the title page again", || {
         live.ui.get_page() == PageKind::Title
     });
+    live.until("the free edge", || held.get().is_empty());
     live.session
         .runtime
         .block_on(live.session.router.flush_reports());

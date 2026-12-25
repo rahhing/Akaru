@@ -1,7 +1,9 @@
 import { Theme } from "../generated/theme.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { SeekSegment } from "../data.slint";
+import { Form } from "../form.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
+import { EdgeHold } from "../phone/edge.slint";
 import { Icon } from "../components/basics.slint";
 import { GlowIcon } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
@@ -233,6 +235,8 @@ export component SeekLine inherits Rectangle {
     }
 
     animate track { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if Form.touch && root.previews: EdgeHold { }
 
     if VideoData.segments.length == 0: SeekTrack {
         y: (root.height - self.height) / 2;

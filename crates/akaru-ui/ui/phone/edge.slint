@@ -10,3 +10,23 @@ export component EdgeBack inherits TouchArea {
         }
     }
 }
+
+export global EdgeGrip {
+    callback hold(length, length, length, length);
+    callback let-go();
+}
+
+export component EdgeHold inherits Rectangle {
+    in property <bool> active: true;
+    property <Point> origin: self.absolute-position;
+
+    function tell() {
+        if root.active { EdgeGrip.hold(root.origin.x, root.origin.y, root.width, root.height); }
+        else { EdgeGrip.let-go(); }
+    }
+
+    init => { root.tell(); }
+    changed origin => { root.tell(); }
+    changed width => { root.tell(); }
+    changed active => { root.tell(); }
+}

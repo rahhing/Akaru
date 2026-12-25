@@ -1,5 +1,6 @@
 package app.akaru.mobile;
 
+import android.annotation.TargetApi;
 import android.app.NativeActivity;
 import android.app.PictureInPictureUiState;
 import android.content.ActivityNotFoundException;
@@ -22,6 +23,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
 import dev.slint.android.SlintAndroidJavaHelper;
+import java.util.List;
 import java.util.Set;
 
 public final class AkaruActivity extends NativeActivity {
@@ -180,6 +182,23 @@ public final class AkaruActivity extends NativeActivity {
 
     void forgetFilm() {
         smallWindow.forget();
+    }
+
+    void holdTheEdge(int[] place) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+
+        Rect held = new Rect(place[0], place[1], place[2], place[3]);
+
+        runOnUiThread(() -> keepFromBack(held));
+    }
+
+    @TargetApi(Build.VERSION_CODES.Q)
+    private void keepFromBack(Rect held) {
+        if (getWindow().getDecorView().isAttachedToWindow()) {
+            getWindow().setSystemGestureExclusionRects(held.isEmpty() ? List.of() : List.of(held));
+        }
     }
 
     void openSmallWindow() {

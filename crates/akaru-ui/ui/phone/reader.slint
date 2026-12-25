@@ -2,6 +2,7 @@ import { Form } from "../form.slint";
 import { ReaderScrubber } from "../components/reader-scrubber.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { EdgeHold } from "edge.slint";
 import { ThumbSign } from "parts.slint";
 
 export global ReaderRoom {
@@ -35,6 +36,12 @@ export component ReaderDock inherits Rectangle {
     background: Theme.background.with-alpha(0.94);
 
     TouchArea { }
+
+    if root.count > 1 || root.read < 0: EdgeHold {
+        y: 0px;
+        height: ReaderRoom.scrubber;
+        active: root.shown;
+    }
 
     HorizontalLayout {
         x: Form.margin;

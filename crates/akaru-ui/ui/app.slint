@@ -79,7 +79,8 @@ import { GridMetrics } from "components/grid.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerFact, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
-import { EdgeBack } from "phone/edge.slint";
+import { EdgeBack, EdgeGrip } from "phone/edge.slint";
+export { EdgeGrip }
 import { ClockShade } from "phone/parts.slint";
 import { PhonePlayerPage } from "phone/player.slint";
 import { Motor, MotorTap } from "motor.slint";
@@ -261,6 +262,8 @@ export component AppWindow inherits Window {
     changed phone => { Form.changed-form(); }
     property <bool> bars: root.page != PageKind.player || root.trailer-sheet || (Form.phone && !Form.sideways && !VideoData.fullscreen);
     changed bars => { Form.bars-changed(root.bars); }
+    property <bool> has-a-line: root.page == PageKind.player || root.page == PageKind.manga-reader || root.page == PageKind.book-reader;
+    changed has-a-line => { if !root.has-a-line { EdgeGrip.let-go(); } }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
         || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && (NovelsData.entry || NovelsData.grid)) || root.shown-page == PageKind.books
         || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts
