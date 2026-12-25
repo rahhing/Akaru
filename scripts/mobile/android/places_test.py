@@ -137,6 +137,7 @@ class WritingTest(FingerTest):
         self.reach("Requests, Manage", across=0.7 if self.is_tablet else 0.5)
         self.press("Requests, Manage")
         self.tap_field("Server address")
+        self.rest(1)
         self.tap_out("jellyfin ")
         self.until(
             "the word as it was written",
