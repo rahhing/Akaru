@@ -167,12 +167,12 @@ export component BooksPage inherits Rectangle {
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
-                        catalog-name := TextField { placeholder: Form.slim ? "Name" : "Catalog name"; }
-                        catalog-url := TextField { placeholder: Form.slim ? "Address (OPDS)" : "Catalog address (OPDS)"; horizontal-stretch: 2; }
+                        catalog-name := TextField { placeholder: Form.slim ? "Name" : "Catalog name"; accepted => { if Form.touch { catalog-url.activate(); } } }
+                        catalog-url := TextField { placeholder: Form.slim ? "Address (OPDS)" : "Catalog address (OPDS)"; horizontal-stretch: 2; accepted => { if Form.touch { username.activate(); } } }
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        username := TextField { placeholder: Form.slim ? "Username" : "Username (optional)"; }
+                        username := TextField { placeholder: Form.slim ? "Username" : "Username (optional)"; accepted => { if Form.touch { password.activate(); } } }
                         password := TextField { placeholder: Form.slim ? "Password" : "Password (optional)"; password: true; }
                         Button {
                             text: Form.slim ? "Add" : "Add catalog";

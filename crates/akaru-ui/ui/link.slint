@@ -278,8 +278,9 @@ component PairForm inherits VerticalLayout {
             label: "Invite address";
             placeholder: "Paste the invite address";
             text <=> LinkData.join-address;
+            accepted => { if Form.touch { join-code.activate(); } }
         }
-        TextField {
+        join-code := TextField {
             interactive: LinkData.open;
             label: "Pairing code";
             placeholder: "8 digits";
