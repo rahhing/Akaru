@@ -32,7 +32,7 @@ const DEADLINE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy)]
 struct Bounds {
-    size: PhysicalSize<u32>,
+    size: LogicalSize<f64>,
     position: Option<PhysicalPosition<i32>>,
 }
 
@@ -176,7 +176,7 @@ impl Compact {
         let Some((target, position)) = ui.window().with_winit_window(|window| {
             let monitor = window.current_monitor().map(work_area);
             let normal = Bounds {
-                size: window.inner_size(),
+                size: window.inner_size().to_logical(window.scale_factor()),
                 position: window.outer_position().ok(),
             };
 
@@ -212,9 +212,10 @@ impl Compact {
         };
         let drawn = ui.window().size();
         let size = PhysicalSize::new(drawn.width, drawn.height);
+        let scale = f64::from(ui.window().scale_factor());
         let data = ui.global::<VideoData>();
 
-        match self.phase.get().observe(current, size, expired) {
+        match self.phase.get().observe(current, size, scale, expired) {
             Action::Wait => {}
             Action::Unmaximize => {
                 self.phase.set(Phase::Unmaximizing);
@@ -251,12 +252,7 @@ impl Compact {
                     return;
                 }
 
-                let target = fit(
-                    size,
-                    self.last.get(),
-                    f64::from(ui.window().scale_factor()),
-                    self.aspect.get(),
-                );
+                let target = fit(size, self.last.get(), scale, self.aspect.get());
 
                 self.last.set(target);
                 if !near(size, target) {
@@ -303,7 +299,12 @@ impl Compact {
             ui.window().with_winit_window(|window| {
                 window.set_max_inner_size(None::<LogicalSize<f64>>);
             });
-            resize(ui, normal.size);
+            resize(
+                ui,
+                normal
+                    .size
+                    .to_physical(f64::from(ui.window().scale_factor())),
+            );
             if let Some(position) = normal.position {
                 ui.window()
                     .set_position(slint::PhysicalPosition::new(position.x, position.y));
