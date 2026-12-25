@@ -755,6 +755,9 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_ask` | asks Seerr for a season |
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |
+| `touch_rest` | leaves a paused film until it is let go and finds it again at its place, comes back sooner and finds it untouched, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
+| `touch_float` | puts a film into the small window and reads on the page behind it where the film is, upright and turned. The window in it is made up |
+| `touch_links` | opens `akaru://` links over whatever is open, meets a profile with a PIN, and gets an invite filled in and nothing more |
 | `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
 
 They take memory, so run a few at a time. Each starts a process of its own with no network but the
