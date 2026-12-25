@@ -62,8 +62,7 @@ fn opens_over_something_else(size: PhysicalSize) {
     live.rest();
     live.take("live", "link-over-a-title");
 
-    assert!(live.press_back());
-
+    live.press_named("Back");
     live.until("the title again", || {
         live.ui.get_page() == PageKind::Title && live.named("Back").is_some()
     });

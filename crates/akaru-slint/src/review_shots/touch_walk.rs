@@ -2134,9 +2134,13 @@ fn ways_back_missing(walk: &Walk, look: &str) -> Vec<String> {
         (Page::MangaTitle(A_MANGA), PageKind::MangaTitle),
         (Page::Books, PageKind::Books),
         (Page::Accounts, PageKind::Accounts),
+        (
+            Page::AutoDownloader(AutoDownloaderTab::Rules),
+            PageKind::AutoDownloader,
+        ),
     ]
     .into_iter()
-    .zip(PARTS_OF_A_TARGET)
+    .zip(PARTS_OF_A_TARGET.into_iter().cycle())
     {
         walk.open(page, kind);
 
@@ -2159,6 +2163,33 @@ fn ways_back_missing(walk: &Walk, look: &str) -> Vec<String> {
     }
 
     missing
+}
+
+fn leads_back_in_every_style(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let mut missing = Vec::new();
+
+    walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
+        missing.extend(ways_back_missing(&walk, style.key));
+    }
+
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn a_phone_leads_back_in_every_style() {
+    if runs_alone("a_phone_leads_back_in_every_style") {
+        leads_back_in_every_style(PHONE);
+    }
+}
+
+#[test]
+fn an_upright_tablet_leads_back_in_every_style() {
+    if runs_alone("an_upright_tablet_leads_back_in_every_style") {
+        leads_back_in_every_style(TABLET);
+    }
 }
 
 #[test]
