@@ -26,6 +26,11 @@ const REDIRECTS: usize = 5;
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 const MAX_RESOURCES: usize = 65_536;
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(20);
+const RETRY_AFTER: [Duration; 3] = [
+    Duration::from_millis(250),
+    Duration::from_millis(750),
+    Duration::from_secs(2),
+];
 
 pub struct StreamRelay {
     relay: Arc<Relay>,
@@ -264,6 +269,15 @@ impl Relay {
 
     async fn fetch(
         &self,
+        url: Url,
+        method: Method,
+        headers: &HeaderMap,
+    ) -> Result<reqwest::Response, StreamError> {
+        patiently(|| self.fetch_once(url.clone(), method.clone(), headers)).await
+    }
+
+    async fn fetch_once(
+        &self,
         mut url: Url,
         method: Method,
         headers: &HeaderMap,
@@ -355,6 +369,31 @@ impl Relay {
     fn manifest_uri(&self, base: &Url, uri: &str) -> Result<String, StreamError> {
         self.resource(base.join(uri).map_err(StreamError::Url)?, false)
     }
+}
+
+fn may_pass(answer: &Result<reqwest::Response, StreamError>) -> bool {
+    match answer {
+        Ok(response) => matches!(response.status().as_u16(), 429 | 500 | 502 | 503 | 504),
+        Err(StreamError::Fetch(error)) => !error.is_timeout() && !error.is_builder(),
+        Err(_) => false,
+    }
+}
+
+async fn patiently<Answer>(ask: impl Fn() -> Answer) -> Result<reqwest::Response, StreamError>
+where
+    Answer: Future<Output = Result<reqwest::Response, StreamError>>,
+{
+    for wait in RETRY_AFTER {
+        let answer = ask().await;
+
+        if !may_pass(&answer) {
+            return answer;
+        }
+
+        tokio::time::sleep(wait).await;
+    }
+
+    ask().await
 }
 
 fn server_client() -> Result<Client, StreamError> {
@@ -487,4 +526,45 @@ async fn stream(
     *response.headers_mut() = forwarded;
 
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    fn answer(status: StatusCode) -> Result<reqwest::Response, StreamError> {
+        let mut response = axum::http::Response::new(String::new());
+
+        *response.status_mut() = status;
+
+        Ok(response.into())
+    }
+
+    async fn asked(statuses: &[StatusCode]) -> (usize, StatusCode) {
+        let asked = Cell::new(0);
+
+        let response = patiently(|| {
+            let status = statuses[asked.get().min(statuses.len() - 1)];
+
+            asked.set(asked.get() + 1);
+            std::future::ready(answer(status))
+        })
+        .await
+        .unwrap();
+
+        (asked.get(), response.status())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_is_briefly_busy_is_asked_again() {
+        let recovered = asked(&[StatusCode::SERVICE_UNAVAILABLE, StatusCode::PARTIAL_CONTENT]);
+        let refused = asked(&[StatusCode::FORBIDDEN]);
+        let down = asked(&[StatusCode::BAD_GATEWAY]);
+
+        assert_eq!(recovered.await, (2, StatusCode::PARTIAL_CONTENT));
+        assert_eq!(refused.await, (1, StatusCode::FORBIDDEN));
+        assert_eq!(down.await, (4, StatusCode::BAD_GATEWAY));
+    }
 }
