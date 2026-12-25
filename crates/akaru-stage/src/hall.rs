@@ -100,8 +100,8 @@ impl Asked {
         self.sent(bytes, Body::from)
     }
 
-    pub(crate) fn slow_part_of(&self, bytes: &Bytes, slow: &Arc<AtomicBool>) -> Answer {
-        self.sent(bytes, |part| Body::from_stream(trickle(part, slow.clone())))
+    pub(crate) fn slow_part_of(&self, bytes: &Bytes, line: &Arc<Line>) -> Answer {
+        self.sent(bytes, |part| Body::from_stream(trickle(part, line.clone())))
     }
 
     fn sent(&self, bytes: &Bytes, send: impl FnOnce(Bytes) -> Body) -> Answer {
@@ -159,24 +159,48 @@ impl Asked {
     }
 }
 
-fn trickle(
-    bytes: Bytes,
-    slow: Arc<AtomicBool>,
-) -> impl Stream<Item = Result<Bytes, std::io::Error>> {
+#[derive(Default)]
+pub(crate) struct Line {
+    slow: AtomicBool,
+    dead: AtomicBool,
+}
+
+impl Line {
+    pub(crate) fn is_slow(&self) -> bool {
+        self.slow.load(Ordering::Relaxed)
+    }
+
+    fn is_dead(&self) -> bool {
+        self.dead.load(Ordering::Relaxed)
+    }
+}
+
+fn trickle(bytes: Bytes, line: Arc<Line>) -> impl Stream<Item = Result<Bytes, std::io::Error>> {
     let size = bytes.len().div_ceil(PIECES);
 
-    stream::unfold((bytes, slow), move |(mut rest, slow)| async move {
+    stream::unfold((bytes, line), move |(mut rest, line)| async move {
         if rest.is_empty() {
             return None;
         }
-        if slow.load(Ordering::Relaxed) {
+
+        if line.is_slow() {
             tokio::time::sleep(PIECE_PAUSE).await;
         }
 
-        let piece = rest.split_to(size.min(rest.len()));
+        let piece = if line.is_dead() {
+            Err(std::io::ErrorKind::ConnectionAborted.into())
+        } else {
+            Ok(rest.split_to(size.min(rest.len())))
+        };
 
-        Some((Ok(piece), (rest, slow)))
+        Some((piece, (rest, line)))
     })
+}
+
+fn hang_up() -> Response {
+    let nothing = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
+
+    Body::from_stream(stream::iter([Err::<Bytes, _>(nothing)])).into_response()
 }
 
 pub(crate) enum Answer {
@@ -236,7 +260,7 @@ pub(crate) struct Hall {
     pub(crate) sign_in_checks: AtomicU32,
     #[cfg(feature = "link")]
     pub(crate) computer: tokio::sync::Mutex<Option<crate::peer::Computer>>,
-    pub(crate) slow: Arc<AtomicBool>,
+    pub(crate) line: Arc<Line>,
     busy: AtomicU32,
     continued: AtomicBool,
     open: Mutex<BTreeSet<Service>>,
@@ -257,7 +281,7 @@ impl Hall {
             #[cfg(feature = "link")]
             computer: tokio::sync::Mutex::default(),
             continued: AtomicBool::new(false),
-            slow: Arc::default(),
+            line: Arc::default(),
             busy: AtomicU32::new(0),
             open: Mutex::default(),
             heard: Mutex::default(),
@@ -273,12 +297,16 @@ impl Hall {
     }
 
     pub(crate) fn send_slowly(&self, slow: bool) {
-        self.slow.store(slow, Ordering::Relaxed);
+        self.line.slow.store(slow, Ordering::Relaxed);
+    }
+
+    pub(crate) fn cut_the_line(&self, dead: bool) {
+        self.line.dead.store(dead, Ordering::Relaxed);
     }
 
     pub(crate) fn film(&self, asked: &Asked) -> Answer {
         match self.busy.load(Ordering::Relaxed) {
-            0 => asked.slow_part_of(&self.props.clip.bytes, &self.slow),
+            0 => asked.slow_part_of(&self.props.clip.bytes, &self.line),
             seconds => Answer::Later { seconds },
         }
     }
@@ -305,6 +333,7 @@ impl Hall {
         self.sign_in_checks.store(0, Ordering::Relaxed);
         self.continued.store(false, Ordering::Relaxed);
         self.send_slowly(false);
+        self.cut_the_line(false);
         self.busy.store(0, Ordering::Relaxed);
         self.open.lock().extend(Service::ALL);
         self.forget();
@@ -437,6 +466,7 @@ impl Hall {
                 None => return Answer::Unknown,
             },
             ("POST", ["slow", state]) => self.send_slowly(*state == "on"),
+            ("POST", ["dead", state]) => self.cut_the_line(*state == "on"),
             ("POST", ["busy", seconds]) => match seconds.parse() {
                 Ok(seconds) => self.busy.store(seconds, Ordering::Relaxed),
                 Err(_) => return Answer::Unknown,
@@ -467,7 +497,7 @@ impl Hall {
             Service::Novels => novels::answer(self, asked),
             Service::Numbers => numbers::answer(asked),
             Service::Pages => {
-                if self.slow.load(Ordering::Relaxed) {
+                if self.line.is_slow() {
                     tokio::time::sleep(PAGE_PAUSE).await;
                 }
                 market::page(self, asked)
@@ -492,6 +522,10 @@ pub(crate) async fn receive(State(hall): State<Arc<Hall>>, request: Request) -> 
 
     if asked.host == "stage" {
         return hall.command(&asked).await.into_response();
+    }
+
+    if hall.line.is_dead() {
+        return hang_up();
     }
 
     let service = Service::of(&asked.host, &asked.path);

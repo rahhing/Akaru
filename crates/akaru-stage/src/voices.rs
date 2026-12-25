@@ -19,7 +19,7 @@ pub(crate) fn answer(hall: &Hall, asked: &Asked) -> Answer {
     }
 
     match fs::read(folder.join(&asked.host).join(wanted)) {
-        Ok(bytes) => asked.slow_part_of(&bytes.into(), &hall.slow),
+        Ok(bytes) => asked.slow_part_of(&bytes.into(), &hall.line),
         Err(_) => Answer::Absent,
     }
 }

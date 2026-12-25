@@ -243,6 +243,10 @@ impl Stage {
         self.hall.send_slowly(slow);
     }
 
+    pub fn cut_the_line(&self, dead: bool) {
+        self.hall.cut_the_line(dead);
+    }
+
     pub fn add_a_season(&self) {
         self.hall.add_a_season();
     }
