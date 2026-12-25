@@ -44,6 +44,7 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
+            android:taskAffinity=""
             android:windowSoftInputMode="adjustNothing">
 
             <meta-data
