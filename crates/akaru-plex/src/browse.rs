@@ -1,4 +1,7 @@
-use std::{collections::BTreeSet, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 use akaru_servers::{
     Artwork, Browse, BrowseQuery, FilterValue, Filters, Hub, HubKind, Hubs, Item, Library,
@@ -46,7 +49,6 @@ pub(crate) fn type_id(kind: MediaKind) -> Option<u8> {
 
 fn played(row: &Value, kind: MediaKind) -> bool {
     if matches!(kind, MediaKind::Series | MediaKind::Season) {
-        // A container's play count is not a completion count.
         return number(&row["leafCount"])
             .filter(|&total| total > 0)
             .is_some_and(|total| number(&row["viewedLeafCount"]).unwrap_or(0) >= total);
@@ -151,6 +153,14 @@ pub(crate) fn hub_kind(identifier: &str) -> HubKind {
     }
 }
 
+fn resumes(kind: HubKind) -> bool {
+    matches!(kind, HubKind::ContinueWatching | HubKind::NextUp)
+}
+
+fn is_undated_episode(item: &Item) -> bool {
+    item.kind == MediaKind::Episode && item.progress.is_zero() && item.last_played.is_none()
+}
+
 fn folder_path(row: &Value, kind: MediaKind) -> Option<String> {
     let path = row["key"].as_str()?;
 
@@ -247,7 +257,6 @@ impl PlexClient {
 
         Ok(Page {
             items,
-            // `size` describes this response, not the complete collection.
             total: number(&container["totalSize"]).and_then(|value| value.try_into().ok()),
         })
     }
@@ -277,6 +286,44 @@ impl PlexClient {
             .collect();
 
         Ok(hubs)
+    }
+
+    async fn stamp_played_dates(&self, hubs: &mut [Hub]) {
+        let shows: BTreeSet<_> = hubs
+            .iter()
+            .filter(|hub| resumes(hub.kind))
+            .flat_map(|hub| hub.items.iter())
+            .filter(|item| is_undated_episode(item))
+            .filter_map(|item| item.series.as_ref())
+            .map(|show| segment(show.as_str()))
+            .collect();
+
+        if shows.is_empty() {
+            return;
+        }
+
+        let shows = shows.into_iter().collect::<Vec<_>>().join(",");
+        let request =
+            MediaRequest::get(format!("/library/metadata/{shows}")).mode(RequestMode::HubRead);
+        let Ok(response) = self.connection.json(request, "Plex shows").await else {
+            return;
+        };
+        let dates: BTreeMap<_, _> = rows(&container(&response)["Metadata"])
+            .iter()
+            .filter_map(|row| Some((scalar(&row["ratingKey"])?, scalar(&row["lastViewedAt"])?)))
+            .collect();
+
+        for item in hubs
+            .iter_mut()
+            .filter(|hub| resumes(hub.kind))
+            .flat_map(|hub| hub.items.iter_mut())
+            .filter(|item| is_undated_episode(item))
+        {
+            item.last_played = item
+                .series
+                .as_ref()
+                .and_then(|show| dates.get(show.as_str()).cloned());
+        }
     }
 
     async fn search(&self, query: &SearchQuery, people: bool) -> ServerResult<Vec<Item>> {
@@ -549,7 +596,11 @@ impl Hubs for PlexClient {
             |id| format!("/hubs/sections/{}", segment(id.as_str())),
         );
 
-        self.fetch_hubs(path, limit).await
+        let mut hubs = self.fetch_hubs(path, limit).await?;
+
+        self.stamp_played_dates(&mut hubs).await;
+
+        Ok(hubs)
     }
 
     async fn related(&self, item: &ServerItemId, limit: u32) -> ServerResult<Vec<Hub>> {
