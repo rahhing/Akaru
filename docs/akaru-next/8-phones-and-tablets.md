@@ -93,6 +93,12 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
   somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
   middle and cannot be pulled.
+- A field tells the keyboard what is written in it (`TextField.writing`, `Keyboard.hints` in
+  `components/field.slint`). `exact` is the default, for addresses, user names, codes and keys: no
+  correction, no suggestions, no capitals. A search (`words`) gets suggestions only, a name or title
+  (`names`) also begins with a capital, and only the chat (`prose`) is corrected. With a finger a
+  number (`digits`) takes nothing but digits, and Android opens its pad of digits for it. The iPhone
+  gets letters one by one from its keyboard and corrects nothing in any field.
 - A row of words or chips that is wider than a slim phone runs to the edge of the screen and is
   pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row; the filters of a
   search do the same.

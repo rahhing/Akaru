@@ -1,6 +1,7 @@
 import { Motor, MotorTap } from "../motor.slint";
 import { Icon, FocusRing } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
+import { Keyboard, Writing } from "../components/field.slint";
 import { Motion } from "../components/motion.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
 import { Look, TabForm } from "../styles.slint";
@@ -260,6 +261,7 @@ export component QueryField inherits Rectangle {
         letter-spacing: root.spacing;
         vertical-alignment: center;
         single-line: true;
+        input-method-hints: Keyboard.hints(Writing.words);
         accessible-label: root.placeholder;
         selection-background-color: Theme.brand-700;
         selection-foreground-color: Theme.ink;
