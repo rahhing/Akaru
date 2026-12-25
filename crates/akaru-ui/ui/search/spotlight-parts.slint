@@ -452,8 +452,8 @@ export component LinkCard inherits Rectangle {
 
         FillPicture {
             source: root.link.picture;
-            opacity: root.link.picture.width > 0 ? 1 : 0;
-            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+            strength: root.link.picture.width > 0 ? 1 : 0;
+            animate strength { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         if root.link.length != "": Rectangle {

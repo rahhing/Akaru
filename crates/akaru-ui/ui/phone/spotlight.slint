@@ -36,7 +36,7 @@ export component PhoneSpotlight inherits Rectangle {
         height: root.height;
         source: root.slide.cover.width > 0 && !Form.sideways ? root.slide.cover : root.slide.banner;
         words: WordsAt.foot(0.45);
-        opacity: 0.35 + 0.65 * root.seen;
+        strength: 0.35 + 0.65 * root.seen;
     }
 
     Rectangle {
