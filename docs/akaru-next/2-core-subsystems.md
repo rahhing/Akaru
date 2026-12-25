@@ -950,6 +950,9 @@ computer is still there. Letting go of the request stops the work.
 - The computer's own reading comes first, and the lines of devices wait for it. While the
   computer reads with another model, a device hears that it is busy, so no model is loaded back
   and forth. Four lines can wait at once. A model nobody has used for five minutes is let go.
+- While a device listens, the computer doesn't fall asleep by itself, but its display may turn off.
+  Two minutes after the last line it may sleep again. Closing the lid of a laptop still ends the
+  reading there.
 - The voice of a computer is chosen like any other and stored as `TtsSettings::host`.
   `App::speak_with_progress` then asks the computer. When it can't be reached, says no, or sends
   no sound for 20 seconds, the device reads on with a voice of its own, from the word where the

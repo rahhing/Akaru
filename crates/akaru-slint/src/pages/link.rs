@@ -231,6 +231,7 @@ impl LinkUi {
     fn watch(&self, enabled: bool) {
         if !enabled {
             self.timer.stop();
+            self.ctx.power.host(false);
             return;
         }
 
@@ -471,6 +472,8 @@ impl LinkUi {
         if !self.connected() {
             self.sync();
         }
+
+        self.ctx.power.host(self.ctx.app.reads_for_a_device());
 
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;

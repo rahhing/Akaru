@@ -49,6 +49,7 @@ pub(crate) struct ReadAloud {
     own: watch::Sender<usize>,
     own_model: Mutex<Option<(ModelId, Instant)>>,
     used: Mutex<Option<Instant>>,
+    asked: Mutex<Option<Instant>>,
     is_watched: AtomicBool,
     trouble: Mutex<Option<host::Trouble>>,
 }

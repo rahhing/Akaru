@@ -26,6 +26,7 @@ use crate::{App, link::LinkAppError};
 
 const LET_GO_AFTER: Duration = Duration::from_secs(5 * 60);
 const OWN_MODEL_STAYS: Duration = Duration::from_secs(60);
+const LISTENS_FOR: Duration = Duration::from_secs(120);
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60);
 const PATIENCE: Duration = Duration::from_secs(20);
 const TIME_TO_OFFER: Duration = Duration::from_secs(4);
@@ -234,6 +235,7 @@ impl ReadAloud {
         let _ = self.own.subscribe().wait_for(|own| *own == 0).await;
 
         *self.used.lock() = Some(Instant::now());
+        *self.asked.lock() = Some(Instant::now());
         self.let_go_when_idle();
 
         self.with_engine(spec.id, &advanced, move |slot, wanted, load| {
@@ -369,6 +371,13 @@ impl App {
         }
 
         hosts
+    }
+
+    pub fn reads_for_a_device(&self) -> bool {
+        self.tts
+            .asked
+            .lock()
+            .is_some_and(|at| at.elapsed() < LISTENS_FOR)
     }
 
     pub async fn has_voices_to_share(&self) -> bool {
@@ -943,6 +952,7 @@ mod tests {
             assert_eq!(host.name, "Study");
             assert_eq!(hosts[0].spec.id, ModelId::Kokoro82m);
             assert_eq!(hosts[0].voices.len(), hosts[0].spec.voices.len());
+            assert!(!two.computer.reads_for_a_device());
 
             two.phone.prepare_tts().await.unwrap();
 
@@ -968,6 +978,8 @@ mod tests {
             assert_eq!(lengths.len(), 6);
             assert!(lengths.is_sorted());
             assert_eq!(two.phone.tts_host_trouble(), None);
+            assert!(two.computer.reads_for_a_device());
+            assert!(!two.phone.reads_for_a_device());
 
             two.computer.shutdown().await;
             two.phone.shutdown().await;
