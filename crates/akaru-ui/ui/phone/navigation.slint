@@ -1,5 +1,6 @@
 import { Icon } from "../components/basics.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
+import { KeptDrawing } from "../components/kept.slint";
 import { Motion } from "../components/motion.slint";
 import { CountBadge } from "../components/nav-bar.slint";
 import { NavItem } from "../data.slint";
@@ -309,34 +310,36 @@ export component ThumbNavigation inherits NavigationFrame {
 
         TouchArea { }
 
-        HorizontalLayout {
-            x: (root.width - self.width) / 2;
-            y: 0px;
-            width: root.row-width;
-            height: Form.thumb-bar;
-            alignment: root.worded ? space-between : stretch;
+        KeptDrawing {
+            HorizontalLayout {
+                x: (root.width - self.width) / 2;
+                y: 0px;
+                width: root.row-width;
+                height: Form.thumb-bar;
+                alignment: root.worded ? space-between : stretch;
 
-            if Form.back-shown: ThumbTab {
-                item: { key: -1, label: "Back", icon: @image-url("../assets/icons/chevron-left.svg") };
-                worded: root.worded;
-                clicked => { Form.back(); }
-            }
-
-            for item in root.items: ThumbTab {
-                item: item;
-                worded: root.worded;
-                lit: !NavState.more-open && item.key == root.chosen;
-                clicked => {
-                    NavState.more-open = false;
-                    root.open(item.key);
+                if Form.back-shown: ThumbTab {
+                    item: { key: -1, label: "Back", icon: @image-url("../assets/icons/chevron-left.svg") };
+                    worded: root.worded;
+                    clicked => { Form.back(); }
                 }
-            }
 
-            ThumbTab {
-                item: Navigation.more;
-                worded: root.worded;
-                lit: NavState.more-open || !root.placed;
-                clicked => { NavState.more-open = !NavState.more-open; }
+                for item in root.items: ThumbTab {
+                    item: item;
+                    worded: root.worded;
+                    lit: !NavState.more-open && item.key == root.chosen;
+                    clicked => {
+                        NavState.more-open = false;
+                        root.open(item.key);
+                    }
+                }
+
+                ThumbTab {
+                    item: Navigation.more;
+                    worded: root.worded;
+                    lit: NavState.more-open || !root.placed;
+                    clicked => { NavState.more-open = !NavState.more-open; }
+                }
             }
         }
     }

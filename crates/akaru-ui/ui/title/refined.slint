@@ -5,6 +5,7 @@ import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Surfaces } from "../components/surface.slint";
 import { GlowText } from "../components/glow.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { Reveal } from "../components/motion.slint";
 import { EpisodeForm, Look } from "../styles.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
@@ -93,19 +94,23 @@ component EpisodeGrid inherits Rectangle {
     in property <length> offset;
     in property <bool> leaving;
     property <length> card-width: (self.width - (self.columns - 1) * TitleMetrics.gap) / self.columns;
-    property <int> first: max(0, floor(self.offset / TitleMetrics.pitch) - 1) * self.columns;
-    property <int> slots: min(self.rows.length, (ceil(self.height / TitleMetrics.pitch) + 2) * self.columns);
 
-    for slot in root.slots: holder := Rectangle {
-        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
-        x: mod(self.index, root.columns) * (root.card-width + TitleMetrics.gap);
-        y: floor(self.index / root.columns) * TitleMetrics.pitch - root.offset;
+    first := KeptNumber { exact: max(0, floor(root.offset / TitleMetrics.pitch) - 1) * root.columns; }
+
+    slots := KeptNumber { exact: min(root.rows.length, (ceil(root.height / TitleMetrics.pitch) + 2) * root.columns); }
+
+    for slot in slots.number: Rectangle {
+        x: mod(row.number, root.columns) * (root.card-width + TitleMetrics.gap);
+        y: floor(row.number / root.columns) * TitleMetrics.pitch - root.offset;
         width: root.card-width;
         height: TitleMetrics.row;
-        if holder.index < root.rows.length: EpisodeTile {
+
+        row := KeptNumber { exact: Slots.row(slot, first.number, slots.number); }
+
+        if row.number < root.rows.length: EpisodeTile {
             width: parent.width;
-            item: root.rows[holder.index];
-            index: holder.index;
+            item: root.rows[row.number];
+            index: row.number;
             leaving: root.leaving;
         }
     }

@@ -48,8 +48,8 @@ pub fn menu_opens(ui: &AppWindow) {
     }
 }
 
-pub fn chapter_passes(ui: &AppWindow, from: &str, to: &str) {
-    if ui.global::<Form>().get_touch() && !from.is_empty() && !to.is_empty() && from != to {
+pub fn chapter_passes(ui: &AppWindow) {
+    if ui.global::<Form>().get_touch() {
         ui.global::<Motor>().invoke_tap(MotorTap::Step);
     }
 }

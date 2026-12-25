@@ -9,6 +9,7 @@ version.workspace = true
 name = "akaru_slint"
 
 [features]
+skia = ["slint/renderer-skia"]
 stand-in = ["akaru-app/stand-in"]
 
 [dependencies]
@@ -59,6 +60,9 @@ ashpd = {
     features = ["file_chooser", "inhibit", "tokio"]
 }
 zbus = { version = "6.6.0", default-features = false, features = ["service", "tokio-multithread"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.7", default-features = false, features = ["std", "time"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 rfd = { version = "0.18.0", default-features = false }
@@ -226,24 +230,59 @@ objc2-core-foundation = {
     default-features = false,
     features = ["CFCGTypes", "std"]
 }
+objc2-av-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["AVSampleBufferDisplayLayer", "objc2-core-media", "objc2-quartz-core", "std"]
+}
+objc2-av-kit = {
+    version = "0.3.2",
+    default-features = false,
+    features = [
+        "AVPictureInPictureController",
+        "AVPictureInPictureController_AVSampleBufferDisplayLayerSupport",
+        "block2",
+        "objc2-av-foundation",
+        "objc2-core-media",
+        "std"
+    ]
+}
 objc2-avf-audio = {
     version = "0.3.2",
     default-features = false,
-    features = ["AVAudioSession", "AVAudioSessionTypes", "std"]
+    features = [
+        "AVAudioBuffer",
+        "AVAudioFormat",
+        "AVAudioSession",
+        "AVAudioSessionTypes",
+        "AVAudioTypes",
+        "AVSpeechSynthesis",
+        "bitflags",
+        "block2",
+        "std"
+    ]
+}
+objc2-core-media = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["CMFormatDescription", "CMSync", "CMTime", "CMTimeRange", "std"]
 }
 objc2-foundation = {
     version = "0.3.2",
     default-features = false,
     features = [
         "NSArray",
+        "NSAttributedString",
         "NSBundle",
         "NSDictionary",
         "NSError",
+        "NSLocale",
         "NSNotification",
         "NSObject",
         "NSOperation",
         "NSProcessInfo",
         "NSProgress",
+        "NSRange",
         "NSString",
         "NSURL",
         "NSValue",

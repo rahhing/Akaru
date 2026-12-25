@@ -8,6 +8,7 @@ from device import APP, Frame
 from finger_test import FingerTest
 
 EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
+TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 SHARED = f"/sdcard/Android/data/{APP}/files"
 TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 
@@ -173,6 +174,19 @@ class StageTest(FingerTest):
         self.press("Go to Home")
         self.wait_until_gone("Where to start")
         self.rest(1)
+
+    def connect_anilist(self):
+        self.go_to("Settings")
+        self.press("Accounts and sharing")
+        self.press("Profiles and accounts, Manage")
+        self.wait("Media servers")
+        self.rest(0.8)
+        self.press("Paste a token instead")
+        self.write(TOKEN, "Token")
+        self.press("Sign in")
+        self.wait("Sign out")
+        self.wait_until_keyboard_leaves()
+        self.rest(0.6)
 
     @staticmethod
     def name_of(episode):

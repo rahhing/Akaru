@@ -1,0 +1,35 @@
+import { Form } from "../form.slint";
+
+export component KeptDrawing inherits Rectangle {
+    in property <bool> rests: true;
+
+    cache-rendering-hint: Form.touch && root.rests;
+
+    @children
+}
+
+export component KeptCard inherits Rectangle {
+    in property <bool> rests: true;
+
+    cache-rendering-hint: Form.touch && root.rests;
+    clip: Form.touch;
+
+    @children
+}
+
+export global Slots {
+    public pure function row(slot: int, first: int, count: int) -> int {
+        return first + mod(slot - first, count);
+    }
+}
+
+export component KeptNumber inherits Rectangle {
+    in property <int> exact;
+    out property <int> number: root.exact;
+
+    width: 0px;
+    height: 0px;
+
+    init => { root.number = root.exact; }
+    changed exact => { root.number = root.exact; }
+}

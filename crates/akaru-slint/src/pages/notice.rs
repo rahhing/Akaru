@@ -8,6 +8,7 @@ use super::{Context, Page};
 use crate::{
     AppWindow, MyListsData, Notice, NoticeAct, NoticeKind, Notices,
     focus::{self, PageFocus},
+    form,
 };
 
 pub(crate) const ROW: i32 = 2_000_000_000;
@@ -21,6 +22,7 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
         match act {
             NoticeAct::None => {}
             NoticeAct::Retry => ctx.reload(),
+            NoticeAct::Downloads if form::is_touched(&ctx.ui) => go_online(&ctx),
             NoticeAct::Downloads => ctx.open(Page::Downloads(DownloadsTab::Queue)),
             NoticeAct::Servers => ctx.open(Page::Settings(SettingsTab::MediaServers)),
             NoticeAct::Accounts => ctx.open(Page::Accounts),
@@ -36,6 +38,16 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
             }
         }
     });
+}
+
+fn go_online(ctx: &Context) {
+    match ctx.app.set_offline_mode(false) {
+        Ok(()) => {
+            ctx.toast("Offline mode is off");
+            ctx.reload();
+        }
+        Err(error) => ctx.toast(&crate::text::explain(&error)),
+    }
 }
 
 pub(crate) fn report(subject: &str, error: &(dyn Error + 'static)) {

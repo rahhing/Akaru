@@ -2,6 +2,8 @@ mod device_state;
 mod downloads;
 mod motor;
 mod reminders;
+pub mod small_window;
+mod voices;
 mod web_page;
 
 use std::{
@@ -44,6 +46,7 @@ pub use self::{
     downloads::{downloads_carried, keep_downloads_going, show_seen},
     motor::tap,
     reminders::reminders,
+    voices::offer as offer_voices,
     web_page::{close_sign_in, open_link, open_sign_in},
 };
 use crate::{AppWindow, Form, PagePlace, Theme, VideoData};
@@ -198,7 +201,10 @@ define_class!(
 impl Clock {
     fn lie_over(view: &UIView, ui: &AppWindow, main: MainThreadMarker) {
         let clock = Self::alloc(main).set_ivars(ui.as_weak());
-        let frame = CGRect::new(CGPoint::ZERO, CGSize::new(view.bounds().size.width, CLOCK_HEIGHT));
+        let frame = CGRect::new(
+            CGPoint::ZERO,
+            CGSize::new(view.bounds().size.width, CLOCK_HEIGHT),
+        );
 
         let clock: Retained<Self> = unsafe { msg_send![super(clock), initWithFrame: frame] };
 

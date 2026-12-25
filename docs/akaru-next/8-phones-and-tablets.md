@@ -60,6 +60,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - A tap opens a card, holding it for 450 ms opens its menu. The big picture or word of Home answers
   the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
   a pull and opens nothing.
+- The menu of a held episode also marks this one episode as watched or unwatched, if it lies on
+  Plex, Jellyfin or Emby. Only the server hears of it: the episodes before it and the trackers stay
+  as they are. The menu of the desktop has no such row.
 - A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
   the page alone.
 - Pulling a page down at its top refreshes it, on phones and upright tablets
@@ -71,6 +74,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
   the chosen place in a bar does.
 - A notification that pops up goes with a flick to a side or upwards.
+- Offline mode ends with one tap on the page itself: with a finger every notice about it, the line on
+  Home and "Why won't this play?" offer "Go online" (`Notices.action`, `go_online` in
+  `pages/notice.rs`), which turns it off and loads the page again. Home leaves out the rows that need a
+  server. The desktop offers "Open Downloads" instead.
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
   and the notifications are built on it, and the panels of Home and of a title and the choice of a
@@ -135,8 +142,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   a download would stop with it. Where the system carries the downloads (8.5) it turns off as usual.
 - The motor of a phone answers with a light tap: firm when a held card opens its menu, a held
   chapter or picture answers, or a pulled page lets go; a small step when a switch turns, a slider
-  with up to 24 steps moves by one, or a finger on the seek bar passes a chapter; a warning when a
-  video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
+  with up to 24 steps moves by one, or a finger on the seek bar passes one of its gaps, which is a
+  chapter or the end of an intro; a warning when a video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
   `motor.rs` lets 50 ms pass between two of them, and `mobile/*/motor.rs` asks the system. Only a
   finger causes one, never a film that plays by itself, and a slider whose value changes from
   elsewhere stays silent. Akaru has no switch for it: iOS and Android each have one for all apps,
@@ -159,7 +166,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | The button for the full screen on a tablet on its side | Akaru fills the screen already |
 | Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |
-| Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
+| Qwen3-TTS in Read Aloud | it needs a good graphics card, or a third of a second of work of eight desktop threads for every second of speech |
+| Shaders on iPhone and iPad | they keep the graphics chip busy with every picture of a film, which empties the battery, and nobody has tried them there |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
 | Downloads on an iPhone or iPad with iOS 18 or older while Akaru is not on show | those systems give an app half a minute after it is left. A download goes on where it stopped when Akaru is opened again |
@@ -176,7 +184,8 @@ is started by the system:
 | | iPhone and iPad | Android |
 |---|---|---|
 | Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
-| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia; films have a surface of their own |
+| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
+| Films and episodes | a video layer of the system behind the interface shows what mpv decodes | mpv draws with the graphics chip on a surface of its own below the interface; where that fails, OpenGL in the window or the processor |
 | Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
 | Data | `Library/Application Support/Akaru` | the app's internal storage |
 | Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
@@ -189,6 +198,27 @@ is started by the system:
 `scripts/mobile/check.sh [ios|android]` lets clippy check the whole program for
 `aarch64-apple-ios` and `aarch64-linux-android` on any computer, with stand-ins for the C compiler
 and the Android tools. It proves that the code fits those systems; it does not build an app.
+
+On an iPhone or iPad a film is not part of what Slint draws, so a new picture of it costs no redraw of
+the interface (`crates/akaru-present/src/avfoundation.rs`):
+
+- A view behind the one of the window holds an `AVSampleBufferDisplayLayer`, and mpv hands it the
+  pictures as the decoder leaves them (`vo=avfoundation`). Nobody draws the film, which is kindest to
+  the battery. The window has no background while a film is open, so the film shows wherever the
+  interface draws nothing.
+- The interface tells where the film belongs, and the system moves and scales the layer there, crops
+  it for "Fill" and turns a film that its file turns. mpv's own zoom and turning stay off, because it
+  would have to draw each picture again for them.
+- mpv writes the subtitles into a second layer beside the first, in the size of the screen. They don't
+  turn with a film that its file turns.
+- Glass over a film is a blurred view of the system behind the interface. A page tells where its glass
+  lies through `VideoData.frost-changed`, as on Linux.
+- iOS does not let an app decode a film while it is not on show, so mpv gives its picture up when Akaru
+  is left and takes it up again on return. A paused film gets its picture back too.
+- mpv changes its layers on the main thread, so nothing there may wait for mpv. A session of the
+  player therefore ends on a thread of its own.
+- A trailer still goes through the processor (`software.rs`), because on a tablet on its side it plays
+  in a sheet over a page. So does a film when the system refuses the layer.
 
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
@@ -210,12 +240,17 @@ Some things differ on a real phone from every simulator, and only this keeps the
   last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
   (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
   engine for the whole run and all it streamed.
-- Every byte that arrives keeps the radio of a phone awake for about ten seconds more. So a phone
-  loads a stream in bursts: it fills the buffer with two minutes, at most 128 MB, and rests until 70
-  seconds are left (`CacheProfile::IN_BURSTS` in `akaru-player`). With an episode of 4.8 Mbit/s the
-  radio is awake for about 109 of 300 seconds, where a buffer that is topped up all the time needs
-  299. A server that ends a connection nobody reads from gets a new request for the rest. Films above
-  about 15 Mbit/s fill 128 MB with less than 70 seconds and load without a rest.
+- Every packet keeps the radio of a phone awake for about ten seconds more. So a phone loads a
+  stream in bursts: it fills the buffer with two and a half minutes, at most 128 MB, and rests until
+  a minute is left (`CacheProfile::IN_BURSTS` in `akaru-player`). It also asks for the film in pieces
+  of 1 MB, because a server that has more to send than the phone takes keeps knocking every few
+  seconds, and each knock wakes the radio. With an episode of 4.8 Mbit/s over a line of 50 Mbit/s the
+  radio is awake for 90 of the first 300 seconds. Bursts without the pieces need 249, and a buffer
+  that is topped up all the time needs all 300. A server that hangs up on a quiet connection gets a
+  new one, which costs about 20 seconds more. Larger pieces save a little more, but a phone with a
+  small network buffer can't take the rest of such a piece and is knocked at again.
+- Films above about 18 Mbit/s fill 128 MB with less than a minute and load without a rest. A channel
+  has no end, so it isn't asked for in pieces (`MediaSource::without_end`).
 - Covers and seek pictures lie in the folder for caches of the system (`Library/Caches`, and `cache`
   beside the files of the app on Android), which it may empty when room gets short. A phone fills it
   with 256 MB of each at most.
@@ -289,21 +324,62 @@ goes on from the length of the file. Drawing video in software waits for mpv to 
 instead of asking every 16 ms, on every system.
 
 The radio of a phone stays awake for some seconds after every request, so while a film plays nothing
-asks at a fixed pace of its own. The server hears the place in the film every 30 seconds instead of
-every 10, and at once when it is paused, moved or ended (`playback/reporting.rs`); a film the server
-converts stays at 10, because Jellyfin stops converting after a minute without a word. The place on
-the device itself is still written every 10 seconds. The bell doesn't look for new episodes, open
-connections are probed once a minute instead of every 15 seconds, and idle ones close after 20.
+asks at a fixed pace of its own. The server hears the place in the film together with a burst of the
+stream, because the radio is awake then anyway (`stream_loading.rs`, `playback/reporting.rs`), and
+otherwise once a minute. It hears at once when the film is paused, moved or ended. Plex, and a
+server that repacks or converts the film, hear at least every 30 seconds, because Jellyfin stops
+converting after a minute without a word; a film that Plex converts stays at 10. The place on the
+device itself is still written every 10 seconds. The bell doesn't look for new episodes, open
+connections are probed once a minute instead of every 15 seconds, and one that nobody uses closes
+after five seconds, while the radio is awake anyway.
 
 A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
 is on show.
 
+### Read Aloud with the voices of the device
+
+iOS and Android bring good voices along. They are ready at once, need no download and cost little
+power, so a phone starts with them: "Read aloud" shows the buttons and no sheet. The best voice in
+the language of the book is taken, otherwise one in English, then one in a language of the device. A
+voice somebody picks stays, also for other books in its language; a book in another language gets a
+voice that can read it, unless somebody picks one for that language too.
+
+- `akaru_tts::DeviceVoices` is what a system has to offer: its voices, and speech for one line of
+  text with the place of each word. `Speaker` makes a `Synthesizer` of it, so everything after it is
+  the same as for the other engines. `App::offer_device_voices` is called once at the start
+  (`mobile::offer_voices`). Without that call the family doesn't exist, which is the desktop.
+- The system never plays the sound itself. Akaru asks for the samples, brings them to 24 kHz and
+  plays them through mpv like any other speech, which keeps the clock, the pauses, the lock screen
+  and going on in the background as they are. The voice always speaks at its usual speed, because
+  Android's engine doesn't keep to the speed it is asked for; `tempo::stretch` changes it.
+- Android (`mobile/android/voices.rs`, `SpeechEngine.java`): `synthesizeToFile` writes to
+  `/dev/null`, and the samples come through `onAudioAvailable`. For files `onRangeStart` tells its
+  three numbers in another order than the documentation (frame, start, end), on Android 9 as on 16;
+  `marks_from_android` understands both. Only voices that are installed and work without a
+  connection are offered, so nothing a person reads leaves the phone. Without an engine the sheet
+  says which one to get and offers Kokoro.
+- iPhone and iPad (`mobile/ios/voices.rs`): `writeUtterance:toBufferCallback:toMarkerCallback:` of
+  `AVSpeechSynthesizer`, asked for on the main thread. The best quality comes first, the voices
+  Apple calls novelties are left out, and the old robot voices come last.
+- A place of a word that can't be true (out of order, or at a speed nobody speaks) makes the line
+  fall back to the estimate from its syllables (`device/marks.rs`).
+- The device speaks a line in a fraction of a second. So a minute is prepared in one go and the
+  processor rests until twenty seconds are left (`Supply::Batches`). The engine is let go half a
+  minute after listening ends.
+- Kokoro stays a choice, with a sentence about its download and the battery. It gets half of the
+  processors at most. While enough speech waits, its threads tell the system that there is no hurry
+  (`tts/haste.rs`: `QOS_CLASS_UTILITY` on iOS, a nice value of 10 on Android), so it may use its
+  small cores. Akaru never loads it before somebody opens the buttons of Read Aloud, and while the
+  phone saves power not before Play is pressed.
+- To switch the voices of one system off, remove its `offer_voices`. The phone then has Kokoro and
+  the two Qwen models, as before.
+
 ### Building the apps
 
 | | Script | Needs |
 |---|---|---|
-| iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
+| iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; mpv comes as the Swift package `edde746/mpv-build`, about 1 GB |
 | libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
 | Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
@@ -359,9 +435,17 @@ when something in it changes. That is what keeps a phone cool during a film.
 - Android gives and takes the surface on its own thread, and `WindowOutput` hands it to libmpv right
   there. It never goes through Slint's loop: Android's thread waits for Slint's whenever the window
   changes, so both would wait for each other. Nothing in Rust waits for Android's thread either.
-- When the surface goes, because Akaru is left or the screen goes dark, the video track is switched
-  off. No decoder runs then, and the place stays. With the next surface the track comes back at the
-  same place. Turning the device only gives the surface another size.
+- From Android 10 on the film lies in a layer of its own (`FilmLayer.java`) that hangs below the view.
+  The view loses its surface whenever Akaru is left or the screen goes dark; the layer is only taken
+  off and stays for 90 seconds, and with it libmpv's window, the decoder and everything loaded ahead.
+  Back in that time the picture is there at once. Turning the device only gives the layer another
+  size.
+- After those 90 seconds, and on Android 9 right away, the video track is switched off. No decoder
+  runs then, and the place stays. With the next surface the track comes back at the same place, but
+  libmpv has thrown away what it had loaded and loads it again.
+- One view serves every film. `Lending` keeps apart who wants its surface and who has it, and `show`
+  always begins with a new surface, so that a film never starts on the one of the film before.
+- A trailer has a player of its own, and the processor draws it.
 - `StartupProfile::surface_view` lets the chip decode. If the chip can't hand its pictures over they
   are copied, and what the chip doesn't know the processor decodes. The picture is scaled the
   cheapest way. Dithering stays on: the surface has 8 bits for each colour, and dark gradients of a
@@ -386,7 +470,7 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 |---|---|---|
 | Service | `PlaybackService`, type `mediaPlayback` | `DownloadService`, type `dataSync` |
 | Decided in | `native_media/android.rs` | `mobile/android/downloads.rs`, `transfers.rs` |
-| Begins | when the sound begins | when a download begins |
+| Begins | when the sound begins | when a download really runs, not while it waits for Wi-Fi |
 | Ends | when the queue ends, and ten minutes after a pause | when no download is left that can go on |
 | Holds | the processor, while something plays | the processor and the Wi-Fi |
 
@@ -397,17 +481,23 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - The notification of the downloads says the title, how far it is and how many more wait. "Pause" and
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
+- A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the downloads
+  that need Wi-Fi go on when Akaru is opened.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
   do, and would leave Android 9 to 13 on the service anyway.
-- Akaru asks to show notifications when the first download begins, and once more at a later one after
-  a "no". Turning on "New episodes" asks for the same permission. Everything else works without them.
-  The buttons of music are shown either way.
+- Akaru asks to show notifications when the first download begins. After a "no" it doesn't ask again;
+  a question that was only closed comes back with the next download. Turning on "New episodes" asks
+  for the same permission. Everything else works without them. The buttons of music are shown either
+  way.
 - Back at Home puts Akaru into the background (`AkaruActivity.finish`). Android 9 to 11 would end it
   otherwise, and the music with it.
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
-  on at the next start.
+  on at the next start. Both services carry `stopWithTask`; without it Android starts them again on
+  their own, with no window and nothing to do.
+- While music plays and Akaru is not on show, the player is looked at three times a second and not
+  ten times (`UNSEEN_LOOK` in `pages/music/transport.rs`).
 
 ### After Akaru is left on an iPhone or iPad
 
@@ -447,7 +537,8 @@ AniList nothing that Home doesn't ask already.
 - The name of an episode is in it only when Akaru hides no spoilers.
 - A new plan is made 15 seconds after the last change to a list, the library, a setting or the
   profile, and when Akaru comes back on show. A plan that did not change is not handed over again.
-  Another profile brings its own switch and its own plan.
+  Another profile brings its own switch and its own plan. A schedule is kept for three hours, so an
+  episode that was moved gets its new time when Akaru is on show after that.
 - The switch is off until somebody turns it on, and only then the system asks for the permission.
   After a "no" the switch stays on, and a row below it says where to allow them and opens that page
   of the device.
@@ -493,11 +584,14 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes the subtitles, finds them kept in the next one, plays it faster; every look of the player on its side, and its controls come, stay and go as they should |
 | `touch_own` | finds a film somebody put into Akaru's folder, gives it its AniList number, and plays it from the library |
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
+| `touch_mark` | holds an episode and marks it as watched and back, once each on Jellyfin, Emby and Plex, on a phone only; no other episode changes |
+| `touch_online` | turns offline mode on, opens Music and Home, and is back online with one tap, in every style of a phone and on a tablet on its side |
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
 | `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, makes it one long strip, and stays on its page when the device turns |
 | `touch_extend` | adds a repository, installs an extension, goes through the arcs and side stories of a web novel, and reads it |
 | `touch_listen` | starts Read Aloud from a tapped line of a book, scrolls the book instead of turning its pages, and stays at its paragraph when the device turns |
+| `touch_speak` | lets a made-up voice of the device read a book at once, from a tapped line, with another voice and another speed, and reads what a phone without a speech engine says |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
@@ -507,8 +601,8 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_guard` | opens a profile with its PIN |
 | `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
 
-They take memory, so run a few at a time. Each starts a process of its own, on Linux without any
-network but the computer itself.
+They take memory, so run a few at a time. Each starts a process of its own with no network but the
+computer itself. Only Linux can do that, so on a Mac they are skipped.
 
 Video is played by libmpv without a window, and pictures are drawn in software, so blur and the
 video itself are missing in them. The Simulator shows both.
@@ -621,7 +715,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 | `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones |
 | `PlexTests` | signs in to Plex on its page inside of Akaru and plays an episode |
 | `SaveTests` | saves an episode, plays it with the server gone, and once more after the app's folder has moved |
-| `ListenTests` | fetches the voice and lets it read a book from a tapped line |
+| `ListenTests` | lets the device read a book from a tapped line, and then a voice that is fetched first |
 | `TrackTests` | connects AniList on its page and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `ReadTests` | installs an extension, goes through the parts of a web novel from it and reads it, saves a chapter of a manga and reads it with the source gone |
 | `StreamTests` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
@@ -663,7 +757,7 @@ already on the virtual device, with its data.
 
 | Variable | What it does |
 |---|---|
-| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which `flows_test` needs; without it those tests are skipped |
+| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests but `places_test` need; without it those are skipped |
 | `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.5 |
 | `AKARU_EMULATOR_PORT=5610` | another port than 5600, for a second device at the same time |
 | `AKARU_GPU=host` | draws with the graphics chip of the computer; the default needs none |
@@ -685,7 +779,13 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
-| `flows_test.ListenTest` | puts a book into Akaru's folder, fetches the voice and lets it read from a tapped line |
+| `flows_test.ListenTest` | puts a book into Akaru's folder and lets the device read it from a tapped line, and then a voice that is fetched first |
+| `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video |
+| `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
+| `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
+| `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
+| `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
+| `motor_test` | holds a card, pulls a page, turns a switch and seeks past chapters, and reads in Android's own list what the motor did; a film that plays and a device with touch feedback off leave it still |
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
 a real iPhone, iPad or Android device are untested.

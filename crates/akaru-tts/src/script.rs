@@ -25,6 +25,16 @@ pub enum Language {
 }
 
 impl Language {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::Japanese => "ja",
+            Self::Chinese => "zh",
+            Self::Korean => "ko",
+            Self::Russian => "ru",
+        }
+    }
+
     pub fn of(text: &str) -> Self {
         let mut counts = [0usize; 5];
 
@@ -66,15 +76,28 @@ pub struct Script {
     text: String,
     pieces: Vec<Piece>,
     pub language: Language,
+    in_english: bool,
 }
 
 impl Script {
     pub fn new(source: &str, corrections: &[Correction]) -> Self {
-        let language = Language::of(source);
+        Self::write(
+            source,
+            corrections,
+            Language::of(source) == Language::English,
+        )
+    }
+
+    pub fn in_another_language(source: &str, corrections: &[Correction]) -> Self {
+        Self::write(source, corrections, false)
+    }
+
+    fn write(source: &str, corrections: &[Correction], in_english: bool) -> Self {
         let mut script = Self {
             text: String::with_capacity(source.len() + 16),
             pieces: Vec::new(),
-            language,
+            language: Language::of(source),
+            in_english,
         };
 
         rules::write(&mut script, source, corrections);
@@ -95,6 +118,23 @@ impl Script {
             .iter()
             .filter(|piece| piece.spoken.start < spoken.end && spoken.start < piece.spoken.end)
             .map(|piece| piece.source.clone())
+            .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end))
+    }
+
+    pub(crate) fn printed(&self, source: &str, spoken: Range<usize>) -> Option<Range<usize>> {
+        self.pieces
+            .iter()
+            .filter(|piece| piece.spoken.start < spoken.end && spoken.start < piece.spoken.end)
+            .map(|piece| {
+                if source.get(piece.source.clone()) != self.text.get(piece.spoken.clone()) {
+                    return piece.source.clone();
+                }
+
+                let start = spoken.start.max(piece.spoken.start) - piece.spoken.start;
+                let end = spoken.end.min(piece.spoken.end) - piece.spoken.start;
+
+                piece.source.start + start..piece.source.start + end
+            })
             .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end))
     }
 

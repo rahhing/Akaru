@@ -113,6 +113,7 @@ mod tests {
             width: None,
             height: None,
             frame_rate: None,
+            rotation: 0,
         }
     }
 

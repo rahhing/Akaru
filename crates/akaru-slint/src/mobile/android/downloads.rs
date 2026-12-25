@@ -1,4 +1,5 @@
 use std::{
+    future::pending,
     sync::{Arc, LazyLock, OnceLock},
     time::Duration,
 };
@@ -24,9 +25,11 @@ use crate::transfers::{Notice, Transfers};
 
 const LOOKED_AT: Duration = Duration::from_secs(1);
 const IN_THE_DARK: Duration = Duration::from_secs(5);
+const UNTIL_WIFI_IS_BACK: Duration = Duration::from_secs(60);
 const WHOLE: f32 = 1000.0;
 const UNKNOWN: i32 = -1;
 
+const WAITING_FOR_WIFI: &str = "Waiting for Wi-Fi";
 const OPEN_AKARU: &str = "Open Akaru to go on";
 const OUT_OF_TIME: &str = "Android allows six hours a day in the background. Open Akaru to go on";
 
@@ -88,12 +91,14 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
         transfers: transfers(&app),
         told: None,
         waits: false,
+        wifi_until: None,
         paused: Vec::new(),
         app,
     };
 
     loop {
         let look = Instant::now() + keeper.tell();
+        let wifi_until = keeper.wifi_until;
 
         tokio::select! {
             event = async {
@@ -110,6 +115,12 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
                 Err(RecvError::Lagged(_)) => keeper.transfers = transfers(&keeper.app),
                 Err(RecvError::Closed) => return,
             },
+            () = async {
+                match wifi_until {
+                    Some(end) => sleep_until(end).await,
+                    None => pending().await,
+                }
+            } => keeper.give_up_on_wifi(),
             Some(wish) = wishes.recv() => keeper.obey(wish),
             Ok(()) = seen.changed() => {
                 if *seen.borrow_and_update() && std::mem::take(&mut keeper.waits) {
@@ -125,12 +136,21 @@ struct Keeper {
     transfers: Transfers,
     told: Option<Notice>,
     waits: bool,
+    wifi_until: Option<Instant>,
     paused: Vec<String>,
 }
 
 impl Keeper {
     fn tell(&mut self) -> Duration {
-        let notice = self.transfers.notice().filter(|_| !self.waits);
+        let goes_on = !self.waits && (self.told.is_some() || self.transfers.has_begun());
+        let notice = self.transfers.notice().filter(|_| goes_on);
+
+        if notice.is_none() && self.told.is_some() && self.transfers.waits_for_wifi() {
+            self.wait_for_wifi();
+            return Duration::ZERO;
+        }
+
+        self.wifi_until = None;
 
         if notice == self.told {
             return Duration::ZERO;
@@ -154,6 +174,30 @@ impl Keeper {
         self.told = Some(notice);
 
         LOOKED_AT
+    }
+
+    fn wait_for_wifi(&mut self) {
+        let Some(told) = self.told.as_mut().filter(|_| self.wifi_until.is_none()) else {
+            return;
+        };
+
+        told.detail = WAITING_FOR_WIFI.to_owned();
+        told.others = 0;
+        stay(told);
+
+        self.wifi_until = Some(Instant::now() + UNTIL_WIFI_IS_BACK);
+    }
+
+    fn give_up_on_wifi(&mut self) {
+        self.wifi_until = None;
+
+        if *SEEN.borrow() {
+            self.told = None;
+            java::tell(|env, _| DownloadService::leave(env));
+        } else {
+            self.waits = true;
+            self.rest(WAITING_FOR_WIFI, "");
+        }
     }
 
     fn obey(&mut self, wish: Wish) {

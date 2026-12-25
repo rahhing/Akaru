@@ -7,6 +7,7 @@ import { Controls } from "../components/controls.slint";
 import { Look } from "../styles.slint";
 import { RailViewport } from "../components/carousel.slint";
 import { GlowText } from "../components/glow.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
 import { HeadShapes } from "head.slint";
@@ -70,7 +71,6 @@ component EpisodeRail inherits Rectangle {
     callback pan(length);
     out property <bool> hovered: rail.hovered;
     property <length> pitch: root.card-width + 20px;
-    property <int> first: max(0, floor(-rail.content-x / root.pitch) - 1);
     property <int> slots: min(root.rows.length, ceil(root.width / root.pitch) + 3);
     property <int> current: ShownTitle.current-index;
     property <int> season: TitleData.season;
@@ -87,6 +87,8 @@ component EpisodeRail inherits Rectangle {
     changed title => { root.settle(); }
     changed width => { root.settle(); }
 
+    first := KeptNumber { exact: max(0, floor(-rail.content-x / root.pitch) - 1); }
+
     rail := RailViewport {
         content-width: root.rows.length * root.pitch - 20px;
         arrows: !root.leaving;
@@ -97,17 +99,19 @@ component EpisodeRail inherits Rectangle {
         focused-index: root.leaving ? -1 : FocusState.index-in(Ids.title, Ids.title-episodes-row);
         pan-page(distance) => { root.pan(distance); }
 
-        for slot in root.slots: holder := Rectangle {
-            property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
-            x: self.index * root.pitch;
+        for slot in root.slots: Rectangle {
+            x: row.number * root.pitch;
             y: 0px;
             width: root.card-width;
             height: root.height;
-            if holder.index < root.rows.length: EpisodeCard {
+
+            row := KeptNumber { exact: Slots.row(slot, first.number, root.slots); }
+
+            if row.number < root.rows.length: EpisodeCard {
                 width: parent.width;
                 height: parent.height;
-                item: root.rows[holder.index];
-                index: holder.index;
+                item: root.rows[row.number];
+                index: row.number;
                 leaving: root.leaving;
                 rail: rail.interaction;
                 input(event, x, y) => { rail.input(event, x, y); }
