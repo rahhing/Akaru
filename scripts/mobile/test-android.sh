@@ -52,6 +52,7 @@ start_device() {
         sleep 0.5
     done
     adb shell settings put secure immersive_mode_confirmations confirmed
+    adb shell "locksettings set-disabled true; wm dismiss-keyguard"
 }
 
 open_stage() {
