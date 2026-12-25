@@ -14,9 +14,11 @@ import android.widget.FrameLayout;
 final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     private static final int BELOW_EVERYTHING = 0;
     private static final long KEPT_AFTER_LEAVING = 90_000;
+    private static final long[] DRAWN_AGAIN_AFTER = {100, 500};
 
     private final Activity activity;
     private final Runnable lettingGo = this::letGo;
+    private final Runnable drawingAgain = VideoSurface::drawAgain;
 
     private FilmLayer film;
     private FrameLayout.LayoutParams wanted = wholeWindow();
@@ -40,6 +42,8 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     private static native void created(Surface surface);
 
     private static native void changed(int width, int height);
+
+    private static native void drawAgain();
 
     private static native void destroyed();
 
@@ -112,6 +116,11 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
         }
 
         changed(width, height);
+        removeCallbacks(drawingAgain);
+
+        for (long delay : DRAWN_AGAIN_AFTER) {
+            postDelayed(drawingAgain, delay);
+        }
     }
 
     @Override
