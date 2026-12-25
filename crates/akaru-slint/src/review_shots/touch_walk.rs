@@ -1,4 +1,6 @@
-use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
+use std::{
+    cell::Cell, collections::BTreeSet, ops::RangeInclusive, path::PathBuf, rc::Rc, time::Duration,
+};
 
 use akaru_app::{
     AniListId, AutoDownloaderTab, ProfileSettings, SearchScope, SettingsTab,
@@ -8,7 +10,7 @@ use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
     input::{FocusReason, TouchHistory, TouchPhase},
-    items::{ComplexText, Flickable, ItemRc, SimpleText, TextInput},
+    items::{ComplexText, Flickable, ImageItem, ItemRc, SimpleText, TextInput},
     layout::Orientation,
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
@@ -113,6 +115,28 @@ const PARTS_OF_A_TARGET: [(f32, f32); 5] = [
     (0.5, 0.07),
     (0.5, 0.93),
 ];
+const IN_EVERY_LIST: [&str; 6] = [
+    "Stats",
+    "Extensions",
+    "Match inbox",
+    "Downloads",
+    "Settings",
+    "Local",
+];
+const LINE_OF_A_CARD: &str = "Continue · ";
+const SIGN: RangeInclusive<f32> = 24.0..=42.0;
+const LARGE_WORDS: [&str; 8] = [
+    "Home",
+    "Libraries",
+    "Discover",
+    "Schedule",
+    "Manga",
+    "Novels",
+    "Music",
+    "My lists",
+];
+const WORDS_OF_A_BAR: [&str; 5] = ["Home", "Schedule", "Discover", "Search", "More"];
+const BESIDE_A_WORD: f32 = 10.0;
 const SCREENS: usize = 3;
 const FEWEST_CHOICES: usize = 20;
 const A_MANGA: AniListId = AniListId::new(700007);
@@ -585,7 +609,53 @@ impl Walk {
         })
     }
 
-    fn cut_buttons(&self) -> Vec<String> {
+    fn hidden_places(&self) -> Vec<&'static str> {
+        let places = clickables(&every_item(&self.ui));
+
+        IN_EVERY_LIST
+            .into_iter()
+            .filter(|name| {
+                !places.iter().any(|place| {
+                    label(&place.control) == *name
+                        && place.rect.height() > placed(&place.item).height() - 1.0
+                })
+            })
+            .collect()
+    }
+
+    fn hidden_actions(&self) -> Vec<String> {
+        clickables(&every_item(&self.ui))
+            .iter()
+            .filter(|button| button.rect.height() < placed(&button.item).height() - 1.0)
+            .map(|button| label(&button.control))
+            .filter(|name| name == "Details" || name.starts_with("Resume"))
+            .collect()
+    }
+
+    fn sign_of_a_missing_picture(&self) -> Option<LogicalRect> {
+        let middle = self.size.width as f32 / 2.0;
+        let bar = self.size.height as f32 - BAR;
+
+        every_item(&self.ui)
+            .iter()
+            .filter(|item| item.downcast::<ImageItem>().is_some() && item.is_visible())
+            .map(placed)
+            .find(|sign| {
+                SIGN.contains(&sign.width())
+                    && (sign.center().x - middle).abs() < 1.0
+                    && sign.center().y < bar
+            })
+    }
+
+    fn written(&self, words: &str) -> Option<LogicalRect> {
+        every_item(&self.ui)
+            .iter()
+            .filter(|item| is_a_text(item) && item.is_visible())
+            .find(|item| label(item) == words)
+            .map(placed)
+    }
+
+    fn cut_words(&self) -> Vec<String> {
         let adapter = WindowInner::from_pub(self.ui.window()).window_adapter();
         let items = every_item(&self.ui);
         let buttons: BTreeSet<_> = clickables(&items)
@@ -596,10 +666,13 @@ impl Walk {
 
         items
             .iter()
-            .filter(|item| {
-                item.downcast::<ComplexText>().is_some() || item.downcast::<SimpleText>().is_some()
+            .filter(|item| is_a_text(item))
+            .filter(|word| {
+                let name = label(word);
+
+                !shown(word).is_empty()
+                    && (buttons.contains(&name) || name.starts_with(LINE_OF_A_CARD))
             })
-            .filter(|word| !shown(word).is_empty() && buttons.contains(&label(word)))
             .filter(|word| {
                 let whole = word
                     .borrow()
@@ -763,6 +836,10 @@ impl Walk {
         std::fs::create_dir_all(&folder).unwrap();
         save(&folder.join(format!("{name}.png")), &self.pump, self.size).unwrap();
     }
+}
+
+fn is_a_text(item: &ItemRc) -> bool {
+    item.downcast::<ComplexText>().is_some() || item.downcast::<SimpleText>().is_some()
 }
 
 fn page() -> MangaImage {
@@ -1255,28 +1332,168 @@ fn a_low_window_cuts_no_button() {
     }
 
     let mut walk = Walk::new(SMALLEST_WINDOW);
-    let mut cut = Vec::new();
+    let mut faults = Vec::new();
 
     walk.settle();
     for size in [SMALLEST_WINDOW, HALF_A_PHONE, THIRD_OF_A_PHONE] {
         walk.turn(size);
         for style in walk.looks() {
+            let at = |what: String| format!("{} {}: {what}", style.key, size.height);
+
             walk.wear(style);
             walk.go_home();
-            for (places, name) in [(false, "home"), (true, "places")] {
-                walk.show_places(places);
-                walk.take(style.key, &format!("{name}-{}", size.height));
-                cut.extend(
-                    walk.cut_buttons()
+            walk.take(style.key, &format!("home-{}", size.height));
+            faults.extend(
+                walk.hidden_actions()
+                    .into_iter()
+                    .chain(walk.cut_words())
+                    .map(at),
+            );
+
+            walk.show_places(true);
+            walk.take(style.key, &format!("places-{}", size.height));
+            faults.extend(walk.cut_words().into_iter().map(at));
+
+            if size != THIRD_OF_A_PHONE {
+                faults.extend(
+                    walk.hidden_places()
                         .into_iter()
-                        .map(|word| format!("{} {}: {word}", style.key, size.height)),
+                        .map(|place| at(format!("no {place}"))),
                 );
             }
             walk.show_places(false);
         }
     }
 
-    assert!(cut.is_empty(), "{cut:#?}");
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn the_sign_of_a_missing_picture_stands_clear_of_the_words() {
+    if !runs_alone("the_sign_of_a_missing_picture_stands_clear_of_the_words") {
+        return;
+    }
+
+    let mut walk = Walk::new(PHONE);
+    let mut signs = 0;
+
+    walk.settle();
+
+    for size in [
+        PHONE,
+        SMALL_PHONE,
+        TURNED,
+        SMALLEST_WINDOW,
+        HALF_A_PHONE,
+        THIRD_OF_A_PHONE,
+    ] {
+        walk.turn(size);
+
+        for style in walk.looks() {
+            walk.wear(style);
+
+            for (page, kind, title) in [
+                (Page::Home, PageKind::Home, "Glass Harbor"),
+                (
+                    Page::title(synthetic_key("1")),
+                    PageKind::Title,
+                    "Orbit of Ash",
+                ),
+            ] {
+                walk.open(page, kind);
+                walk.take("sign", &format!("{}-{}-{kind:?}", style.key, size.height));
+
+                let Some((sign, words)) = walk.sign_of_a_missing_picture().zip(walk.written(title))
+                else {
+                    continue;
+                };
+
+                signs += 1;
+
+                assert!(
+                    sign.intersection(&words).is_none(),
+                    "{} {kind:?} at {size:?}: {sign:?} lies on {words:?}",
+                    style.key
+                );
+            }
+        }
+    }
+
+    assert!(signs > 10, "{signs}");
+}
+
+#[test]
+fn a_third_of_a_phone_keeps_the_large_words_below_the_clock() {
+    if !runs_alone("a_third_of_a_phone_keeps_the_large_words_below_the_clock") {
+        return;
+    }
+
+    let walk = Walk::new(THIRD_OF_A_PHONE);
+    let clock = edges(THIRD_OF_A_PHONE).top;
+
+    walk.settle();
+    walk.show_places(true);
+    walk.take("listed", "places-290");
+
+    for word in LARGE_WORDS {
+        let rect = walk
+            .named(word)
+            .unwrap_or_else(|| panic!("{word} is missing"));
+
+        assert!(
+            rect.min_y() >= clock && rect.height() >= 37.0,
+            "{word}: {rect:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tap_beside_the_words_closes_a_low_list() {
+    if !runs_alone("a_tap_beside_the_words_closes_a_low_list") {
+        return;
+    }
+
+    let walk = Walk::new(THIRD_OF_A_PHONE);
+
+    walk.settle();
+    walk.show_places(true);
+
+    let beside = LogicalPoint::new(
+        THIRD_OF_A_PHONE.width as f32 - 60.0,
+        walk.named("Settings").unwrap().center().y,
+    );
+
+    walk.tap(beside);
+
+    assert!(!walk.ui.global::<NavState>().get_more_open());
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
+}
+
+#[test]
+fn the_words_of_a_bar_stand_apart_on_a_small_phone() {
+    if !runs_alone("the_words_of_a_bar_stand_apart_on_a_small_phone") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let worded = walk.looks().find(|style| style.key == "cinema").unwrap();
+
+    walk.settle();
+    walk.wear(worded);
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    walk.take("words", "title-640");
+
+    let words = WORDS_OF_A_BAR.map(|name| {
+        walk.named(name)
+            .unwrap_or_else(|| panic!("{name} is missing"))
+    });
+
+    for (left, right) in words.iter().zip(&words[1..]) {
+        assert!(
+            right.min_x() - left.max_x() + 2.0 * BESIDE_A_WORD > 7.0,
+            "{left:?} and {right:?}"
+        );
+    }
 }
 
 fn cards_open_and_hold(size: PhysicalSize) {
