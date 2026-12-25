@@ -168,9 +168,9 @@ component HeadCover inherits Rectangle {
 
     FillPicture {
         source: root.source;
-        opacity: self.source.width > 0 ? 1 : 0;
+        strength: self.source.width > 0 ? 1 : 0;
         transform-scale: touch.pressed ? Motion.press-scale : touch.has-hover && Motion.on ? 1.02 : 1;
-        animate opacity, transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+        animate strength, transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
     }
 
     if root.done: Rectangle {

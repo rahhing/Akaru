@@ -13,7 +13,7 @@ use crate::{
         back::heard_back,
         downloads::heard_wish,
         screen_reader::heard_connection,
-        typing::heard_slint,
+        typing::{heard_slint, is_newest},
         voices::{heard_end, heard_format, heard_sound, heard_start, heard_word},
     },
     native_media::{heard_button, heard_focus, heard_place, heard_unplugging},
@@ -54,6 +54,7 @@ bind_java_type! {
         fn end(),
         fn listen_for_back() -> jboolean,
         fn listen_for_typing(),
+        fn hold_word(text: JString, from: jint, to: jint, count: jint),
         fn keep_screen_on(on: jboolean),
         fn open_sign_in(address: JString) -> jboolean,
         fn take_link(longest: jint) -> JString,
@@ -83,6 +84,10 @@ bind_java_type! {
         static fn screen_reader_connects {
             sig = (),
             fn = heard_connection,
+        },
+        static fn is_newest {
+            sig = (count: jint) -> jboolean,
+            fn = is_newest,
         },
     },
 }
@@ -196,6 +201,13 @@ bind_java_type! {
             detail: JString,
             without_akaru: JString
         ),
+        static fn tell_without_service(
+            context: AndroidContext,
+            title: JString,
+            detail: JString,
+            moves: jboolean,
+            progress: jint
+        ),
         static fn forget(context: AndroidContext),
         static fn is_screen_on(context: AndroidContext) -> jboolean,
     },
@@ -205,6 +217,18 @@ bind_java_type! {
             sig = (wish: jint),
             fn = heard_wish,
         },
+    },
+}
+
+bind_java_type! {
+    pub WifiJob => app.akaru.mobile.WifiJob,
+    type_map = {
+        AndroidContext => android.content.Context,
+    },
+    methods {
+        static fn schedule(context: AndroidContext),
+        static fn cancel(context: AndroidContext),
+        static fn finish(again: jboolean),
     },
 }
 
@@ -262,6 +286,7 @@ pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
         PlaybackServiceAPI::get(env, &loader)?;
         SoundWatchAPI::get(env, &loader)?;
         DownloadServiceAPI::get(env, &loader)?;
+        WifiJobAPI::get(env, &loader)?;
         NoticesAPI::get(env, &loader)?;
         SpeechEngineAPI::get(env, &loader)?;
         EpisodeRemindersAPI::get(env, &loader)?;

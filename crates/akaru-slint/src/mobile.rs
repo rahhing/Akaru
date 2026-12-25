@@ -4,6 +4,8 @@ mod device;
 #[cfg(target_os = "ios")]
 mod ios;
 mod light;
+#[cfg(any(target_os = "android", test))]
+mod typed;
 
 use i_slint_core::{platform::Clipboard, with_existing_context};
 use slint::PlatformError;

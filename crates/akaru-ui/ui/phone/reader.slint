@@ -105,7 +105,7 @@ export component ReaderDock inherits Rectangle {
             icon: @image-url("../assets/icons/chevron-left.svg");
             label: root.reversed ? "Next chapter" : "Previous chapter";
             icon-size: 22px;
-            opacity: (root.reversed ? root.has-next : root.has-previous) ? 1 : 0.3;
+            spent: !(root.reversed ? root.has-next : root.has-previous);
             clicked => { if root.reversed { root.next(); } else { root.previous(); } }
         }
 
@@ -146,7 +146,7 @@ export component ReaderDock inherits Rectangle {
             icon: @image-url("../assets/icons/chevron-right.svg");
             label: root.reversed ? "Previous chapter" : "Next chapter";
             icon-size: 22px;
-            opacity: (root.reversed ? root.has-previous : root.has-next) ? 1 : 0.3;
+            spent: !(root.reversed ? root.has-previous : root.has-next);
             clicked => { if root.reversed { root.previous(); } else { root.next(); } }
         }
 

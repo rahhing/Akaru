@@ -1,6 +1,8 @@
 from device import APP
 from finger_test import ON_ITS_SIDE, UPRIGHT, FingerTest
 
+GOES_BACK_WITH_A_SWIPE = 29
+
 PLACES = [
     ("Stats", "Time spent watching"),
     ("Extensions", "No extensions installed"),
@@ -119,14 +121,28 @@ class WritingTest(FingerTest):
         self.wait_for_keyboard()
         self.rest(1)
         self.tap_out("orb")
-        self.until("three letters", lambda: self.field("Search").value.lower() == "orb")
+        self.until("three letters", lambda: self.holds_letters("Search", "orb"))
         self.wait("Orbit of Ash")
         self.rest(0.8)
         self.keep("three letters")
         self.tap_out("it")
-        self.until("five letters", lambda: self.field("Search").value.lower() == "orbit")
+        self.until("five letters", lambda: self.holds_letters("Search", "orbit"))
         self.press("Details")
         self.wait("0 of 12 watched")
+
+    def test_the_keyboard_corrects_no_address(self):
+        self.start("--route", "settings")
+        self.wait("Library and servers", 40)
+        self.press("Library and servers")
+        self.reach("Requests, Manage", across=0.7 if self.is_tablet else 0.5)
+        self.press("Requests, Manage")
+        self.tap_field("Server address")
+        self.tap_out("jellyfin ")
+        self.until(
+            "the word as it was written",
+            lambda: self.holds_letters("Server address", "jellyfin "),
+        )
+        self.keep("a word no dictionary has")
 
 
 class TurningTest(FingerTest):
@@ -195,6 +211,9 @@ class SystemTest(FingerTest):
         self.assertTrue(self.things, "the app is gone")
 
     def test_a_swipe_from_the_edge_goes_back(self):
+        if self.version < GOES_BACK_WITH_A_SWIPE:
+            self.skipTest("this Android has no swipe from the edge")
+
         self.start("--route", "settings")
         self.wait("Accounts and sharing", 40)
         self.rest(0.6)

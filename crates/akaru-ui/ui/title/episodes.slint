@@ -195,7 +195,7 @@ export component EpisodeStill inherits Rectangle {
         source: root.item.thumbnail;
         width: parent.width;
         height: parent.height;
-        opacity: root.presence;
+        strength: root.presence;
         transform-scale: root.hot && Motion.on ? 1.02 : 1;
         animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
     }

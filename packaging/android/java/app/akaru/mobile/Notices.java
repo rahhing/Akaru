@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 
 final class Notices {
@@ -34,6 +35,14 @@ final class Notices {
         Intent intent = new Intent(context, AkaruActivity.class)
                 .setAction(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER);
+
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static PendingIntent openDownloads(Context context) {
+        Intent intent = new Intent(context, AkaruActivity.class)
+                .setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse("akaru://downloads"));
 
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }

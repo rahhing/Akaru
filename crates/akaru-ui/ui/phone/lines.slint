@@ -2,6 +2,7 @@ import { Motion } from "../components/motion.slint";
 import { Icon } from "../components/basics.slint";
 import { RailTouch, ShelfHeading } from "../components/carousel.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
+import { KeptDrawing } from "../components/kept.slint";
 import { ConcealedCard } from "../components/poster.slint";
 import { WaitingShelf } from "../components/waiting.slint";
 import { FillPicture } from "../components/picture.slint";
@@ -121,63 +122,71 @@ export component PosterLine inherits Rectangle {
     in property <length> cover-width: 46px;
 
     property <bool> concealed: TitleMenu.hidden(Feed.owner, root.poster.id, root.poster.title, TitleMenu.revision);
+    property <float> strength: root.quiet ? 0.5 : 1;
     property <string> detail: root.poster.next-episode != "" ? root.poster.next-episode
         : root.poster.season != "" ? root.poster.season : root.poster.format-line;
 
     height: round(root.cover-width * 1.45 / 1px) * 1px + 18px;
-    background: touch.pressed || root.focused ? Theme.ink.with-alpha(0.07) : transparent;
+    background: touch.pressed || root.focused ? Theme.ink.with-alpha(0.07 * root.strength) : transparent;
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-    opacity: root.quiet ? 0.5 : 1;
     accessible-role: button;
     accessible-label: root.poster.title;
     accessible-description: root.lead + " " + root.detail;
     accessible-action-default => { Feed.open-title(root.poster.id); }
 
-    if !root.concealed: HorizontalLayout {
-        padding-left: Form.margin;
-        padding-right: Form.margin;
-        spacing: 14px;
-
-        if root.lead != "": Text {
-            width: 48px;
-            text: root.lead;
-            color: Theme.ink.with-alpha(0.72);
-            font-size: 14.5px;
-            font-weight: Tokens.weight-medium;
-            vertical-alignment: center;
-        }
+    KeptDrawing {
+        rests: root.quiet;
 
         Rectangle {
-            cross-axis-self-alignment: center;
-            width: root.cover-width;
-            height: root.height - 18px;
-            border-radius: min(9px, Look.card-corner);
-            clip: true;
-            background: Theme.subtle-highlight;
+            opacity: root.strength;
 
-            FillPicture { source: root.poster.cover; }
-        }
+            if !root.concealed: HorizontalLayout {
+                padding-left: Form.margin;
+                padding-right: Form.margin;
+                spacing: 14px;
 
-        LineWords {
-            heading: root.poster.title;
-            detail: root.detail;
-            progress: root.poster.progress;
-        }
+                if root.lead != "": Text {
+                    width: 48px;
+                    text: root.lead;
+                    color: Theme.ink.with-alpha(0.72);
+                    font-size: 14.5px;
+                    font-weight: Tokens.weight-medium;
+                    vertical-alignment: center;
+                }
 
-        if root.poster.score-text != "" && root.lead == "": Text {
-            min-width: 24px;
-            text: root.poster.score-text;
-            color: Theme.ink.with-alpha(0.62);
-            font-size: 14px;
-            font-weight: Tokens.weight-medium;
-            horizontal-alignment: right;
-            vertical-alignment: center;
+                Rectangle {
+                    cross-axis-self-alignment: center;
+                    width: root.cover-width;
+                    height: root.height - 18px;
+                    border-radius: min(9px, Look.card-corner);
+                    clip: true;
+                    background: Theme.subtle-highlight;
+
+                    FillPicture { source: root.poster.cover; }
+                }
+
+                LineWords {
+                    heading: root.poster.title;
+                    detail: root.detail;
+                    progress: root.poster.progress;
+                }
+
+                if root.poster.score-text != "" && root.lead == "": Text {
+                    min-width: 24px;
+                    text: root.poster.score-text;
+                    color: Theme.ink.with-alpha(0.62);
+                    font-size: 14px;
+                    font-weight: Tokens.weight-medium;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.concealed: ConcealedCard { }
+
+            if root.ruled: LineRule { }
         }
     }
-
-    if root.concealed: ConcealedCard { }
-
-    if root.ruled: LineRule { }
 
     touch := RailTouch {
         activate => { Feed.open-title(root.poster.id); }

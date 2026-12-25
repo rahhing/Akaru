@@ -97,6 +97,11 @@
             android:foregroundServiceType="dataSync"
             android:stopWithTask="true" />
 
+        <service
+            android:name=".WifiJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".EpisodeReminders"
             android:exported="false">

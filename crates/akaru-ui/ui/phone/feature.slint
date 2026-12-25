@@ -1,4 +1,5 @@
 import { SlideFacts } from "../components/hero.slint";
+import { KeptPicture } from "../components/kept.slint";
 import { Motion } from "../components/motion.slint";
 import { Feature } from "../data.slint";
 import { Form } from "../form.slint";
@@ -9,13 +10,38 @@ import { HomeData } from "../pages.slint";
 import { FocusState } from "../state.slint";
 import { RoundAction, TitleTouch, UprightPicture, WideAction } from "parts.slint";
 
-export component FeaturePicture inherits UprightPicture { reading: Feed.reading; }
+export component FeaturePicture inherits UprightPicture {
+    in property <Feature> feature;
+    in property <int> slot;
+    out property <int> side: mod(root.slot - max(0, root.feature.index) + 1, 3) - 1;
+    callback open(int);
+
+    cover: kept-cover.picture;
+    banner: kept-banner.picture;
+    reading: Feed.reading;
+
+    kept-cover := KeptPicture {
+        exact: root.side < 0 ? root.feature.previous-cover : root.side > 0 ? root.feature.next-cover : root.feature.item.cover;
+    }
+
+    kept-banner := KeptPicture {
+        exact: root.side < 0 ? root.feature.previous : root.side > 0 ? root.feature.next : root.feature.banner;
+    }
+
+    if root.side == 0: Rectangle {
+        accessible-role: button;
+        accessible-label: root.feature.item.title;
+        accessible-description: root.feature.note;
+        accessible-action-default => { root.open(root.feature.item.id); }
+    }
+}
 
 export component FeatureSwipe inherits Rectangle {
     in property <Feature> feature;
     in property <length> pitch: root.width;
     out property <length> shift: root.pull;
     out property <bool> several: root.feature.count > 1;
+    out property <int> slots: root.several ? 3 : 1;
     out property <float> turned: root.shift / max(1px, root.pitch);
     out property <string> line: root.feature.note != "" ? root.feature.note : SlideFacts.line(root.feature.item);
     callback open(int);

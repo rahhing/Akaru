@@ -1,3 +1,5 @@
+import { Feature } from "../../../data.slint";
+import { KeptDrawing } from "../../../components/kept.slint";
 import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
@@ -10,26 +12,28 @@ import { ListLink, PhoneFilters, PhoneHome, PhoneRail, PhoneReadingTools } from 
 import { WordShade, WordTabs } from "../../../phone/parts.slint";
 
 component DeckCard inherits Rectangle {
-    in property <image> cover;
-    in property <image> banner;
+    in property <Feature> feature;
+    in property <int> slot;
     in property <float> turned;
+    out property <int> side: picture.side;
+    callback open(int);
 
-    property <float> aside: clamp(abs(root.turned), 0, 1);
+    property <float> aside: clamp(abs(root.side + root.turned), 0, 1);
 
     Rectangle {
         transform-scale: 1 - 0.06 * root.aside;
-        border-radius: 28px;
-        clip: true;
-        background: Theme.paper;
 
-        FeaturePicture {
-            cover: root.cover;
-            banner: root.banner;
+        picture := FeaturePicture {
+            feature: root.feature;
+            slot: root.slot;
+            corner: 28px;
+            open(id) => { root.open(id); }
         }
 
         @children
 
         if root.aside > 0: Rectangle {
+            border-radius: 28px;
             background: Theme.background.with-alpha(0.5 * root.aside);
         }
     }
@@ -38,60 +42,43 @@ component DeckCard inherits Rectangle {
 component Deck inherits FeatureSwipe {
     in property <length> card-width;
 
-    property <length> middle: (root.width - root.card-width) / 2;
-
     pitch: root.card-width + 14px;
 
-    if root.several: DeckCard {
-        x: root.middle - root.pitch + root.shift;
+    for slot in root.slots: card := DeckCard {
+        x: (root.width - root.card-width) / 2 + self.side * root.pitch + root.shift;
         width: root.card-width;
-        cover: root.feature.previous-cover;
-        banner: root.feature.previous;
-        turned: 1 - root.turned;
-    }
-
-    if root.several: DeckCard {
-        x: root.middle + root.pitch + root.shift;
-        width: root.card-width;
-        cover: root.feature.next-cover;
-        banner: root.feature.next;
-        turned: 1 + root.turned;
-    }
-
-    DeckCard {
-        x: root.middle + root.shift;
-        width: root.card-width;
-        cover: root.feature.item.cover;
-        banner: root.feature.banner;
+        feature: root.feature;
+        slot: slot;
         turned: root.turned;
-        accessible-role: button;
-        accessible-label: root.feature.item.title;
-        accessible-description: root.feature.note;
-        accessible-action-default => { root.open(root.feature.item.id); }
+        open(id) => { root.open(id); }
 
-        WordShade { }
+        if card.side == 0: WordShade { border-radius: 28px; }
 
-        VerticalLayout {
-            padding: 22px;
-            alignment: end;
-            spacing: 7px;
+        if card.side == 0: KeptDrawing {
+            y: parent.height - self.height;
+            height: words.preferred-height;
 
-            Text {
-                text: root.feature.item.title;
-                color: #ffffff;
-                font-size: Form.roomy ? 40px : root.card-width < 290px ? 27px : 31px;
-                font-weight: Tokens.weight-bold;
-                letter-spacing: -0.025 * self.font-size;
-                wrap: word-wrap;
-                overflow: elide;
-                max-lines: 3;
-            }
+            words := VerticalLayout {
+                padding: 22px;
+                spacing: 7px;
 
-            if root.line != "": Text {
-                text: root.line;
-                color: #ffffffb3;
-                font-size: 15px;
-                overflow: elide;
+                Text {
+                    text: root.feature.item.title;
+                    color: #ffffff;
+                    font-size: Form.roomy ? 40px : root.card-width < 290px ? 27px : 31px;
+                    font-weight: Tokens.weight-bold;
+                    letter-spacing: -0.025 * self.font-size;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-lines: 3;
+                }
+
+                if root.line != "": Text {
+                    text: root.line;
+                    color: #ffffffb3;
+                    font-size: 15px;
+                    overflow: elide;
+                }
             }
         }
     }
@@ -101,11 +88,18 @@ export component StyleHome inherits PhoneHome {
     property <length> above-the-bar: root.height - ShellLayout.bottom-overlay - root.top - 74px;
     property <length> deck-height: round(min(root.height * 0.58, (root.width - 60px) * 1.52, Form.sideways ? root.above-the-bar : root.height) / 1px) * 1px;
     property <length> card-width: round(min(root.width - 60px, root.deck-height * (Form.sideways ? 1.9 : 0.72)) / 1px) * 1px;
-    property <int> shelf: clamp(HomeData.phone-shelf, 0, max(0, Feed.rails.length - 1));
+    property <int> first-with-something: !root.has-nothing(0) ? 0 : !root.has-nothing(1) ? 1 : !root.has-nothing(2) ? 2 : 0;
+    property <int> shelf: clamp(HomeData.phone-shelf < 0 ? root.first-with-something : HomeData.phone-shelf, 0, max(0, Feed.rails.length - 1));
 
     property <bool> filtered: Feed.catalogue && Feed.rails.length > 0 && Feed.rails[root.shelf].row >= NovelsData.filter-before;
 
     top: Form.safe.top + 10px;
+
+    pure function has-nothing(index: int) -> bool {
+        let rail = Feed.rails[index];
+
+        return index < Feed.rails.length && !rail.loading && !rail.failed && rail.episodes.length == 0 && rail.posters.length == 0;
+    }
 
     if root.featured: Deck {
         height: root.deck-height;

@@ -109,6 +109,7 @@ export component ThumbSign inherits Rectangle {
     in property <string> badge;
     in property <bool> quiet;
     in property <bool> lit;
+    in property <bool> spent;
     in property <length> icon-size: 24px;
     callback clicked();
 
@@ -125,8 +126,8 @@ export component ThumbSign inherits Rectangle {
     GlowIcon {
         source: root.icon;
         size: root.icon-size;
-        rest: 0.82;
-        lit: root.lit || touch.pressed;
+        rest: root.spent ? 0.27 : 0.82;
+        lit: !root.spent && (root.lit || touch.pressed);
     }
 
     if root.badge != "": CountBadge {
@@ -221,11 +222,12 @@ export component UprightPicture inherits Rectangle {
     in property <image> banner;
     in property <PictureWords> words: WordsAt.foot(0.4);
     in property <bool> reading;
+    in property <length> corner;
 
     property <bool> missing: root.cover.width == 0 && root.banner.width == 0;
     property <bool> waited;
 
-    clip: true;
+    border-radius: root.corner;
     background: Theme.paper;
 
     changed missing => { root.waited = false; }
@@ -245,6 +247,7 @@ export component UprightPicture inherits Rectangle {
     FillPicture {
         source: root.cover.width > 0 && (root.width < root.height * 1.2 || root.banner.width == 0) ? root.cover : root.banner;
         words: root.words;
+        corner: root.corner;
     }
 }
 

@@ -198,6 +198,7 @@ mod tests {
         assert_eq!(parse_free_space("18446744073709551615 GB"), None);
         assert_eq!(parse_free_space("1 invalid"), None);
     }
+
     #[test]
     fn mobile_data_is_offered_in_the_open_on_a_phone_only() {
         let settings = EngineSettings::default();

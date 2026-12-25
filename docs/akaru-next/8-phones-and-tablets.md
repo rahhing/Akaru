@@ -114,9 +114,11 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
   Akaru Link move above it (`Form.keyboard`). Slint scrolls to the field before a pop-up has shrunk,
   so `form.rs` does it again afterwards (`Form.keyboard-moved`), and keeps the field out from under
-  the navigation when the device is turned while somebody writes. Return puts the keyboard away,
+  the navigation when the device is turned while somebody writes. Return leads to the next field of a
+  sign-in, a server or a catalog and sends at the last one; elsewhere it puts the keyboard away,
   except in that chat, and so does scrolling a page or a pop-up. A library that is searched moves
-  up, so that what it finds shows above the keyboard.
+  up, so that what it finds shows above the keyboard, and the quick search measures its covers by
+  the room above it.
 - The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
 - "Animations" in Settings follows the device until somebody chooses otherwise: Reduce Motion on an
   iPhone or iPad, or animations turned off on Android, make Akaru still. An iPhone or iPad says
@@ -156,14 +158,14 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   (`AkaruActivity.openSignIn`), and close by themselves. Other links open in the browser.
 - The screen of an iPhone or iPad stays on while something downloads and Akaru is on show, because
   a download would stop with it. Where the system carries the downloads (8.5) it turns off as usual.
-- The motor of a phone answers with a light tap: firm when a held card opens its menu, a held
-  chapter or picture answers, or a pulled page lets go; a small step when a switch turns, a slider
-  with up to 24 steps moves by one, or a finger on the seek bar passes one of its gaps, which is a
-  chapter or the end of an intro; a warning when a video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
-  `motor.rs` lets 50 ms pass between two of them, and `mobile/*/motor.rs` asks the system. Only a
-  finger causes one, never a film that plays by itself, and a slider whose value changes from
-  elsewhere stays silent. Akaru has no switch for it: iOS and Android each have one for all apps,
-  and both are kept to.
+- The motor of a phone answers with a light tap: firm when a held card opens its menu, a held chapter
+  or picture answers, or a pulled page lets go; a small step when a switch turns, a slider with up to
+  24 steps moves by one, or a finger on the seek bar passes one of its gaps, which is a chapter or the
+  end of an intro; a warning when a video can't be played. A page calls `Motor.tap(MotorTap.…)`
+  (`crates/akaru-ui/ui/motor.slint`), `motor.rs` lets 50 ms pass between two of them, and
+  `mobile/*/motor.rs` asks the system. Only a finger causes one, never a film that plays by itself,
+  and a slider whose value changes from elsewhere stays silent. Akaru has no switch for it: iOS and
+  Android each have one for all apps, and both are kept to.
 
 ## 8.4 What a phone leaves out
 
@@ -334,11 +336,11 @@ Some things differ on a real phone from every simulator, and only this keeps the
 ### Power, mobile data and memory
 
 `akaru-device` is the one place that knows the state of the phone. `app.device().condition()` says
-whether Akaru is on show, whether somebody left it for longer than three seconds (`away`), whether
-the device saves power, is too hot, is on a metered network or in low data mode. While a film goes on
-in a small window (`small_window`) nobody has left, but `shown` is still false, so the interface
-rests and the film doesn't. `watch` tells every change, `watch_memory` every warning that memory is short. On a desktop `is_handheld` is false, the
-condition never changes, and nothing below happens.
+whether Akaru is on show, whether somebody left it for longer than three seconds (`away`), whether the
+device saves power, is too hot, is on a metered network or in low data mode. While a film goes on in a
+small window (`small_window`) nobody has left, but `shown` is still false, so the interface rests and
+the film doesn't. `watch` tells every change, `watch_memory` every warning that memory is short. On a
+desktop `is_handheld` is false, the condition never changes, and nothing below happens.
 
 | | iPhone and iPad (`mobile/ios/device_state.rs`) | Android (`DeviceState.java`) |
 |---|---|---|
@@ -354,8 +356,9 @@ What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares
 - **Away**: Akaru Link closes its connection unless a party runs, the watch over the library folders
   rests, looking for new episodes, refreshing AniList and trying to reach a server again wait, and a
   paused film gives back its decoder, its stream and its preview pictures after a minute
-  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. On return Link connects again and folders and servers are looked at
-  once. Music, Read Aloud, a party and what downloads go on.
+  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. On return Link
+  connects again and folders and servers are looked at once. Music, Read Aloud, a party and what
+  downloads go on.
 - **Saving power or too hot**: `Motion.calm` stops movement that only decorates, `Veil` draws a plain
   surface where there was blur, only the next page is loaded ahead, seek pictures are made only when
   asked for, and pauses between refreshes are four times as long.
@@ -411,7 +414,14 @@ desktop looks and works as it did:
   stand still.
 - **`opacity` belongs on a single picture or text.** On anything with parts Slint draws the parts
   into a layer as large as the window first. The alpha goes into the colours instead, as in the
-  cards beside the Deck.
+  cards beside the Deck and in a sign that leads nowhere (`spent` of `ThumbSign`), or the dimmed
+  part lies inside a `KeptDrawing`, as a past episode in Today does. A cover that comes in fades
+  through `strength` of `FillPicture`, which belongs to the picture itself; `opacity` on the whole
+  `FillPicture` costs a layer for every cover that arrives.
+- **What is scaled has one clip.** A round clip around another clip makes Skia draw a mask on the
+  processor and upload it for each step, 1.6 million points for the big card of the Deck. The round
+  corner belongs to the picture itself (`corner` of `FillPicture`), and the words on such a card are
+  a `KeptDrawing`, because every new size draws their letters again.
 - **A sign that lights up changes its opacity, not its colour.** Every new colour of an `Icon` draws
   its picture again and uploads it. A light that is already dark takes no time to fall
   (`Glow` in `components/glow.slint`), otherwise the row under a lifted finger would be drawn anew
@@ -423,8 +433,12 @@ desktop looks and works as it did:
   180 ms.
 - **Long lists keep their places.** A row that leaves at the top is used for the one that comes at
   the bottom (`Slots`), and what depends on the scroll is a whole number that only changes when a
-  row does (`KeptNumber`), so nothing is shaped or uploaded twice.
-- **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away.
+  row does (`KeptNumber`), so nothing is shaped or uploaded twice. The cards of the Deck, Poster and
+  Cinema do the same: a turn moves three cards on, and only the new one gets a new cover
+  (`FeaturePicture`, `KeptPicture`).
+- **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away. The
+  paragraphs of a novel that are more than half a screen from the page are invisible, so Slint skips
+  their parts and only the visible ones look at the scroll.
 
 `--scroll-bench` measures it on any page (part 6, 6.13.9).
 
@@ -571,8 +585,10 @@ when something in it changes. That is what keeps a phone cool during a film.
   film with 10 would show steps.
 - The screen hears how many pictures the film has each second (`Surface.setFrameRate`), so that a
   screen with 120 pictures can show each one equally long.
-- The blur behind the controls doesn't reach the film; they stay dark glass. Beside the list of
-  episodes on a tablet the film has square corners, and the interface draws a ring over them.
+- The blur behind the controls doesn't reach the film; they stay dark glass. The menus of a phone lie
+  over Akaru's own words and buttons as well, so they are all but solid there (`PlayerStage.sheet`).
+  Beside the list of episodes on a tablet the film has square corners, and the interface draws a ring
+  over them.
 - If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
   (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
   `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
@@ -654,10 +670,20 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
 - A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the service
-  ends, a notification says "Waiting for Wi-Fi", and the downloads go on when Akaru is opened. If the
-  Wi-Fi is back before Android freezes Akaru, they already go on until then, and the notification
-  still says "Waiting for Wi-Fi". What is said while no service runs has a number of its own
-  (`RESTING`), because Android removes the notification of an ended service a moment later.
+  ends, a notification says "Waiting for Wi-Fi" and has "Stop", and Android is asked for one job
+  (`WifiJob`) that begins once there is an unmetered network. Android 12 and later let no
+  service begin while Akaru is not on show, but a job may.
+- The job is held open while downloads move, and the notification then says how far they are. Akaru
+  takes no lock of its own for it. Android ends a job after about ten minutes and begins it again by
+  itself. A job in which nothing moves for half a minute is given back and tried again later. It is
+  cancelled when nothing waits any more, after "Pause" and "Stop", and when Akaru is open and the
+  service takes over. `transfers/wifi_job.rs` decides all this.
+- If Akaru was ended meanwhile, the job doesn't start it. The notification then says "Wi-Fi is back.
+  Open Akaru to go on" and opens the queue of the downloads (`akaru://downloads`). A phone in deep
+  sleep begins jobs only in the short breaks Android makes in it. After a restart of the phone there
+  is no job, and the downloads go on when Akaru is opened.
+- What is said while no service runs has a number of its own (`RESTING`), because Android removes the
+  notification of an ended service a moment later.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
@@ -974,6 +1000,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
+| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop" |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
 | `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite, as a link or as the text of a computer's QR code, is only filled in |
