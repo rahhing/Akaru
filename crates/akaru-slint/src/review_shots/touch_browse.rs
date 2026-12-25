@@ -7,7 +7,7 @@ use akaru_stage::{
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
-    LAID_TABLET, Live, PHONE, TABLET, runs_alone,
+    LAID_TABLET, Live, PHONE, TABLET, plex, runs_alone,
     track::connect_anilist,
     watch::{open_series, sign_in},
 };
@@ -16,7 +16,7 @@ use crate::{PageKind, SpotlightData, TitleData, browser, loader::Source, navigat
 const ALONE: &str = "browse";
 const LINK: &str = "https://video.example/watch/42";
 
-fn turns_the_seasons(size: PhysicalSize) {
+fn turns_the_seasons(size: PhysicalSize, server: Service) {
     let live = Live::new(size);
     let page = live.ui.global::<TitleData>();
     let first = || {
@@ -28,7 +28,11 @@ fn turns_the_seasons(size: PhysicalSize) {
     };
 
     live.stage.add_a_season();
-    sign_in(&live, Service::Jellyfin);
+    if server == Service::Plex {
+        plex::sign_in(&live);
+    } else {
+        sign_in(&live, server);
+    }
     open_series(&live);
     live.press_named(&live.starting("Season 2"));
     live.until("the second season", || first() == LATER_EPISODE);
@@ -37,7 +41,7 @@ fn turns_the_seasons(size: PhysicalSize) {
     live.press_named(&live.starting("Season 1"));
     live.until("the first season", || first() == EPISODES[0]);
 
-    live.was_understood_by(Service::Jellyfin);
+    live.was_understood_by(server);
 }
 
 fn follows_the_feeds(size: PhysicalSize) {
@@ -117,21 +121,42 @@ fn follows_the_feeds(size: PhysicalSize) {
 #[test]
 fn seasons_answer_on_a_phone() {
     if runs_alone(ALONE, "seasons_answer_on_a_phone") {
-        turns_the_seasons(PHONE);
+        turns_the_seasons(PHONE, Service::Jellyfin);
     }
 }
 
 #[test]
 fn seasons_answer_on_a_tablet() {
     if runs_alone(ALONE, "seasons_answer_on_a_tablet") {
-        turns_the_seasons(TABLET);
+        turns_the_seasons(TABLET, Service::Jellyfin);
     }
 }
 
 #[test]
 fn seasons_answer_on_a_laid_tablet() {
     if runs_alone(ALONE, "seasons_answer_on_a_laid_tablet") {
-        turns_the_seasons(LAID_TABLET);
+        turns_the_seasons(LAID_TABLET, Service::Jellyfin);
+    }
+}
+
+#[test]
+fn seasons_of_plex_answer_on_a_phone() {
+    if runs_alone(ALONE, "seasons_of_plex_answer_on_a_phone") {
+        turns_the_seasons(PHONE, Service::Plex);
+    }
+}
+
+#[test]
+fn seasons_of_plex_answer_on_a_tablet() {
+    if runs_alone(ALONE, "seasons_of_plex_answer_on_a_tablet") {
+        turns_the_seasons(TABLET, Service::Plex);
+    }
+}
+
+#[test]
+fn seasons_of_plex_answer_on_a_laid_tablet() {
+    if runs_alone(ALONE, "seasons_of_plex_answer_on_a_laid_tablet") {
+        turns_the_seasons(LAID_TABLET, Service::Plex);
     }
 }
 
