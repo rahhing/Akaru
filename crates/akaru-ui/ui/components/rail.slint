@@ -31,7 +31,7 @@ component RailItem inherits Rectangle {
     accessible-role: button;
     accessible-label: root.item.label;
     accessible-description: root.item.badge;
-    accessible-item-selectable: root.item.key != Ids.more;
+    accessible-item-selectable: root.item.key != Ids.more || root.current;
     accessible-item-selected: root.current;
     accessible-expandable: root.item.key == Ids.more;
     accessible-expanded: root.item.key == Ids.more && NavState.more-open;

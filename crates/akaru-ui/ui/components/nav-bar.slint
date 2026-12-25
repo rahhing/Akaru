@@ -48,7 +48,7 @@ component NavLink inherits Rectangle {
     accessible-role: button;
     accessible-label: root.item.label;
     accessible-description: root.item.badge;
-    accessible-item-selectable: !root.trailing-chevron;
+    accessible-item-selectable: !root.trailing-chevron || root.current;
     accessible-item-selected: root.current;
     accessible-expandable: root.trailing-chevron;
     accessible-expanded: root.trailing-chevron && NavState.more-open;

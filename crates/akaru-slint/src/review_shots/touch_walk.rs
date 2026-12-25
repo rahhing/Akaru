@@ -1897,6 +1897,56 @@ fn subtitles_make_room_for_the_controls_of_a_tablet() {
 }
 
 #[test]
+fn a_screen_reader_hears_which_place_is_open_in_every_style_of_a_laid_tablet() {
+    if !runs_alone("a_screen_reader_hears_which_place_is_open_in_every_style_of_a_laid_tablet") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+
+    let is_chosen = |name: &str| {
+        every_item(&walk.ui)
+            .iter()
+            .filter(|item| item.is_visible() && label(item) == name)
+            .any(|item| {
+                [
+                    AccessibleStringProperty::ItemSelectable,
+                    AccessibleStringProperty::ItemSelected,
+                ]
+                .into_iter()
+                .all(|property| {
+                    item.accessible_string_property(property)
+                        .is_some_and(|value| value == "true")
+                })
+            })
+    };
+
+    let mut styles_with_more = 0;
+
+    walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
+        walk.go_home();
+
+        if walk.named("More").is_none() {
+            continue;
+        }
+
+        assert!(is_chosen("Home"), "{}", style.key);
+        assert!(!is_chosen("More"), "{}", style.key);
+
+        walk.open(Page::Stats, PageKind::Stats);
+
+        assert!(is_chosen("More"), "{}", style.key);
+        assert!(!is_chosen("Home"), "{}", style.key);
+
+        styles_with_more += 1;
+    }
+
+    assert!(styles_with_more > 0);
+}
+
+#[test]
 fn return_leads_from_one_field_to_the_next() {
     if !runs_alone("return_leads_from_one_field_to_the_next") {
         return;
