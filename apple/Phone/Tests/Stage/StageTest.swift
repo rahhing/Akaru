@@ -229,6 +229,8 @@ struct State: Decodable {
   let artist: String
   let rate: Double
   let playback: Int
+  let songs: Bool
+  let jumps: Bool
 }
 
 extension StageTest {

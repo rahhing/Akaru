@@ -178,6 +178,10 @@ impl Controls {
             Status::Paused => (MPNowPlayingPlaybackState::Paused, 0.0),
             Status::Stopped => (MPNowPlayingPlaybackState::Stopped, 0.0),
         };
+        let goes_by_songs = cfg!(target_os = "ios")
+            && properties.audio
+            && (properties.can_next || properties.can_previous);
+        let [place, jumps @ ..] = &self.seeks;
         let media_type = if properties.audio {
             MPNowPlayingInfoMediaType::Audio
         } else {
@@ -227,8 +231,10 @@ impl Controls {
             }
             self.next.command.setEnabled(properties.can_next);
             self.previous.command.setEnabled(properties.can_previous);
-            for handler in &self.seeks {
-                handler.command.setEnabled(properties.can_seek);
+            place.command.setEnabled(properties.can_seek);
+            for jump in jumps {
+                jump.command
+                    .setEnabled(properties.can_seek && !goes_by_songs);
             }
         }
 

@@ -219,6 +219,7 @@ final class WatchTests: StageTest {
 
     XCTAssertEqual(playing?.awake, true, "the screen goes off during a film")
     XCTAssertEqual(playing?.artist, "\(Self.series) · S1 E1")
+    XCTAssertEqual(playing?.jumps, true, "the lock screen can't go ten seconds on")
     announce("call")
     showControls()
     until("the pause during a call") { !shown("Play").isEmpty }

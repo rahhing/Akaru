@@ -141,7 +141,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   Without one, because the device has none, because it is turned off or because the film is paused,
   the video pauses and stays paused when the app comes back. After a minute away the film is let go,
   and it is opened again at its place when somebody returns. Music and Read Aloud go on, with their
-  buttons on the lock screen, on headphones and in a car.
+  buttons on the lock screen, on headphones and in a car. Apple shows either ten seconds or the song
+  before and after there, and prefers the ten seconds, so music does not offer them.
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
   so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
   so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
