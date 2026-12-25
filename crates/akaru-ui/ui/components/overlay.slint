@@ -30,10 +30,11 @@ export component Presence inherits Rectangle {
 export component Popout inherits Rectangle {
     in property <float> presence: 1;
     in property <bool> sheet;
+    in property <bool> solid;
     out property <length> rise: (1 - root.presence) * Motion.rise;
 
-    background: Theme.paper.with-alpha(Veil.over(0.62));
-    backdrop-blur: root.presence * Veil.blur;
+    background: Theme.paper.with-alpha(root.solid ? 0.97 : Veil.over(0.62));
+    backdrop-blur: root.solid ? 0px : root.presence * Veil.blur;
     border-radius: root.sheet ? Look.panel-corner * 1.2 : Look.panel-corner;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.12);

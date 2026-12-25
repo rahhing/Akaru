@@ -244,7 +244,8 @@ the interface (`crates/akaru-present/src/avfoundation.rs`):
   For any other writing it asks the system. The system would answer with PingFang for a Chinese
   character, whose outlines the FreeType inside mpv can't read: it drew boxes.
 - Glass over a film is a blurred view of the system behind the interface. A page tells where its glass
-  lies through `VideoData.frost-changed`, as on Linux.
+  lies through `VideoData.frost-changed`, as on Linux. The chat of a watch party lies above the pages
+  and leaves its place in `LinkData.chat-frost` for the player.
 - iOS does not let an app decode a film while it is not on show, so mpv gives its picture up when Akaru
   is left and takes it up again on return. A paused film gets its picture back too. Only a film in
   the small window of the system keeps its picture (8.5).
@@ -654,9 +655,9 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The screen hears how many pictures the film has each second (`Surface.setFrameRate`), so that a
   screen with 120 pictures can show each one equally long.
 - The blur behind the controls doesn't reach the film; they stay dark glass. The menus of a phone lie
-  over Akaru's own words and buttons as well, so they are all but solid there (`PlayerStage.sheet`).
-  Beside the list of episodes on a tablet the film has square corners, and the interface draws a ring
-  over them.
+  over Akaru's own words and buttons as well, so they are all but solid there (`PlayerStage.sheet`),
+  and so is the chat of a watch party (`Popout.solid`). Beside the list of episodes on a tablet the
+  film has square corners, and the interface draws a ring over them.
 - A decoder of Android can stop answering. FFmpeg then asks it again and again inside libmpv's own
   thread, and whoever asks libmpv something waits with it. So the surface is given, changed and taken
   back on a thread of its own (`akaru-present/src/errands.rs`), and Android waits three seconds at
