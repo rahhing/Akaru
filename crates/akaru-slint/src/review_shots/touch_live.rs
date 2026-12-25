@@ -38,6 +38,8 @@ mod browse;
 mod extend;
 #[path = "touch_find.rs"]
 mod find;
+#[path = "touch_float.rs"]
+mod float;
 #[path = "touch_guard.rs"]
 mod guard;
 #[path = "touch_hear.rs"]

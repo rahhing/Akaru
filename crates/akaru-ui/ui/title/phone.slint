@@ -115,7 +115,6 @@ component PhoneTools inherits HorizontalLayout {
         size: 50px;
         icon-size: 21px;
         glass: true;
-        blur-enabled: false;
         icon: root.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/plus.svg");
         tip: root.saved ? "Remove from My lists" : "Save to My lists";
         clicked => { TitleData.toggle-saved(); }
@@ -125,7 +124,6 @@ component PhoneTools inherits HorizontalLayout {
         size: 50px;
         icon-size: 21px;
         glass: true;
-        blur-enabled: false;
         icon: @image-url("../assets/icons/downloads.svg");
         tip: "Download";
         clicked => { ShownTitle.save-video(); }
@@ -141,7 +139,6 @@ component PhoneTools inherits HorizontalLayout {
         size: 50px;
         icon-size: 21px;
         glass: !DiscordData.hidden;
-        blur-enabled: false;
         clicked => { DiscordData.toggle(); }
     }
 
@@ -149,7 +146,6 @@ component PhoneTools inherits HorizontalLayout {
         size: 50px;
         icon-size: 21px;
         glass: true;
-        blur-enabled: false;
         icon: @image-url("../assets/icons/ellipsis.svg");
         tip: "More actions";
         clicked => { TitleMenu.request(TitleData.header.id, TitleData.header.title, self.absolute-position.x, self.absolute-position.y + self.height + 6px); }

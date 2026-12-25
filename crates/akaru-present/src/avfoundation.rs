@@ -67,14 +67,14 @@ define_class!(
         #[unsafe(method(fallAsleep))]
         fn fall_asleep(&self) {
             if let Some(state) = self.state() {
-                state.sleep(true);
+                state.go_behind(true);
             }
         }
 
         #[unsafe(method(wakeUp))]
         fn wake_up(&self) {
             if let Some(state) = self.state() {
-                state.sleep(false);
+                state.go_behind(false);
             }
         }
     }
@@ -132,6 +132,7 @@ struct State {
     glasses: RefCell<Vec<Retained<UIVisualEffectView>>>,
     visible: Cell<bool>,
     floating: Cell<bool>,
+    behind: Cell<bool>,
     asleep: Cell<bool>,
     settling: Timer,
     parting: Timer,
@@ -197,8 +198,12 @@ impl State {
     }
 
     fn float(&self, floating: bool) {
-        self.floating.set(floating);
+        if self.floating.replace(floating) == floating {
+            return;
+        }
+
         self.reveal();
+        self.rest();
     }
 
     fn reveal(&self) {
@@ -207,8 +212,15 @@ impl State {
         self.open_interface();
     }
 
-    fn sleep(&self, asleep: bool) {
-        if asleep && self.floating.get() || self.asleep.replace(asleep) == asleep {
+    fn go_behind(&self, behind: bool) {
+        self.behind.set(behind);
+        self.rest();
+    }
+
+    fn rest(&self) {
+        let asleep = self.behind.get() && !self.floating.get();
+
+        if self.asleep.replace(asleep) == asleep {
             return;
         }
 
@@ -415,6 +427,7 @@ impl AvFoundationPresenter {
             glasses: RefCell::default(),
             visible: Cell::default(),
             floating: Cell::default(),
+            behind: Cell::default(),
             asleep: Cell::default(),
             settling: Timer::default(),
             parting: Timer::default(),

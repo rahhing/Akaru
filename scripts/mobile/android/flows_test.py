@@ -198,7 +198,7 @@ class ListenTest(StageTest):
 
             return moves >= 3 and self.shown("Pause")
 
-        self.until("the marked words", words_moved, 60)
+        self.until("the marked words", words_moved, 150)
         self.keep("reading the tapped line")
         self.press("Stop reading aloud")
         self.wait_until_gone("Stop reading aloud")

@@ -56,6 +56,10 @@ impl Canvas {
     fn take(&self, surface: View) {
         let outcome = self.output.show(surface.as_raw() as i64);
 
+        if let Err(error) = &outcome {
+            eprintln!("akaru-present: the view cannot show the video: {error}");
+        }
+
         *self.surface.lock() = Some(surface);
 
         {
@@ -75,6 +79,12 @@ impl Canvas {
     fn resize(&self, width: i32, height: i32) {
         if let Err(error) = self.output.resize(width, height) {
             eprintln!("akaru-present: the video kept its old size: {error}");
+        }
+    }
+
+    fn draw_again(&self) {
+        if let Err(error) = self.output.draw_again() {
+            eprintln!("akaru-present: the video was not drawn again: {error}");
         }
     }
 
@@ -163,6 +173,20 @@ pub fn changed<'local>(
 
         if let Some(canvas) = holder {
             canvas.resize(width, height);
+        }
+
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+#[jni_mangle("app.akaru.mobile.VideoSurface")]
+pub fn draw_again<'local>(mut env: EnvUnowned<'local>, _class: JClass<'local>) {
+    env.with_env(|_| -> jni::errors::Result<()> {
+        let holder = SURFACE.lock().holder();
+
+        if let Some(canvas) = holder {
+            canvas.draw_again();
         }
 
         Ok(())
