@@ -1,7 +1,12 @@
 use std::{
     cell::{Cell, RefCell},
+    io,
     rc::{Rc, Weak},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 
 use akaru_player::{FilmWindow, PlayerError, PlayerSession, WindowOutput};
@@ -15,11 +20,13 @@ use jni::{
 use parking_lot::Mutex;
 
 use crate::{
-    PresentationPath, PresenterStatistics, VideoFrame, lending::Lending, presenter::ReadyHook,
+    PresentationPath, PresenterStatistics, VideoFrame, errands::Errands, lending::Lending,
+    presenter::ReadyHook,
 };
 
 const WHOLE_WINDOW: [i32; 4] = [0, 0, -1, -1];
 const ANY_FRAME_RATE: f64 = 0.0;
+const LONGEST_FAREWELL: Duration = Duration::from_secs(3);
 
 type View = Global<JObject<'static>>;
 
@@ -38,6 +45,8 @@ pub enum SurfaceViewError {
     Java(#[from] jni::errors::Error),
     #[error("mpv refused the surface of the view: {0}")]
     Refused(PlayerError),
+    #[error("nothing can carry the surface to mpv: {0}")]
+    NoErrands(#[source] io::Error),
 }
 
 #[derive(Default)]
@@ -68,55 +77,82 @@ struct Canvas {
     output: WindowOutput,
     surface: Mutex<Option<View>>,
     status: Mutex<Status>,
+    errands: Errands,
+    looks: AtomicBool,
 }
 
 impl Canvas {
-    fn take(&self, surface: View) {
-        let window = self.output.show(surface.as_raw() as i64);
+    fn take(self: &Arc<Self>, surface: View) {
+        let window = surface.as_raw() as i64;
 
         *self.surface.lock() = Some(surface);
-        self.status.lock().hear(window);
+        self.send(move |canvas| {
+            let window = canvas.output.show(window);
 
-        let _closing = slint::invoke_from_event_loop(tell_waiting);
+            canvas.status.lock().hear(window);
+
+            let _closing = slint::invoke_from_event_loop(tell_waiting);
+        });
     }
 
-    fn look_for_the_window(&self) {
-        if !self.status.lock().opens_with_the_film {
+    fn send(self: &Arc<Self>, errand: impl FnOnce(&Self) + Send + 'static) {
+        let canvas = Arc::clone(self);
+
+        self.errands.run(move || errand(&canvas));
+    }
+
+    fn look_for_the_window(self: &Arc<Self>) {
+        if !self.status.lock().opens_with_the_film || self.looks.swap(true, Ordering::Relaxed) {
             return;
         }
 
-        let window = self.output.window();
-        let mut status = self.status.lock();
+        self.send(|canvas| {
+            let window = canvas.output.window();
+            let mut status = canvas.status.lock();
 
-        if status.opens_with_the_film {
-            status.hear(window);
-        }
+            if status.opens_with_the_film {
+                status.hear(window);
+            }
+            canvas.looks.store(false, Ordering::Relaxed);
+        });
     }
 
     fn expect_another(&self) {
         *self.status.lock() = Status::default();
     }
 
-    fn resize(&self, width: i32, height: i32) {
-        if let Err(error) = self.output.resize(width, height) {
-            eprintln!("akaru-present: the video kept its old size: {error}");
-        }
+    fn resize(self: &Arc<Self>, width: i32, height: i32) {
+        self.send(move |canvas| {
+            if let Err(error) = canvas.output.resize(width, height) {
+                eprintln!("akaru-present: the video kept its old size: {error}");
+            }
+        });
     }
 
-    fn draw_again(&self) {
-        if let Err(error) = self.output.draw_again() {
-            eprintln!("akaru-present: the video was not drawn again: {error}");
-        }
+    fn draw_again(self: &Arc<Self>) {
+        self.send(|canvas| {
+            if let Err(error) = canvas.output.draw_again() {
+                eprintln!("akaru-present: the video was not drawn again: {error}");
+            }
+        });
     }
 
-    fn give_back(&self) {
+    fn give_back(self: &Arc<Self>) {
+        let canvas = Arc::clone(self);
+
+        let is_done = self.errands.finish_within(LONGEST_FAREWELL, move || {
+            if let Err(error) = canvas.output.release() {
+                eprintln!("akaru-present: mpv kept the surface: {error}");
+            }
+        });
+
         self.status.lock().lose_the_window();
 
-        if let Err(error) = self.output.release() {
-            eprintln!("akaru-present: mpv kept the surface: {error}");
+        if is_done {
+            self.surface.lock().take();
+        } else {
+            eprintln!("akaru-present: mpv does not answer and keeps the surface");
         }
-
-        self.surface.lock().take();
     }
 }
 
@@ -244,6 +280,8 @@ impl SurfaceViewPresenter {
             output: session.window_output(),
             surface: Mutex::default(),
             status: Mutex::default(),
+            errands: Errands::begin().map_err(SurfaceViewError::NoErrands)?,
+            looks: AtomicBool::new(false),
         });
 
         Ok(Self {

@@ -608,8 +608,8 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The view is the first child of the outermost view of the window (`getDecorView`). Its place then
   equals the place in the window on every Android; the content view ends at the bars before
   Android 15. The window above is see-through while `VideoData.subsurface` is set.
-- Android gives and takes the surface on its own thread, and `WindowOutput` hands it to libmpv right
-  there. It never goes through Slint's loop: Android's thread waits for Slint's whenever the window
+- Android gives and takes the surface on its own thread. From there it goes straight to libmpv
+  (`WindowOutput`), never through Slint's loop: Android's thread waits for Slint's whenever the window
   changes, so both would wait for each other. Nothing in Rust waits for Android's thread either.
 - From Android 10 on the film lies in a layer of its own (`FilmLayer.java`) that hangs below the view.
   The view loses its surface whenever Akaru is left or the screen goes dark; the layer is only taken
@@ -639,6 +639,14 @@ when something in it changes. That is what keeps a phone cool during a film.
   over Akaru's own words and buttons as well, so they are all but solid there (`PlayerStage.sheet`).
   Beside the list of episodes on a tablet the film has square corners, and the interface draws a ring
   over them.
+- A decoder of Android can stop answering. FFmpeg then asks it again and again inside libmpv's own
+  thread, and whoever asks libmpv something waits with it. So the surface is given, changed and taken
+  back on a thread of its own (`akaru-present/src/errands.rs`), and Android waits three seconds at
+  most. A film that should move and has been silent for two seconds is asked for a sign of life
+  (`SignsOfLife` in `akaru-player/src/policy.rs`). Without an answer within six seconds the session is
+  given up, never ended, because its end would wait, too. The router then opens the film again with
+  a new one that decodes in software (`PlayerHost::start_in_software`), and Akaru keeps it until it
+  is started anew.
 - If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
   (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
   `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
