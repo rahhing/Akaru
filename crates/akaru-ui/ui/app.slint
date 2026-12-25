@@ -1085,7 +1085,10 @@ export component AppWindow inherits Window {
             y: root.height - root.link-chat-bottom - self.height - 16px + (1 - chat-trigger.amount) * Motion.rise;
         }
 
-        chat := Presence { open: LinkData.chat-open && !LinkData.open && LinkData.party != ""; }
+        chat := Presence {
+            open: LinkData.chat-open && !LinkData.open && LinkData.party != "";
+            closed => { LinkData.chat-frost = {}; }
+        }
         if chat.mounted: LinkChat {
             active: chat.open;
             presence: chat.amount;

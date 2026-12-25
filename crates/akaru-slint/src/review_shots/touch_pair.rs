@@ -3,7 +3,7 @@ use akaru_stage::words::GREETING;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, watch::press_control};
-use crate::{LinkData, PageKind, VideoData, navigation::Page};
+use crate::{LinkData, PageKind, VideoData, VideoFrostRect, navigation::Page};
 
 const ALONE: &str = "pair";
 const ANSWER: &str = "Pass the tea";
@@ -80,6 +80,12 @@ fn joins_a_party(size: PhysicalSize) {
     let live = Live::new(size);
     let data = live.ui.global::<LinkData>();
     let video = live.ui.global::<VideoData>();
+    let blurs_the_film_under = |panel: &VideoFrostRect| {
+        video
+            .get_frost_regions()
+            .iter()
+            .any(|region| region == *panel)
+    };
 
     pair_with_a_computer(&live);
     live.session
@@ -106,10 +112,19 @@ fn joins_a_party(size: PhysicalSize) {
     live.wait(super::MOVEMENT);
     live.take("live", "party-answered");
 
+    let chat = data.get_chat_frost();
+
     assert_eq!(party(&live).participant_count, TOGETHER);
+    assert_eq!(chat.strength, 1.0);
+    assert!(blurs_the_film_under(&chat));
 
     live.press_named("Hide chat");
     live.until("the end of the chat", || !data.get_chat_open());
+    live.until("the clear film", || !blurs_the_film_under(&chat));
+    live.wait(super::MOVEMENT);
+
+    assert_eq!(data.get_chat_frost(), VideoFrostRect::default());
+
     press_control(&live, "Back");
     live.until("the page before", || live.ui.get_page() != PageKind::Player);
     live.until("the computer alone", || {

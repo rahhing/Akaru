@@ -11,6 +11,7 @@ import { Form } from "form.slint";
 import { Theme } from "generated/theme.slint";
 import { EmptyState } from "components/empty-state.slint";
 import { Tokens } from "generated/tokens.slint";
+import { VideoFrostRect } from "player/kinds.slint";
 
 export struct LinkDeviceRow {
     index: int,
@@ -57,6 +58,7 @@ export global LinkData {
     in-out property <string> party;
     in-out property <bool> hosting;
     in-out property <bool> chat-open;
+    in-out property <VideoFrostRect> chat-frost;
     in-out property <string> participant-label;
     in-out property <[LinkChatRow]> chat;
     in-out property <string> chat-input;
@@ -499,9 +501,20 @@ export component LinkModal inherits Modal {
 
 export component LinkChat inherits Popout {
     in property <bool> active;
+    property <Point> origin: root.absolute-position;
+    property <VideoFrostRect> frost: root.presence > 0
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        : {};
+
     sheet: true;
     accessible-role: groupbox;
     accessible-label: "Watch together";
+
+    function report() { LinkData.chat-frost = root.frost; }
+
+    init => { root.report(); }
+    changed frost => { root.report(); }
+
     TouchArea { enabled: root.active; }
 
     SheetFocus {

@@ -1,5 +1,6 @@
 import { Form } from "form.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
+import { LinkData } from "link.slint";
 import { VideoData } from "pages.slint";
 import { Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
@@ -105,6 +106,7 @@ export component PlayerPage inherits Rectangle {
         volume.frost,
         list.frost,
         cast.frost,
+        Form.touch ? LinkData.chat-frost : {},
     ];
 
     function place() {

@@ -4,6 +4,7 @@ import { KeptNumber, Slots } from "../components/kept.slint";
 import { Presence, SheetGrip, SheetPull } from "../components/overlay.slint";
 import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
+import { LinkData } from "../link.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
 import { AudioButton, BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PictureButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "../player/buttons.slint";
 import { CastStrip, FactSheet } from "../player/details.slint";
@@ -554,6 +555,7 @@ export component PhonePlayerPage inherits Rectangle {
         volume.frost,
         toast.frost,
         light.frost,
+        LinkData.chat-frost,
     ];
 
     changed seen => { PlayerTouch.hold-light(root.seen); }
