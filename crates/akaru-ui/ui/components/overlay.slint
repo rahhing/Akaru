@@ -266,6 +266,7 @@ export component Modal inherits Rectangle {
     property <length> gap: Form.slim ? 8px : 16px;
     property <length> above: Form.touch ? Form.safe.top : 0px;
     out property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
+    out property <bool> by-key: !Form.touch || FocusState.visible;
     property <length> foot: Form.slim ? max(0px, Form.safe.bottom - Form.keyboard) : 0px;
 
     arrival := Presence { open: root.active; }

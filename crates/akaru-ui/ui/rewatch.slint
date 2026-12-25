@@ -36,14 +36,14 @@ export component RewatchSheet inherits Modal {
             interactive: root.active;
             text: "Skip";
             intent: ButtonIntent.gray-outline;
-            focused: !RewatchData.record-selected;
+            focused: root.by-key && !RewatchData.record-selected;
             clicked => { RewatchData.answer(RewatchData.ticket, false); }
         }
         Button {
             interactive: root.active;
             text: "Record rewatch";
             intent: ButtonIntent.white;
-            focused: RewatchData.record-selected;
+            focused: root.by-key && RewatchData.record-selected;
             clicked => { RewatchData.answer(RewatchData.ticket, true); }
         }
     }

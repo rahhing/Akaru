@@ -10,7 +10,7 @@ use akaru_focus::{Direction, Intent};
 use slint::ComponentHandle;
 use tokio::sync::oneshot;
 
-use crate::{AppWindow, RewatchData, keys::Pressed, pages::Context};
+use crate::{AppWindow, RewatchData, focus, keys::Pressed, pages::Context};
 
 struct Prompt {
     ticket: i32,
@@ -125,6 +125,8 @@ pub(crate) fn key(ui: &AppWindow, pressed: &Pressed) -> bool {
         return false;
     }
     if !pressed.repeat {
+        focus::show_after_a_touch(ui);
+
         match pressed.routed().intent {
             Some(Intent::Move(Direction::Left)) => data.set_record_selected(false),
             Some(Intent::Move(Direction::Right)) => data.set_record_selected(true),
