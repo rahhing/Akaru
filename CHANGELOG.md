@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Kept playback audio open through pauses so sound returns with the picture after a long pause.
 - Made the manga reader show two pages side by side when the window is wide enough,
   one page when it is not, and one long strip for webtoons. "Automatic" is the new
   default, and the other modes can still be chosen.

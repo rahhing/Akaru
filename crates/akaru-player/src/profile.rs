@@ -118,7 +118,10 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
-            extra: vec![("video-timing-offset".into(), "0".into())],
+            extra: vec![
+                ("video-timing-offset".into(), "0".into()),
+                ("audio-stream-silence".into(), "yes".into()),
+            ],
         }
     }
 
@@ -272,6 +275,14 @@ mod tests {
 
         assert_eq!(value(&options, "vo"), Some("libmpv"));
         assert_eq!(value(&options, "video-timing-offset"), Some("0"));
+    }
+
+    #[test]
+    fn playback_profiles_keep_audio_open_while_paused() {
+        let profile = StartupProfile::render_api();
+        let options = profile.options();
+
+        assert_eq!(value(&options, "audio-stream-silence"), Some("yes"));
     }
 
     #[test]
