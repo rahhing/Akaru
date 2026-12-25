@@ -264,7 +264,7 @@ fn link_options_wait_for_the_link_switch() {
 
     let (hub, _app) = fixture(&ui, &runtime, directory.path());
     let data = ui.global::<SettingsData>();
-    let options = ["link.library", "link.remote", "link.open"];
+    let options = ["link.library", "link.remote", "link.host", "link.open"];
 
     let shown = || {
         options

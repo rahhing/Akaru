@@ -87,6 +87,7 @@ const BEFORE: &[&str] = &[
     "link.enabled",
     "link.library",
     "link.remote",
+    "link.host",
     "link.open",
 ];
 
