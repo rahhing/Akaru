@@ -1,7 +1,8 @@
 use akaru_app::{
-    AutoDownloaderTab, CatalogKind, CatalogPlayTarget, DeepLink, ImdbId, LiveChannel, LiveLink,
-    LiveStartPosition, PlayLink, PlayMode, PlayTarget, Profile, ProfileId, RouteError, ServerId,
-    ServerItemId, Timestamp, link::InviteText, link_profile_ref, resolve_link_profile,
+    AutoDownloaderTab, CatalogKind, CatalogPlayTarget, DeepLink, DownloadsTab, ImdbId, LiveChannel,
+    LiveLink, LiveStartPosition, PlayLink, PlayMode, PlayTarget, Profile, ProfileId, Route,
+    RouteError, ServerId, ServerItemId, Timestamp, link::InviteText, link_profile_ref,
+    resolve_link_profile,
 };
 
 const INVITE: &str = "akaru-link:1:eyJpZCI6WzEsMSwxLDEsMSwxLDEsMSwxLDEsMSwxLDEsMSwxLDFdLCJhZGRyZXNzIjp7ImlkIjoiZWE0YTZjNjNlMjljNTIwYWJlZjU1MDdiMTMyZWM1Zjk5NTQ3NzZhZWJlYmU3YjkyNDIxZWVhNjkxNDQ2ZDIyYyIsImFkZHJzIjpbXX0sInFyIjpbMiwyLDIsMiwyLDIsMiwyLDIsMiwyLDIsMiwyLDIsMl19";
@@ -143,6 +144,19 @@ fn parses_open_and_keeps_external_player_callback_whole() {
 
     assert_eq!(link.profile(), None);
     assert_eq!(link.to_uri(), external);
+}
+
+#[test]
+fn parses_the_queue_of_downloads() {
+    let link = DeepLink::parse("akaru://downloads").unwrap();
+
+    assert_eq!(link.to_uri(), "akaru://downloads");
+    assert_eq!(
+        Route::from(link),
+        Route::Downloads {
+            tab: DownloadsTab::Queue
+        }
+    );
 }
 
 #[test]

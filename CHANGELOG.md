@@ -25,6 +25,8 @@
   has a switch for it. On mobile data it plays a smaller version of a film when the server has
   one.
 - Let a download on a phone wait out a tunnel or a lift: it tries again for about ten minutes.
+- Let downloads on Android go on by themselves when the Wi-Fi is back, also after a longer time and
+  without opening Akaru.
 - Stopped decorative motion and blur, and loaded less ahead, while a phone saves power.
 - Told on a phone when an episode of a followed title is out, also while Akaru is closed, for
   those who turn on "New episodes" in Settings.

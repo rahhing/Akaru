@@ -18,14 +18,15 @@ use tokio::{
 
 use super::{
     APP,
-    java::{self, AndroidActivity, DownloadService, Notices},
+    java::{self, AndroidActivity, DownloadService, Notices, WifiJob as AndroidJob},
     with_activity,
 };
-use crate::transfers::{Notice, Transfers};
+use crate::transfers::{Notice, Order, Situation, Transfers, WifiJob};
 
 const LOOKED_AT: Duration = Duration::from_secs(1);
 const IN_THE_DARK: Duration = Duration::from_secs(5);
 const UNTIL_WIFI_IS_BACK: Duration = Duration::from_secs(60);
+const UNTIL_DOWNLOADS_MOVE: Duration = Duration::from_secs(30);
 const WHOLE: f32 = 1000.0;
 const UNKNOWN: i32 = -1;
 
@@ -43,6 +44,8 @@ enum Wish {
     GoOn,
     OutOfTime,
     Refused,
+    JobBegan,
+    JobStopped,
 }
 
 impl Wish {
@@ -53,6 +56,8 @@ impl Wish {
             2 => Some(Self::GoOn),
             3 => Some(Self::OutOfTime),
             4 => Some(Self::Refused),
+            5 => Some(Self::JobBegan),
+            6 => Some(Self::JobStopped),
             _ => None,
         }
     }
@@ -92,13 +97,22 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
         told: None,
         waits: false,
         wifi_until: None,
+        job: WifiJob::default(),
+        moves_until: None,
+        told_without_service: None,
         paused: Vec::new(),
         app,
     };
 
+    java::tell(|env, context| {
+        AndroidJob::cancel(env, context)?;
+        DownloadService::forget(env, context)
+    });
+
     loop {
         let look = Instant::now() + keeper.tell();
         let wifi_until = keeper.wifi_until;
+        let moves_until = keeper.moves_until;
 
         tokio::select! {
             event = async {
@@ -115,19 +129,26 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
                 Err(RecvError::Lagged(_)) => keeper.transfers = transfers(&keeper.app),
                 Err(RecvError::Closed) => return,
             },
-            () = async {
-                match wifi_until {
-                    Some(end) => sleep_until(end).await,
-                    None => pending().await,
+            () = until(wifi_until) => keeper.give_up_on_wifi(),
+            () = until(moves_until) => {
+                if let Some(order) = keeper.job.try_later() {
+                    carry_out(order);
                 }
-            } => keeper.give_up_on_wifi(),
+            },
             Some(wish) = wishes.recv() => keeper.obey(wish),
             Ok(()) = seen.changed() => {
-                if *seen.borrow_and_update() && std::mem::take(&mut keeper.waits) {
-                    java::tell(|env, context| DownloadService::forget(env, context));
+                if *seen.borrow_and_update() {
+                    keeper.is_back();
                 }
             }
         }
+    }
+}
+
+async fn until(end: Option<Instant>) {
+    match end {
+        Some(end) => sleep_until(end).await,
+        None => pending().await,
     }
 }
 
@@ -137,11 +158,89 @@ struct Keeper {
     told: Option<Notice>,
     waits: bool,
     wifi_until: Option<Instant>,
+    job: WifiJob,
+    moves_until: Option<Instant>,
+    told_without_service: Option<Notice>,
     paused: Vec<String>,
 }
 
 impl Keeper {
     fn tell(&mut self) -> Duration {
+        self.look_after_the_job();
+
+        if self.job.is_asked_for() && !*SEEN.borrow() {
+            self.tell_without_service()
+        } else {
+            self.tell_in_the_service()
+        }
+    }
+
+    fn look_after_the_job(&mut self) {
+        let now = Situation::of(&self.transfers, *SEEN.borrow());
+
+        if let Some(order) = self.job.look_at(now) {
+            carry_out(order);
+
+            if self.told_without_service.is_some() {
+                self.forget();
+            }
+        }
+
+        self.moves_until = self.job.holds_for_nothing(now).then(|| {
+            self.moves_until
+                .unwrap_or_else(|| Instant::now() + UNTIL_DOWNLOADS_MOVE)
+        });
+    }
+
+    fn tell_without_service(&mut self) -> Duration {
+        let moving = self.transfers.notice();
+        let moves = moving.is_some();
+        let waiting = || {
+            Some(Notice {
+                title: self.transfers.waiting_title()?.to_owned(),
+                detail: WAITING_FOR_WIFI.to_owned(),
+                others: 0,
+                progress: None,
+            })
+        };
+
+        let Some(notice) = moving.or_else(waiting) else {
+            return Duration::ZERO;
+        };
+        let already_there = self.told_without_service.as_ref();
+
+        if already_there == Some(&notice) {
+            return Duration::ZERO;
+        }
+
+        let says_the_same = moves
+            && already_there.is_some_and(|told| {
+                told.detail != WAITING_FOR_WIFI && told.is_about_the_same(&notice)
+            });
+
+        if says_the_same && !is_screen_on() {
+            return IN_THE_DARK;
+        }
+
+        java::tell(|env, context| {
+            let title = JString::new(env, &notice.title)?;
+            let detail = JString::new(env, notice.line())?;
+
+            DownloadService::tell_without_service(
+                env,
+                context,
+                &title,
+                &detail,
+                moves,
+                thousandths(&notice),
+            )
+        });
+        self.told_without_service = Some(notice);
+
+        LOOKED_AT
+    }
+
+    fn tell_in_the_service(&mut self) -> Duration {
         let goes_on = !self.waits && (self.told.is_some() || self.transfers.has_begun());
         let notice = self.transfers.notice().filter(|_| goes_on);
 
@@ -193,14 +292,20 @@ impl Keeper {
 
     fn give_up_on_wifi(&mut self) {
         self.wifi_until = None;
+        self.told = None;
+        java::tell(|env, _| DownloadService::leave(env));
+        carry_out(self.job.schedule());
+    }
 
-        if *SEEN.borrow() {
-            self.told = None;
-            java::tell(|env, _| DownloadService::leave(env));
-        } else {
-            self.waits = true;
-            self.rest(WAITING_FOR_WIFI, "");
+    fn is_back(&mut self) {
+        if std::mem::take(&mut self.waits) || self.told_without_service.is_some() {
+            self.forget();
         }
+    }
+
+    fn forget(&mut self) {
+        self.told_without_service = None;
+        java::tell(|env, context| DownloadService::forget(env, context));
     }
 
     fn obey(&mut self, wish: Wish) {
@@ -222,6 +327,7 @@ impl Keeper {
 
                 self.transfers = transfers(&self.app);
                 self.told = None;
+                self.waits = false;
 
                 if self.transfers.notice().is_none() {
                     java::tell(|env, _| DownloadService::leave(env));
@@ -235,6 +341,8 @@ impl Keeper {
                 self.waits = true;
                 self.told = None;
             }
+            Wish::JobBegan => self.job.began(),
+            Wish::JobStopped => self.job.was_stopped(),
         }
     }
 
@@ -251,7 +359,11 @@ impl Keeper {
     }
 
     fn rest(&mut self, detail: &str, without_akaru: &str) {
-        let Some(told) = self.told.take() else {
+        let Some(told) = self
+            .told
+            .take()
+            .or_else(|| self.told_without_service.take())
+        else {
             return;
         };
 
@@ -265,16 +377,26 @@ impl Keeper {
     }
 }
 
-fn stay(notice: &Notice) {
-    let progress = notice
-        .progress
-        .map_or(UNKNOWN, |progress| (progress * WHOLE) as i32);
+fn carry_out(order: Order) {
+    java::tell(|env, context| match order {
+        Order::Schedule => AndroidJob::schedule(env, context),
+        Order::Cancel => AndroidJob::cancel(env, context),
+        Order::Finish { again } => AndroidJob::finish(env, again),
+    });
+}
 
+fn thousandths(notice: &Notice) -> i32 {
+    notice
+        .progress
+        .map_or(UNKNOWN, |progress| (progress * WHOLE) as i32)
+}
+
+fn stay(notice: &Notice) {
     java::tell(|env, context| {
         let title = JString::new(env, &notice.title)?;
         let detail = JString::new(env, notice.line())?;
 
-        DownloadService::stay(env, context, &title, &detail, progress)
+        DownloadService::stay(env, context, &title, &detail, thousandths(notice))
     });
 }
 
