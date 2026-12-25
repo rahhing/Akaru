@@ -25,13 +25,15 @@ use crate::transfers::{Notice, Order, Rest, Situation, Transfers, WifiJob};
 
 const LOOKED_AT: Duration = Duration::from_secs(1);
 const IN_THE_DARK: Duration = Duration::from_secs(5);
-const UNTIL_WIFI_IS_BACK: Duration = Duration::from_secs(60);
+const UNTIL_THE_LINE_IS_BACK: Duration = Duration::from_secs(60);
 const UNTIL_DOWNLOADS_MOVE: Duration = Duration::from_secs(30);
 const WHOLE: f32 = 1000.0;
 const UNKNOWN: i32 = -1;
 
+const WAITING_FOR_A_CONNECTION: &str = "Waiting for a connection";
 const WAITING_FOR_WIFI: &str = "Waiting for Wi-Fi";
 const WAITING_TO_TRY_AGAIN: &str = "Waiting to try again";
+const CONNECTION_IS_BACK: &str = "The connection is back. Open Akaru to go on";
 const WIFI_IS_BACK: &str = "Wi-Fi is back. Open Akaru to go on";
 const OPEN_AKARU: &str = "Open Akaru to go on";
 const OUT_OF_TIME: &str = "Android allows six hours a day in the background. Open Akaru to go on";
@@ -98,9 +100,10 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
         transfers: transfers(&app),
         told: None,
         waits: false,
-        wifi_until: None,
+        line_until: None,
         job: WifiJob::default(),
         moves_until: None,
+        has_moved: false,
         told_without_service: None,
         paused: Vec::new(),
         app,
@@ -113,7 +116,7 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
 
     loop {
         let look = Instant::now() + keeper.tell();
-        let wifi_until = keeper.wifi_until;
+        let line_until = keeper.line_until;
         let moves_until = keeper.moves_until;
 
         tokio::select! {
@@ -131,7 +134,7 @@ async fn follow(app: Arc<App>, mut wishes: mpsc::UnboundedReceiver<Wish>) {
                 Err(RecvError::Lagged(_)) => keeper.transfers = transfers(&keeper.app),
                 Err(RecvError::Closed) => return,
             },
-            () = until(wifi_until) => keeper.leave_until(Rest::UntilWifi),
+            () = until(line_until) => keeper.stop_waiting_for_the_line(),
             () = until(moves_until) => {
                 if let Some(order) = keeper.job.try_later() {
                     keeper.carry_out(order);
@@ -159,9 +162,10 @@ struct Keeper {
     transfers: Transfers,
     told: Option<Notice>,
     waits: bool,
-    wifi_until: Option<Instant>,
+    line_until: Option<Instant>,
     job: WifiJob,
     moves_until: Option<Instant>,
+    has_moved: bool,
     told_without_service: Option<Notice>,
     paused: Vec<String>,
 }
@@ -177,8 +181,18 @@ impl Keeper {
         }
     }
 
+    fn rests(&self) -> Option<(&str, Rest)> {
+        self.transfers.rests(self.app.mobile_data())
+    }
+
     fn look_after_the_job(&mut self) {
-        let now = Situation::of(&self.transfers, *SEEN.borrow());
+        let now = Situation {
+            seen: *SEEN.borrow(),
+            served: self.told.is_some(),
+            moves: self.transfers.notice().is_some(),
+            rests: self.rests().map(|(_, rest)| rest),
+            now: Timestamp::now(),
+        };
 
         if let Some(order) = self.job.look_at(now) {
             self.carry_out(order);
@@ -197,8 +211,11 @@ impl Keeper {
     fn tell_without_service(&mut self) -> Duration {
         let moving = self.transfers.notice();
         let moves = moving.is_some();
+
+        self.has_moved |= moves;
+
         let waiting = || {
-            let (title, rest) = self.transfers.rests()?;
+            let (title, rest) = self.rests().filter(|_| self.has_moved)?;
 
             Some(Notice {
                 title: title.to_owned(),
@@ -249,20 +266,20 @@ impl Keeper {
         let notice = self.transfers.notice().filter(|_| goes_on);
 
         if notice.is_none() && self.told.is_some() {
-            match self.transfers.rests().map(|(_, rest)| rest) {
-                Some(Rest::UntilWifi) => {
-                    self.wait_for_wifi();
-                    return Duration::ZERO;
-                }
-                Some(later) => {
+            match self.rests().map(|(_, rest)| rest) {
+                Some(later @ Rest::Until(_)) => {
                     self.leave_until(later);
                     return self.tell();
+                }
+                Some(for_the_line) => {
+                    self.wait_for_the_line(for_the_line);
+                    return Duration::ZERO;
                 }
                 None => {}
             }
         }
 
-        let waited = self.wifi_until.take().is_some();
+        let waited = self.line_until.take().is_some();
 
         if notice == self.told {
             return Duration::ZERO;
@@ -291,21 +308,34 @@ impl Keeper {
         LOOKED_AT
     }
 
-    fn wait_for_wifi(&mut self) {
-        let Some(told) = self.told.as_mut().filter(|_| self.wifi_until.is_none()) else {
+    fn wait_for_the_line(&mut self, rest: Rest) {
+        let words = words_of(rest);
+        let is_said = |told: &Notice| self.line_until.is_some() && told.detail == words;
+
+        let Some(told) = self.told.as_mut().filter(|told| !is_said(told)) else {
             return;
         };
 
-        told.detail = WAITING_FOR_WIFI.to_owned();
+        told.detail = words.to_owned();
         told.others = 0;
         stay(told);
 
-        self.wifi_until = Some(Instant::now() + UNTIL_WIFI_IS_BACK);
+        self.line_until
+            .get_or_insert_with(|| Instant::now() + UNTIL_THE_LINE_IS_BACK);
+    }
+
+    fn stop_waiting_for_the_line(&mut self) {
+        self.line_until = None;
+
+        if let Some((_, rest)) = self.rests() {
+            self.leave_until(rest);
+        }
     }
 
     fn leave_until(&mut self, rest: Rest) {
-        self.wifi_until = None;
+        self.line_until = None;
         self.told = None;
+        self.has_moved = true;
         java::tell(|env, _| DownloadService::leave(env));
 
         let order = self.job.schedule(rest);
@@ -326,12 +356,15 @@ impl Keeper {
                 return;
             }
         };
+        let on_any_network = self.app.mobile_data() == MobileData::Allowed;
+
         let (wait, any_network, without_akaru) = match rest {
+            Rest::UntilOnline => (0, on_any_network, CONNECTION_IS_BACK),
             Rest::UntilWifi => (0, false, WIFI_IS_BACK),
             Rest::Until(at) => (
                 at.unix_millis()
                     .saturating_sub(Timestamp::now().unix_millis()),
-                self.app.mobile_data() == MobileData::Allowed,
+                on_any_network,
                 OPEN_AKARU,
             ),
         };
@@ -354,6 +387,8 @@ impl Keeper {
     }
 
     fn is_back(&mut self) {
+        self.has_moved = false;
+
         if std::mem::take(&mut self.waits) || self.told_without_service.is_some() {
             self.forget();
         }
@@ -438,13 +473,19 @@ impl Keeper {
 
 fn words_of(rest: Rest) -> &'static str {
     match rest {
+        Rest::UntilOnline => WAITING_FOR_A_CONNECTION,
         Rest::UntilWifi => WAITING_FOR_WIFI,
         Rest::Until(_) => WAITING_TO_TRY_AGAIN,
     }
 }
 
 fn says_what_is_waited_for(notice: &Notice) -> bool {
-    [WAITING_FOR_WIFI, WAITING_TO_TRY_AGAIN].contains(&notice.detail.as_str())
+    [
+        WAITING_FOR_A_CONNECTION,
+        WAITING_FOR_WIFI,
+        WAITING_TO_TRY_AGAIN,
+    ]
+    .contains(&notice.detail.as_str())
 }
 
 fn thousandths(notice: &Notice) -> i32 {

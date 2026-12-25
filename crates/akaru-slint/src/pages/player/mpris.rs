@@ -571,7 +571,9 @@ impl PlayerController {
                 mode: SeekMode::Exact,
             });
         } else {
-            self.load_part_at(target_part, Some(target_position), Begin::Playing);
+            let begin = self.begin_in_sight(Begin::Playing);
+
+            self.load_part_at(target_part, Some(target_position), begin);
         }
     }
 }

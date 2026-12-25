@@ -400,8 +400,13 @@ A download tells the interface once a second on a phone, every five seconds when
 show, and is written to the disk every five or fifteen seconds. If the app is ended in between, it
 goes on from the length of the file.
 
-A phone loses its line in tunnels and lifts. A download whose server is out of reach therefore tries
-again there for about ten minutes and not for 15 seconds, and a try that moved it forward starts the
+A phone loses its line in tunnels, lifts and flight mode. While it has no network at all
+(`Condition::cut_off`, `Traffic::CutOff`), downloads stop, say "Waiting for a connection" and use up
+none of their tries. They go on as soon as there is a network again. An iPhone counts as cut off until
+it has said for the first time which line it has.
+
+There may also be a line while the server is out of reach. A download then tries again on a phone
+for about ten minutes and not for 15 seconds, and a try that moved it forward starts the
 count anew (`Coverage::Patchy` in `akaru-downloads`). That holds only for tries that cost next to
 nothing. A server that begins the file anew each time, a torrent and a video from the web keep the
 usual four, or they would empty the battery and use up the mobile data.
@@ -728,10 +733,16 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - The notification of the downloads says the title, how far it is and how many more wait. "Pause" and
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
-- A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the service
-  ends, a notification says "Waiting for Wi-Fi" and has "Stop", and Android is asked for one job
-  (`WifiJob`) that begins once there is an unmetered network. Android 12 and later let no
-  service begin while Akaru is not on show, but a job may.
+- A phone that loses its line for a moment keeps the service for a minute. After that the service
+  ends, a notification says "Waiting for Wi-Fi", or "Waiting for a connection" without any network,
+  and has "Stop", and Android is asked for one job (`WifiJob`) that begins once there is an unmetered
+  network. Any network will do if there was none and downloads may use mobile data. Android 12 and
+  later let no service begin while Akaru is not on show, but a job may.
+- A download that waits without having begun, for example after "Wait for Wi-Fi", gets the same job
+  when Akaru is left. Nothing says so before it moves.
+- There is one job, even if several downloads wait for different things. No network at all comes
+  first. A try that is due within the hour comes before the Wi-Fi if downloads may use mobile data,
+  and after it if they may not.
 - A server can ask Akaru to come back in an hour. When nothing else is left and the next try is more
   than a minute away, the service ends at once, so that it doesn't hold the processor for nothing.
   The notification says "Waiting to try again", and the job begins at that time, on any network if
@@ -743,8 +754,9 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   itself. A job in which nothing moves for half a minute is given back and tried again later. It is
   cancelled when nothing waits any more, after "Pause" and "Stop", and when Akaru is open and the
   service takes over. `transfers/wifi_job.rs` decides all this.
-- If Akaru was ended meanwhile, the job doesn't start it. The notification then says "Wi-Fi is back.
-  Open Akaru to go on" and opens the queue of the downloads (`akaru://downloads`). A phone in deep
+- If Akaru was ended meanwhile, the job doesn't start it. The notification then says what is back,
+  for example "Wi-Fi is back. Open Akaru to go on", and opens the queue of the downloads
+  (`akaru://downloads`). A phone in deep
   sleep begins jobs only in the short breaks Android makes in it. After a restart of the phone there
   is no job, and the downloads go on when Akaru is opened.
 - What is said while no service runs has a number of its own (`RESTING`), because Android removes the
@@ -1085,7 +1097,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
-| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop"; refuses a download for a hundred seconds and looks that the phone may sleep until then |
+| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop"; leaves a download that never began, and one in flight mode; refuses a download for a hundred seconds and looks that the phone may sleep until then |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
 | `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite, as a link or as the text of a computer's QR code, is only filled in |

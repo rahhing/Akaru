@@ -78,6 +78,7 @@ impl TrafficRules {
             Traffic::Metered => {
                 (self.mobile_data != MobileData::Allowed).then_some(WaitReason::NoWifi)
             }
+            Traffic::CutOff => Some(WaitReason::Offline),
         }
     }
 }

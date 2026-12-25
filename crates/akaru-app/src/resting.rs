@@ -94,7 +94,9 @@ async fn forget_pixels(app: Weak<App>, device: Device) {
 }
 
 fn traffic(condition: Condition) -> Traffic {
-    if condition.metered {
+    if condition.cut_off {
+        Traffic::CutOff
+    } else if condition.metered {
         Traffic::Metered
     } else if condition.low_data {
         Traffic::LowData

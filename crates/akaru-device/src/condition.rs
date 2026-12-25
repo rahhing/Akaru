@@ -10,6 +10,7 @@ pub struct Condition {
     pub visit: u64,
     pub saving_power: bool,
     pub hot: bool,
+    pub cut_off: bool,
     pub metered: bool,
     pub low_data: bool,
 }
@@ -30,6 +31,7 @@ impl Default for Condition {
             visit: 0,
             saving_power: false,
             hot: false,
+            cut_off: false,
             metered: false,
             low_data: false,
         }
