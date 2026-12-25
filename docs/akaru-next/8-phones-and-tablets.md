@@ -54,6 +54,11 @@ to Deck.
 Shared pieces are in `crates/akaru-ui/ui/phone/`: the scrolling page, shelves, lines, the sheet with
 every place, the button bar of a title, and the thumb signs. They hold no style of their own.
 
+A window can be much smaller than a phone: an iPad lets one shrink to 375 by 486 points, and two apps
+share the screen of an Android phone. The sheet with every place then puts its words into two columns,
+and scrolls from its foot where even that is too tall. The buttons under the card of Deck grow wider
+than a narrow card, so that their words stay whole.
+
 ## 8.3 Touch
 
 - A target is at least 44 px high. `strict` touch tests measure every page. A shared control that is

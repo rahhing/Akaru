@@ -8,7 +8,8 @@ use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
     input::{FocusReason, TouchHistory, TouchPhase},
-    items::{Flickable, ItemRc, TextInput},
+    items::{ComplexText, Flickable, ItemRc, SimpleText, TextInput},
+    layout::Orientation,
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
     window::WindowInner,
@@ -66,6 +67,18 @@ const LAID_TABLET: PhysicalSize = PhysicalSize {
     width: 1194,
     height: 834,
 };
+const SMALLEST_WINDOW: PhysicalSize = PhysicalSize {
+    width: 375,
+    height: 486,
+};
+const HALF_A_PHONE: PhysicalSize = PhysicalSize {
+    width: 411,
+    height: 430,
+};
+const THIRD_OF_A_PHONE: PhysicalSize = PhysicalSize {
+    width: 411,
+    height: 290,
+};
 const LOW: u32 = 500;
 const SMALLEST_CARD: f32 = FINGER + 2.0;
 const BAR: f32 = 110.0;
@@ -74,6 +87,7 @@ const STATUS_BAR: f32 = 50.0;
 const KEYBOARD: f32 = 336.0;
 const WIDE_KEYBOARD: f32 = 400.0;
 const TALLEST_BUTTON: f32 = 60.0;
+const TALLEST_PLACE: f32 = 90.0;
 const LINE: f32 = 15.0;
 const SLIDE_STEPS: u8 = 10;
 const FLICK_STEPS: u8 = 5;
@@ -83,6 +97,7 @@ const PULLS_TO_A_SHELF: usize = 12;
 const FIRST_STEPS: u8 = 3;
 const STEP: f32 = 20.0;
 const PULL: f32 = 40.0;
+const PULLS_IN_A_LOW_SHEET: [f32; 4] = [0.35, -0.35, -0.35, -0.35];
 const TURN: Duration = Duration::from_millis(800);
 const FAINT: u8 = 12;
 const LONG_LIST: usize = 120;
@@ -116,7 +131,15 @@ fn lose_the_window(ui: &AppWindow) {
 }
 
 fn edges(size: PhysicalSize) -> SafeEdges {
-    if size.height > size.width {
+    let shares_the_screen = size.width.max(size.height) < LOW;
+
+    if shares_the_screen {
+        SafeEdges {
+            top: 44.0,
+            bottom: 10.0,
+            ..Default::default()
+        }
+    } else if size.height > size.width {
         SafeEdges {
             top: 47.0,
             bottom: 34.0,
@@ -542,12 +565,52 @@ impl Walk {
         }
 
         self.show_places(true);
-        if self.tap_named(place) {
+        if self.tap_named(place) || self.pull_to_a_place(place) {
             return true;
         }
 
         self.show_places(false);
         self.tap_named("Read") && self.tap_named(place)
+    }
+
+    fn pull_to_a_place(&self, place: &str) -> bool {
+        let (width, height) = (self.size.width as f32, self.size.height as f32);
+
+        PULLS_IN_A_LOW_SHEET.into_iter().any(|share| {
+            let from = LogicalPoint::new(width * 0.5, height * (0.4 - share * 0.5));
+
+            self.drag(from, 0.0, height * share);
+            self.show_places(true);
+            self.tap_named(place)
+        })
+    }
+
+    fn cut_buttons(&self) -> Vec<String> {
+        let adapter = WindowInner::from_pub(self.ui.window()).window_adapter();
+        let items = every_item(&self.ui);
+        let buttons: BTreeSet<_> = clickables(&items)
+            .iter()
+            .filter(|button| button.rect.height() <= TALLEST_PLACE)
+            .map(|button| label(&button.control))
+            .collect();
+
+        items
+            .iter()
+            .filter(|item| {
+                item.downcast::<ComplexText>().is_some() || item.downcast::<SimpleText>().is_some()
+            })
+            .filter(|word| !shown(word).is_empty() && buttons.contains(&label(word)))
+            .filter(|word| {
+                let whole = word
+                    .borrow()
+                    .as_ref()
+                    .layout_info(Orientation::Horizontal, -1.0, &adapter, word)
+                    .preferred;
+
+                whole > placed(word).width() + 1.0
+            })
+            .map(label)
+            .collect()
     }
 
     fn choices(&self) -> Vec<Choice> {
@@ -1162,6 +1225,58 @@ fn every_place_opens_with_a_finger_on_a_laid_tablet() {
     if runs_alone("every_place_opens_with_a_finger_on_a_laid_tablet") {
         every_place_opens(LAID_TABLET);
     }
+}
+
+#[test]
+fn every_place_opens_with_a_finger_in_the_smallest_window() {
+    if runs_alone("every_place_opens_with_a_finger_in_the_smallest_window") {
+        every_place_opens(SMALLEST_WINDOW);
+    }
+}
+
+#[test]
+fn every_place_opens_with_a_finger_in_half_a_phone() {
+    if runs_alone("every_place_opens_with_a_finger_in_half_a_phone") {
+        every_place_opens(HALF_A_PHONE);
+    }
+}
+
+#[test]
+fn every_place_opens_with_a_finger_in_a_third_of_a_phone() {
+    if runs_alone("every_place_opens_with_a_finger_in_a_third_of_a_phone") {
+        every_place_opens(THIRD_OF_A_PHONE);
+    }
+}
+
+#[test]
+fn a_low_window_cuts_no_button() {
+    if !runs_alone("a_low_window_cuts_no_button") {
+        return;
+    }
+
+    let mut walk = Walk::new(SMALLEST_WINDOW);
+    let mut cut = Vec::new();
+
+    walk.settle();
+    for size in [SMALLEST_WINDOW, HALF_A_PHONE, THIRD_OF_A_PHONE] {
+        walk.turn(size);
+        for style in walk.looks() {
+            walk.wear(style);
+            walk.go_home();
+            for (places, name) in [(false, "home"), (true, "places")] {
+                walk.show_places(places);
+                walk.take(style.key, &format!("{name}-{}", size.height));
+                cut.extend(
+                    walk.cut_buttons()
+                        .into_iter()
+                        .map(|word| format!("{} {}: {word}", style.key, size.height)),
+                );
+            }
+            walk.show_places(false);
+        }
+    }
+
+    assert!(cut.is_empty(), "{cut:#?}");
 }
 
 fn cards_open_and_hold(size: PhysicalSize) {
@@ -2139,20 +2254,10 @@ fn the_play_button_keeps_to_the_title_on_show() {
     );
 }
 
-#[test]
-fn a_turned_phone_lists_every_place() {
-    if !runs_alone("a_turned_phone_lists_every_place") {
-        return;
-    }
+fn every_place_is_listed(size: PhysicalSize, safe: SafeEdges) {
+    let walk = Walk::new(size);
 
-    let walk = Walk::new(TURNED);
-
-    walk.ui.global::<Form>().set_safe(SafeEdges {
-        left: 62.0,
-        right: 62.0,
-        bottom: 21.0,
-        ..Default::default()
-    });
+    walk.ui.global::<Form>().set_safe(safe.clone());
     walk.settle();
     walk.show_places(true);
 
@@ -2173,18 +2278,48 @@ fn a_turned_phone_lists_every_place() {
     ]
     .map(|place| (place, walk.named(place)));
 
-    walk.take("turned", "places");
+    walk.take("listed", &format!("places-{}", size.height));
     for (index, (place, rect)) in places.iter().enumerate() {
         let rect = rect.unwrap_or_else(|| panic!("{place} is missing"));
 
-        assert!(rect.max_x() <= TURNED.width as f32, "{place}: {rect:?}");
-        assert!(rect.max_y() <= TURNED.height as f32, "{place}: {rect:?}");
+        assert!(rect.min_y() >= safe.top, "{place}: {rect:?}");
+        assert!(rect.max_x() <= size.width as f32, "{place}: {rect:?}");
+        assert!(rect.max_y() <= size.height as f32, "{place}: {rect:?}");
         for (other, beside) in &places[index + 1..] {
             assert!(
                 beside.is_none_or(|beside| !beside.contains(rect.center())),
                 "{place} lies under {other}"
             );
         }
+    }
+}
+
+#[test]
+fn a_turned_phone_lists_every_place() {
+    if runs_alone("a_turned_phone_lists_every_place") {
+        every_place_is_listed(
+            TURNED,
+            SafeEdges {
+                left: 62.0,
+                right: 62.0,
+                bottom: 21.0,
+                ..Default::default()
+            },
+        );
+    }
+}
+
+#[test]
+fn the_smallest_window_lists_every_place() {
+    if runs_alone("the_smallest_window_lists_every_place") {
+        every_place_is_listed(SMALLEST_WINDOW, edges(SMALLEST_WINDOW));
+    }
+}
+
+#[test]
+fn half_a_phone_lists_every_place() {
+    if runs_alone("half_a_phone_lists_every_place") {
+        every_place_is_listed(HALF_A_PHONE, edges(HALF_A_PHONE));
     }
 }
 
