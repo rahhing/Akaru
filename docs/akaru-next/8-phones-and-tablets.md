@@ -1121,7 +1121,7 @@ Link just as the app for a phone does, with the public relays, and shows whether
 
 | Variable | What it does |
 |---|---|
-| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests but `places_test` need; without it those are skipped |
+| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests need but `places_test`, `typing_test`, `pages_test.TitleTest` and `pages_test.PageTest`; without it those are skipped |
 | `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.6; without the films in the first, `small_window_test.FilmTest` is skipped |
 | `AKARU_EMULATOR_PORT=5610` | another port than 5600, for a second device at the same time |
 | `AKARU_GPU=host` | draws with the graphics chip of the computer; the default needs none |
