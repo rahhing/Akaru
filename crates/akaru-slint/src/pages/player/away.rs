@@ -130,7 +130,7 @@ impl PlayerController {
         self.hide_timer.stop();
     }
 
-    fn come_back(&self) {
+    pub(super) fn come_back(&self) {
         self.away.left.set(false);
 
         if self.left.get() {

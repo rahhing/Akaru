@@ -62,7 +62,7 @@ class WatchTest(StageTest):
         self.open_series()
         self.keep("series")
         self.play(0)
-        self.rest(1)
+        self.see_film()
         self.keep("film")
         self.pause()
         self.seek(0.6)
@@ -71,6 +71,7 @@ class WatchTest(StageTest):
         self.turn(ON_ITS_SIDE)
         self.rest(1.2)
         self.show_controls()
+        self.see_film()
         self.keep("film on its side")
         self.turn(UPRIGHT)
         self.rest(0.8)
@@ -93,7 +94,12 @@ class SaveTest(StageTest):
         self.begin("Jellyfin")
         self.open_series()
         self.tap(*self.reach("Download episode").frame.middle)
-        self.rest(1)
+        self.rest(1.5)
+        if self.shown("Use mobile data"):
+            self.keep("asks about mobile data")
+            self.press("Use mobile data")
+            self.wait_until_gone("Use mobile data")
+        self.rest(0.5)
         self.go_back()
         self.go_back()
         self.go_to("Downloads")
@@ -112,7 +118,7 @@ class SaveTest(StageTest):
         self.until("the title page", lambda: self.shows(" watched"))
         self.rest(1)
         self.play(0)
-        self.rest(0.5)
+        self.see_film()
         self.keep("film without the server")
         self.leave_film()
         self.assertEqual([question["path"] for question in self.heard("jellyfin")], [])
@@ -152,7 +158,7 @@ class ReadTest(StageTest):
 
 
 class ListenTest(StageTest):
-    def test_read_aloud_speaks_from_the_tapped_line(self):
+    def open_the_book(self):
         self.share(f"{BOOK}.epub", epub())
         self.begin()
         self.go_to("Manga")
@@ -163,13 +169,9 @@ class ListenTest(StageTest):
         self.keep("book")
         self.press("Read aloud")
         self.rest(0.8)
-        self.press("Download")
-        self.until("the voice", lambda: self.says("Choose a voice"), 120)
-        self.press("Heart, English · American · Female")
-        self.rest(0.6)
-        self.press("Start listening")
+
+    def listen_from_the_second_line(self):
         self.wait("Stop reading aloud", 60)
-        self.keep("reading aloud")
 
         second = self.until(
             "the second line",
@@ -177,6 +179,9 @@ class ListenTest(StageTest):
         )
 
         self.tap(second.frame.x + 40, second.frame.y + 14)
+        self.rest(0.5)
+        if self.says("Play"):
+            self.press("Play")
 
         def words_move():
             before = self.look(second.frame)
@@ -188,6 +193,38 @@ class ListenTest(StageTest):
         self.keep("reading the tapped line")
         self.press("Stop reading aloud")
         self.wait_until_gone("Stop reading aloud")
+
+    def test_the_device_speaks_from_the_tapped_line(self):
+        self.open_the_book()
+        self.until(
+            "the device or a choice",
+            lambda: self.says("Stop reading aloud") or self.says("Choose a model"),
+        )
+        if self.says("Choose a model"):
+            self.skipTest("this device has no speech engine")
+        self.keep("the device is ready")
+        self.listen_from_the_second_line()
+
+    def test_a_downloaded_voice_speaks_from_the_tapped_line(self):
+        self.open_the_book()
+        self.until(
+            "the device or a choice",
+            lambda: self.says("Stop reading aloud") or self.says("Choose a model"),
+        )
+        if not self.says("Choose a model"):
+            self.press("Read aloud settings")
+            self.rest(0.8)
+            self.press("Compare models")
+            self.rest(0.8)
+        self.press("Kokoro 82M")
+        self.rest(0.5)
+        self.keep("Kokoro")
+        self.press("Download")
+        self.until("the voice", lambda: self.says("Choose a voice"), 120)
+        self.press("Heart, English · American · Female")
+        self.rest(0.6)
+        self.press("Start listening")
+        self.listen_from_the_second_line()
 
 
 class GuardTest(StageTest):
@@ -229,23 +266,13 @@ class HearTest(StageTest):
     album = "Low Orbit"
     second = "The Last Frequency"
 
-    def press_beginning(self, words):
-        name = self.until(
-            words,
-            lambda: next(
-                (thing.name for thing in self.things if thing.name.startswith(words)), ""
-            ),
-        )
-
-        self.press(name)
-
     def test_an_album_plays(self):
         self.begin("Jellyfin")
         self.go_to("Music")
         self.press("Albums")
         self.rest(1)
         self.keep("albums")
-        self.press_beginning(self.album)
+        self.press(self.starting(self.album))
         self.wait(self.second)
         self.rest(1)
         self.keep("album")
@@ -284,7 +311,7 @@ class HearTest(StageTest):
         self.wait("Island One")
         self.rest(1)
         self.keep("live tv")
-        self.press_beginning("Morning Ferry")
+        self.press(self.starting("Morning Ferry"))
         self.wait("Close")
         self.rest(0.8)
         self.keep("programme")
@@ -293,7 +320,7 @@ class HearTest(StageTest):
         self.press("Channels")
         self.press("Watch Island One")
         self.until("the channel", lambda: self.shown("Pause") or self.shown("Back"), 30)
-        self.rest(4)
+        self.see_film()
         self.keep("channel")
         self.press_control("Back")
         self.wait("Channels")

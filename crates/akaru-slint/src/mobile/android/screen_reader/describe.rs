@@ -24,6 +24,7 @@ pub struct Description<'a> {
     places: &'a mut Places,
     popups: Vec<Popup>,
     nodes: Vec<(NodeId, Node)>,
+    written_in: Option<NodeId>,
 }
 
 impl<'a> Description<'a> {
@@ -33,6 +34,7 @@ impl<'a> Description<'a> {
             places,
             popups: Vec::new(),
             nodes: Vec::new(),
+            written_in: None,
         }
     }
 
@@ -43,6 +45,10 @@ impl<'a> Description<'a> {
             .collect();
 
         self.item(root, LogicalPoint::default())
+    }
+
+    pub fn written_in(&self) -> Option<NodeId> {
+        self.written_in
     }
 
     pub fn finish(self) -> Vec<(NodeId, Node)> {
@@ -83,6 +89,9 @@ impl<'a> Description<'a> {
         let mut node = self.node(item, origin);
 
         node.set_children(children);
+        if is_written_in(item) {
+            self.written_in = Some(id);
+        }
         self.nodes.push((id, node));
 
         id
@@ -173,6 +182,11 @@ fn field_role(item: &ItemRc) -> Role {
         _ if !field.single_line() => Role::MultilineTextInput,
         _ => Role::TextInput,
     }
+}
+
+fn is_written_in(item: &ItemRc) -> bool {
+    item.accessible_role() == AccessibleRole::TextInput
+        && find_text_input(item).is_some_and(|field| field.as_pin_ref().has_focus())
 }
 
 fn is_field(role: Role) -> bool {

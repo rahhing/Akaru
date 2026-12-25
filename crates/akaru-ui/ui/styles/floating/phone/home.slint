@@ -14,18 +14,25 @@ component DeckCard inherits Rectangle {
     in property <image> banner;
     in property <float> turned;
 
-    border-radius: 28px;
-    clip: true;
-    background: Theme.paper;
-    opacity: 1 - 0.5 * clamp(abs(root.turned), 0, 1);
-    transform-scale: 1 - 0.06 * clamp(abs(root.turned), 0, 1);
+    property <float> aside: clamp(abs(root.turned), 0, 1);
 
-    FeaturePicture {
-        cover: root.cover;
-        banner: root.banner;
+    Rectangle {
+        transform-scale: 1 - 0.06 * root.aside;
+        border-radius: 28px;
+        clip: true;
+        background: Theme.paper;
+
+        FeaturePicture {
+            cover: root.cover;
+            banner: root.banner;
+        }
+
+        @children
+
+        if root.aside > 0: Rectangle {
+            background: Theme.background.with-alpha(0.5 * root.aside);
+        }
     }
-
-    @children
 }
 
 component Deck inherits FeatureSwipe {

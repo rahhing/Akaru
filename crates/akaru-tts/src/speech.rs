@@ -12,6 +12,9 @@ use crate::{
     catalog::{ModelId, ModelSpec},
 };
 
+pub const SPEECH_RATE: u32 = 24_000;
+pub(crate) const SILENT_LINE: Duration = Duration::from_millis(450);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpeechRequest {
     pub text: String,
@@ -19,6 +22,7 @@ pub struct SpeechRequest {
     pub speed: f32,
     pub corrections: Arc<[Correction]>,
     pub early: bool,
+    pub unhurried: bool,
 }
 
 impl SpeechRequest {
@@ -29,6 +33,7 @@ impl SpeechRequest {
             speed: 1.0,
             corrections: Arc::default(),
             early: false,
+            unhurried: false,
         }
     }
 }
@@ -73,6 +78,8 @@ pub enum TtsError {
     Kokoro(#[from] crate::kokoro::Error),
     #[error("Qwen3-TTS could not speak")]
     Qwen(#[from] crate::qwen::Error),
+    #[error("the voices of this device could not speak")]
+    Device(#[from] crate::device::DeviceError),
 }
 
 impl TtsError {

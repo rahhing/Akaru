@@ -222,13 +222,15 @@ fn describe_window(ui: &AppWindow, places: &mut Places) -> TreeUpdate {
     let mut description = Description::new(ui.window().scale_factor(), places);
 
     let top = description.window(&root, &window.active_popups());
+    let written_in = description.written_in();
     let nodes = description.finish();
 
-    let focus = window
-        .focus_item
-        .borrow()
-        .upgrade()
-        .map(|item| places.node(&nearest_accessible_item(item)))
+    let focus = written_in
+        .or_else(|| {
+            let item = window.focus_item.borrow().upgrade()?;
+
+            Some(places.node(&nearest_accessible_item(item)))
+        })
         .filter(|focus| nodes.iter().any(|(node, _)| node == focus))
         .unwrap_or(top);
 

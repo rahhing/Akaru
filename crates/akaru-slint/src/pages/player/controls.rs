@@ -68,6 +68,7 @@ pub(super) struct Shown {
     pub jumps: bool,
     pub episodes: bool,
     pub tight: bool,
+    pub small_window: bool,
     pub skip: bool,
     pub up_next: bool,
     pub in_sheet: bool,
@@ -89,7 +90,7 @@ pub(super) fn keys(style: PlayerStyle, shown: Shown) -> Vec<i32> {
                 PlayerStyle::BigType => shown.back && shown.live,
             },
             JUMP_BACK | JUMP_FORWARD => shown.jumps && !shown.tight,
-            PICTURE_IN_PICTURE => !shown.tight,
+            PICTURE_IN_PICTURE => shown.small_window,
             EPISODES => shown.episodes,
             BACK | NEXT => !shown.in_sheet,
             _ => true,
@@ -116,6 +117,7 @@ mod tests {
         jumps: true,
         episodes: true,
         tight: false,
+        small_window: true,
         skip: false,
         up_next: false,
         in_sheet: false,
@@ -165,6 +167,7 @@ mod tests {
     fn a_tight_window_keeps_everything_but_the_jumps_and_the_small_window() {
         let tight = Shown {
             tight: true,
+            small_window: false,
             skip: true,
             up_next: true,
             ..EPISODE

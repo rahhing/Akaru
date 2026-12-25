@@ -2,7 +2,7 @@ use std::{ops::Range, sync::LazyLock};
 
 use regex::{Captures, Regex};
 
-use super::{Correction, Language, Script, numbers, words};
+use super::{Correction, Script, numbers, words};
 
 fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("reading rule pattern")
@@ -125,7 +125,7 @@ impl<'a> Reader<'a> {
             self.take(next.len_utf8());
             return;
         }
-        if self.script.language == Language::English && self.at_word_start() && self.english() {
+        if self.script.in_english && self.at_word_start() && self.english() {
             return;
         }
         if next.is_alphabetic() {
@@ -195,6 +195,7 @@ impl<'a> Reader<'a> {
     fn pause(&mut self) -> bool {
         let titled = TITLE.is_match(self.before());
         let mut splits = false;
+
         let (length, mark) = if let Some(found) = self.find(&DOTS) {
             splits = true;
             (found[0].len(), ',')
@@ -229,6 +230,7 @@ impl<'a> Reader<'a> {
         let speaker = next
             .strip_prefix('I')
             .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric));
+
         let new_sentence = splits && next.starts_with(char::is_uppercase) && !speaker;
 
         self.script
@@ -535,7 +537,7 @@ impl<'a> Reader<'a> {
         };
         let source = &found[0];
 
-        if self.script.language != Language::English {
+        if !self.script.in_english {
             self.say(source.len(), source);
             return;
         }
@@ -609,7 +611,7 @@ impl<'a> Reader<'a> {
 
     fn symbol(&mut self, symbol: char) {
         let length = symbol.len_utf8();
-        let english = self.script.language == Language::English;
+        let english = self.script.in_english;
 
         if symbol == '/'
             && english

@@ -58,6 +58,7 @@ pub struct Track {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub frame_rate: Option<f64>,
+    pub rotation: u32,
 }
 
 fn text(entry: &NodeValue, key: &str) -> Option<String> {
@@ -105,6 +106,7 @@ pub(crate) fn parse_track_list(value: &NodeValue) -> Vec<Track> {
                 width: count(entry, "demux-w"),
                 height: count(entry, "demux-h"),
                 frame_rate: entry.get("demux-fps").and_then(NodeValue::as_f64),
+                rotation: count(entry, "demux-rotation").unwrap_or_default(),
             })
         })
         .collect()

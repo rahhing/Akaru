@@ -137,7 +137,9 @@ impl Backdrop {
         let weak = Rc::downgrade(self);
 
         backdrop.on_hover(move |url| {
-            if let Some(backdrop) = weak.upgrade() {
+            if let Some(backdrop) = weak.upgrade()
+                && !backdrop.touched()
+            {
                 backdrop.hovered.replace(url.to_string());
                 backdrop.settle_target();
             }
@@ -146,7 +148,9 @@ impl Backdrop {
         let weak = Rc::downgrade(self);
 
         backdrop.on_leave(move || {
-            if let Some(backdrop) = weak.upgrade() {
+            if let Some(backdrop) = weak.upgrade()
+                && !backdrop.touched()
+            {
                 let left = backdrop.hovered.take();
 
                 if !backdrop.following.get() {
@@ -315,12 +319,14 @@ impl Backdrop {
         }
     }
 
+    fn touched(&self) -> bool {
+        self.ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<Form>().get_touch())
+    }
+
     fn names_first(&self) -> bool {
-        self.home.get()
-            || self
-                .ui
-                .upgrade()
-                .is_some_and(|ui| ui.global::<Form>().get_touch())
+        self.home.get() || self.touched()
     }
 
     fn rotation_candidates(&self) -> Vec<String> {

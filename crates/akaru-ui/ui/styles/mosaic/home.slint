@@ -20,7 +20,7 @@ import { HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { FocusState, HoverCard, TitleMenu } from "../../state.slint";
 import { MosaicBoard, MosaicData, MosaicForm, MosaicPlace } from "data.slint";
-import { FeedPosters, FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
+import { FeedPosters, FeedStatus, FirstSteps, HomeFrame, HomeScroll, HomeTools, OfflineHome, ShelfRetry } from "../../home/parts.slint";
 
 global MosaicLook {
     out property <length> radius: 22px;
@@ -1086,6 +1086,9 @@ export component StyleHome inherits HomeFrame {
     property <bool> tools-apart: Form.phone && Feed.novel;
     property <bool> steps-shown: Feed.no-sources;
     property <length> steps-height;
+    property <length> status-height: 44px;
+    property <bool> only-offline: Form.phone && Feed.only-offline;
+    property <length> status-top: root.top + (Form.phone && root.board.height == 0px ? Form.target + 14px : root.board.height + 20px);
     property <bool> feature-leads: root.board.feature.form != MosaicForm.absent && root.board.feature.x == 0px && root.board.feature.y == 0px;
     property <length> lead-width: root.feature-leads ? root.board.feature.width
         : root.board.shelves.length > 0 ? root.board.shelves[0].width : root.column-width;
@@ -1106,7 +1109,7 @@ export component StyleHome inherits HomeFrame {
         y: 0px;
         width: root.width;
         height: root.height;
-        content-height: root.top + root.board.height + root.filter-height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
+        content-height: root.top + root.board.height + root.filter-height + (Feed.status != "" ? root.status-height : 0px) + 36px + ShellLayout.bottom-overlay;
 
         if root.steps-shown: FirstSteps {
             x: root.column-x;
@@ -1226,9 +1229,24 @@ export component StyleHome inherits HomeFrame {
             }
         }
 
-        if Feed.status != "": Text {
+        if root.only-offline: OfflineHome {
             x: root.column-x;
-            y: root.top + root.board.height + 20px;
+            y: root.top;
+            width: root.column-width;
+            height: root.height * 0.6;
+        }
+
+        if Feed.status != "" && Form.phone && !root.only-offline: FeedStatus {
+            x: root.column-x;
+            y: root.status-top;
+            width: root.column-width;
+            init => { root.status-height = self.height + 20px; }
+            changed height => { root.status-height = self.height + 20px; }
+        }
+
+        if Feed.status != "" && !Form.phone: Text {
+            x: root.column-x;
+            y: root.status-top;
             width: root.column-width;
             text: Feed.status;
             color: Theme.muted;

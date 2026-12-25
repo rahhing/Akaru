@@ -29,6 +29,10 @@ impl<S: Default> History<S> {
         &self.current.page
     }
 
+    pub fn previous(&self) -> Option<&Page> {
+        self.back.last().map(|entry| &entry.page)
+    }
+
     pub fn depth(&self) -> usize {
         self.back.len()
     }

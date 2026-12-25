@@ -3335,8 +3335,14 @@ generates it for Slint only so far.
   - **Player page:** the capture shows a still decoded by the thumbnailer instead of live video.
 - **Scroll benchmark.** `--scroll-bench SECONDS` on a library route scrolls the grid at
   3,000 px/s.
-  - **In the real window,** it reports frame intervals and render times from the rendering
-    notifier. The Phase 1 dev build rendered 319 frames over 12 seconds at 1920 × 1080.
-    The median interval was 36.84 ms and seven intervals exceeded 1.5 times the median.
+  - **In the real window,** it reports frame intervals, the processor time that the window's
+    thread spends on each frame, and what the whole program uses.
+  - **With `--touch`,** a finger uses any page instead, at the size of a phone if `--size` says so.
+    `--bench-finger WORDS` says what it does (`up`, `down`, `left@Y`, `right@Y`, `drag@FROM,TO`,
+    `tap@X,Y`, `hold@X,Y`, `pull`, `rest`; places are shares of the window), `--bench-steps N` how
+    many steps it makes a second, `--bench-style KEY` which style the page wears, `--bench-first
+    WORDS` what happens before the measuring starts, and `--bench-pictures FOLDER` keeps a picture
+    of the window before and after. The feature `skia` draws with the renderer of the phones, and
+    `SLINT_SCALE_FACTOR=3` gives the window their density.
   - **With `--screenshot`,** it reports per-frame work under the software renderer and captures
     the final position.

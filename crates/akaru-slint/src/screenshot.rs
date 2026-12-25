@@ -251,8 +251,8 @@ pub fn capture(path: &Path, options: &Options) -> Result<(), CaptureError> {
 
     pump.settle(|| session.artwork.pending() == 0);
 
-    if let Some(length) = options.scroll_bench {
-        pump.scroll_bench(&ui, length, || session.artwork.pending());
+    if let Some(plan) = &options.scroll_bench {
+        pump.scroll_bench(&ui, plan.length, || session.artwork.pending());
     }
 
     pump.run_for(FINAL_SETTLE);
@@ -298,6 +298,10 @@ mod mpris_test;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "player_test.rs"]
 mod player_test;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "small_window_test.rs"]
+mod small_window_test;
 
 #[cfg(test)]
 #[path = "review_shots.rs"]

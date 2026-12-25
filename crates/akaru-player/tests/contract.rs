@@ -275,6 +275,35 @@ mod shaders {
 }
 
 #[test]
+fn silence_that_is_asked_for_is_never_taken_for_a_lost_output() {
+    use std::time::Duration;
+
+    use akaru_player::{MediaSource, PlayerEvent, contract::Probe};
+
+    let media = MediaSource::new(clips().chaptered.to_string_lossy().as_ref());
+    let probe = Probe::open(&HeadlessHarness, media).unwrap();
+
+    probe
+        .wait_for("two seconds of the film", |snapshot| {
+            snapshot.position > Duration::from_secs(2)
+        })
+        .unwrap();
+
+    let losses: Vec<_> = probe
+        .events
+        .try_iter()
+        .filter(|event| {
+            matches!(
+                event,
+                PlayerEvent::AudioOutputFellBack | PlayerEvent::AudioReloadIssued { .. }
+            )
+        })
+        .collect();
+
+    assert!(losses.is_empty(), "{losses:?}");
+}
+
+#[test]
 fn audio_playlist_advances_across_tracks_in_one_session() {
     use std::time::Duration;
 

@@ -1,12 +1,3 @@
-use super::Error;
-
-pub(super) fn validate(speed: f32) -> Result<(), Error> {
-    if !(0.5..=2.0).contains(&speed) {
-        return Err(Error::Speed(speed));
-    }
-    Ok(())
-}
-
 fn similarity(left: &[f32], right: &[f32]) -> f32 {
     let mut dot = 0.0;
     let mut energy = 1e-12;
@@ -19,7 +10,7 @@ fn similarity(left: &[f32], right: &[f32]) -> f32 {
     dot / energy.sqrt()
 }
 
-pub(super) fn stretch(input: Vec<f32>, rate: u32, speed: f32) -> Vec<f32> {
+pub(crate) fn stretch(input: Vec<f32>, rate: u32, speed: f32) -> Vec<f32> {
     if speed == 1.0 {
         return input;
     }

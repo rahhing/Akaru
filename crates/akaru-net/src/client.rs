@@ -17,7 +17,7 @@ use crate::{
 };
 
 const IN_THE_HAND: bool = cfg!(any(target_os = "ios", target_os = "android"));
-const KEEP_IDLE_CONNECTIONS: Duration = Duration::from_secs(if IN_THE_HAND { 20 } else { 90 });
+const KEEP_IDLE_CONNECTIONS: Duration = Duration::from_secs(if IN_THE_HAND { 5 } else { 90 });
 
 pub const PROBE_CONNECTIONS: Duration = Duration::from_secs(if IN_THE_HAND { 60 } else { 15 });
 const HEADERS_MANAGED_BY_CLIENT: [&str; 5] = [

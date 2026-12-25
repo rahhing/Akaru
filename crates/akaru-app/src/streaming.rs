@@ -10,8 +10,8 @@ pub use akaru_core::settings::{
     TitleStreamingSettings, TorrentClient, TorrentClientEndpoint,
 };
 pub use akaru_debrid::TorBoxLink;
-use akaru_device::Device;
 use akaru_debrid::{AccountStatus, DebridError, DebridProvider, LinkPoll, ProviderKind};
+use akaru_device::Device;
 pub use akaru_ext_seanime::types::Media as AnimeMedia;
 use akaru_ext_seanime::{ExtensionKind, ProviderError, types::FuzzyDate};
 use akaru_library::CandidateFormat;

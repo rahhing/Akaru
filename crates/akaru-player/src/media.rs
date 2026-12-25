@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::{markers::Marker, tracks::TrackPlan};
+use crate::{markers::Marker, profile::IN_PIECES, tracks::TrackPlan};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExternalSubtitle {
@@ -74,6 +74,12 @@ impl MediaSource {
 
     pub fn with_markers(mut self, markers: Vec<Marker>) -> Self {
         self.markers = markers;
+        self
+    }
+
+    pub fn without_end(mut self) -> Self {
+        self.file_options
+            .push((IN_PIECES.to_owned(), String::new()));
         self
     }
 
@@ -201,5 +207,13 @@ mod tests {
             args[4],
             "start=%6%90.250,force-media-title=%9%Episode 1,http-header-fields=%22%X-Plex-Token: abc\\,def"
         );
+    }
+
+    #[test]
+    fn a_stream_without_an_end_is_not_asked_for_in_pieces() {
+        let channel = MediaSource::new("https://example.invalid/channel.ts").without_end();
+        let args = channel.loadfile_args(LoadMode::Replace);
+
+        assert_eq!(args[4], "stream-lavf-o=%0%");
     }
 }
