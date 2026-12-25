@@ -14,6 +14,7 @@ use super::{
 use crate::{LiveTvData, PageKind, SettingsData, VideoData, navigation::Page};
 
 const ALONE: &str = "tune";
+const PULL: f32 = 180.0;
 
 fn watches_a_channel(size: PhysicalSize) {
     let live = Live::new(size);
@@ -44,7 +45,18 @@ fn watches_a_channel(size: PhysicalSize) {
     live.until("the programme", || guide.get_dialog() > 0);
     live.wait(super::MOVEMENT);
     live.take("live", "programme");
-    live.press_named("Close");
+    if size == PHONE {
+        let button = live.named("Record").unwrap();
+
+        assert!(
+            button.max_y() > size.height as f32 * 3.0 / 4.0,
+            "{button:?}"
+        );
+
+        live.drag(live.grip(), 0.0, PULL);
+    } else {
+        live.press_named("Close");
+    }
     live.until("the closed sheet", || guide.get_dialog() == 0);
     live.press_named("Channels");
     live.until("the list of channels", || guide.get_tab() == 1);

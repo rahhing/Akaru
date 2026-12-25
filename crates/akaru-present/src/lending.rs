@@ -55,11 +55,14 @@ mod tests {
 
     use super::Lending;
 
-    const FILM: &str = "film";
-    const TRAILER: &str = "trailer";
+    #[derive(Debug, PartialEq)]
+    enum Player {
+        Film,
+        Trailer,
+    }
 
-    fn players() -> (Arc<&'static str>, Arc<&'static str>) {
-        (Arc::new(FILM), Arc::new(TRAILER))
+    fn players() -> (Arc<Player>, Arc<Player>) {
+        (Arc::new(Player::Film), Arc::new(Player::Trailer))
     }
 
     #[test]
@@ -69,21 +72,21 @@ mod tests {
 
         lending.want(&film);
 
-        assert_eq!(lending.lend().to.as_deref(), Some(&FILM));
+        assert_eq!(lending.lend().to.as_deref(), Some(&Player::Film));
 
         lending.want_no_more(&film);
 
-        assert_eq!(lending.take_back().as_deref(), Some(&FILM));
+        assert_eq!(lending.take_back().as_deref(), Some(&Player::Film));
 
         lending.want(&trailer);
 
-        assert_eq!(lending.lend().to.as_deref(), Some(&TRAILER));
+        assert_eq!(lending.lend().to.as_deref(), Some(&Player::Trailer));
 
         lending.forget(&trailer);
 
         lending.want(&film);
 
-        assert_eq!(lending.lend().to.as_deref(), Some(&FILM));
+        assert_eq!(lending.lend().to.as_deref(), Some(&Player::Film));
     }
 
     #[test]
@@ -96,9 +99,9 @@ mod tests {
         lending.want_no_more(&film);
         lending.want(&trailer);
 
-        assert_eq!(lending.holder().as_deref(), Some(&FILM));
-        assert_eq!(lending.take_back().as_deref(), Some(&FILM));
-        assert_eq!(lending.lend().to.as_deref(), Some(&TRAILER));
+        assert_eq!(lending.holder().as_deref(), Some(&Player::Film));
+        assert_eq!(lending.take_back().as_deref(), Some(&Player::Film));
+        assert_eq!(lending.lend().to.as_deref(), Some(&Player::Trailer));
     }
 
     #[test]
@@ -112,8 +115,8 @@ mod tests {
 
         let lent = lending.lend();
 
-        assert_eq!(lent.back_from.as_deref(), Some(&FILM));
-        assert_eq!(lent.to.as_deref(), Some(&TRAILER));
+        assert_eq!(lent.back_from.as_deref(), Some(&Player::Film));
+        assert_eq!(lent.to.as_deref(), Some(&Player::Trailer));
     }
 
     #[test]
@@ -137,7 +140,7 @@ mod tests {
         lending.lend();
         lending.forget(&trailer);
 
-        assert_eq!(lending.holder().as_deref(), Some(&FILM));
-        assert_eq!(lending.lend().to.as_deref(), Some(&FILM));
+        assert_eq!(lending.holder().as_deref(), Some(&Player::Film));
+        assert_eq!(lending.lend().to.as_deref(), Some(&Player::Film));
     }
 }

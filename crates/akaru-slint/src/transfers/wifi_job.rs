@@ -1,6 +1,6 @@
 use akaru_app::Timestamp;
 
-use super::{Transfers, resting::Rest};
+use super::resting::Rest;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order {
@@ -21,19 +21,15 @@ enum Stage {
 #[derive(Clone, Copy, Debug)]
 pub struct Situation {
     pub seen: bool,
+    pub served: bool,
     pub moves: bool,
     pub rests: Option<Rest>,
     pub now: Timestamp,
 }
 
 impl Situation {
-    pub fn of(transfers: &Transfers, seen: bool) -> Self {
-        Self {
-            seen,
-            moves: transfers.notice().is_some(),
-            rests: transfers.rests().map(|(_, rest)| rest),
-            now: Timestamp::now(),
-        }
+    fn is_left_alone(self) -> bool {
+        !self.seen && !self.served
     }
 
     fn needs_a_job(self) -> bool {
@@ -97,6 +93,7 @@ impl WifiJob {
 
         let rest = now.rests.filter(|_| !now.moves)?;
         let order = match self.stage {
+            Stage::Unasked if now.is_left_alone() => Order::Schedule(rest),
             Stage::Scheduled(planned) if planned != rest => Order::Schedule(rest),
             Stage::Running(planned) if planned != rest && !rest.is_over(now.now) => {
                 Order::Reschedule(rest)
@@ -119,6 +116,7 @@ mod tests {
 
     const NOTHING_LEFT: Situation = Situation {
         seen: false,
+        served: false,
         moves: false,
         rests: None,
         now: NOON,
@@ -135,6 +133,13 @@ mod tests {
     fn seen(situation: Situation) -> Situation {
         Situation {
             seen: true,
+            ..situation
+        }
+    }
+
+    fn served(situation: Situation) -> Situation {
+        Situation {
+            served: true,
             ..situation
         }
     }
@@ -166,15 +171,30 @@ mod tests {
         let mut job = WifiJob::default();
 
         for situation in [
-            WAITS,
-            MOVES,
-            NOTHING_LEFT,
+            served(WAITS),
+            served(MOVES),
+            served(resting(AT_ONE)),
+            seen(served(WAITS)),
             seen(WAITS),
             seen(MOVES),
-            resting(AT_ONE),
+            MOVES,
+            NOTHING_LEFT,
         ] {
             assert_eq!(job.look_at(situation), None);
             assert!(!job.is_asked_for());
+        }
+    }
+
+    #[test]
+    fn what_never_began_gets_a_job_when_akaru_is_left() {
+        for rest in [Rest::UntilWifi, Rest::UntilOnline, AT_ONE] {
+            let mut job = WifiJob::default();
+
+            assert_eq!(job.look_at(seen(resting(rest))), None);
+            assert_eq!(job.look_at(resting(rest)), Some(Order::Schedule(rest)));
+            assert_eq!(job.look_at(resting(rest)), None);
+            assert_eq!(job.look_at(seen(resting(rest))), None);
+            assert_eq!(job.look_at(seen(MOVES)), Some(Order::Cancel));
         }
     }
 

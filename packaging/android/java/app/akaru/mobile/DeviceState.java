@@ -20,10 +20,12 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
     private final PowerManager power;
 
     private boolean hearsOfNetworks;
+    private boolean isCutOff;
 
     private DeviceState(Context context) {
         connections = context.getSystemService(ConnectivityManager.class);
         power = context.getSystemService(PowerManager.class);
+        isCutOff = connections.getActiveNetwork() == null;
     }
 
     static synchronized void follow(Context activity) {
@@ -46,12 +48,12 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
         }
 
         savesPower(following.power.isPowerSaveMode());
-        following.tellNetwork(following.connections.isActiveNetworkMetered());
+        following.tellNetwork();
     }
 
     static synchronized void lookAgain() {
         if (following != null && !following.hearsOfNetworks) {
-            following.tellNetwork(following.connections.isActiveNetworkMetered());
+            following.tellNetwork();
         }
     }
 
@@ -60,6 +62,7 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
             connections.registerDefaultNetworkCallback(new Networks());
             hearsOfNetworks = true;
         } catch (SecurityException refused) {
+            isCutOff = false;
             Log.w("Akaru", "Android does not tell about networks", refused);
         }
     }
@@ -67,7 +70,7 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
     @Override
     public void onReceive(Context context, Intent change) {
         savesPower(power.isPowerSaveMode());
-        tellNetwork(connections.isActiveNetworkMetered());
+        tellNetwork();
     }
 
     @Override
@@ -88,6 +91,14 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
     public void onConfigurationChanged(Configuration configuration) {
     }
 
+    private synchronized void tellNetwork() {
+        if (isCutOff) {
+            losesNetwork();
+        } else {
+            tellNetwork(connections.isActiveNetworkMetered());
+        }
+    }
+
     private void tellNetwork(boolean metered) {
         int saver = connections.getRestrictBackgroundStatus();
         boolean spares = saver == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED;
@@ -95,9 +106,21 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
         usesNetwork(metered, metered && spares);
     }
 
+    private synchronized void useNetwork(boolean metered) {
+        isCutOff = false;
+        tellNetwork(metered);
+    }
+
+    private synchronized void loseNetwork() {
+        isCutOff = true;
+        losesNetwork();
+    }
+
     static native void savesPower(boolean saving);
 
     static native void runsHot(boolean hot);
+
+    static native void losesNetwork();
 
     static native void usesNetwork(boolean metered, boolean lowData);
 
@@ -106,12 +129,12 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
     private final class Networks extends ConnectivityManager.NetworkCallback {
         @Override
         public void onCapabilitiesChanged(Network network, NetworkCapabilities abilities) {
-            tellNetwork(!abilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED));
+            useNetwork(!abilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED));
         }
 
         @Override
         public void onLost(Network network) {
-            tellNetwork(false);
+            loseNetwork();
         }
     }
 
