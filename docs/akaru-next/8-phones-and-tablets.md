@@ -1038,7 +1038,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 
 | Tests | What the finger does |
 |---|---|
-| `BeginTests` | goes through the first start with a name, a style and Jellyfin, to Home |
+| `BeginTests` | goes through the first start with a name, a style and Jellyfin, to Home, once more with Reduce Motion |
 | `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones |
 | `FloatTests` | leaves the app on an iPad while a film plays, presses every sign of Apple's small window, comes back, closes it, opens it over Akaru, and lets the last episode end in it |
 | `PlexTests` | signs in to Plex on its page inside of Akaru and plays an episode |

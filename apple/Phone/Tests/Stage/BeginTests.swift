@@ -46,4 +46,14 @@ final class BeginTests: StageTest {
     }
     checkUnderstood(by: "jellyfin", "strangers")
   }
+
+  func testTheFirstStartGoesOnWithReduceMotion() {
+    addTeardownBlock { await self.reduceMotion(false) }
+    reduceMotion(true)
+    begin(withServer: "Jellyfin")
+    rest(2)
+    keep("first home with reduce motion")
+    tell("first home with reduce motion")
+    checkUnderstood(by: "jellyfin", "strangers")
+  }
 }
