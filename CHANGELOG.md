@@ -14,6 +14,9 @@
   Akaru's own folder.
 - Showed films on iPhone and iPad through the video layer of the system, which takes about a
   third less work of the processor than before.
+- Let a film go on in the small window of the system when Akaru is left, on Android, iPhone and
+  iPad, with buttons to pause and to jump back and forth. The player has a button for it too, and
+  Settings has a switch.
 - Let a phone load films in bursts and rest its radio in between, so it is awake for about 90
   of 300 seconds instead of all the time.
 - Let Akaru rest when a phone leaves it: connections close, a film that was paused lets go of
@@ -27,6 +30,12 @@
 - Let Read Aloud speak with the voices of the phone, which are ready at once and easy on the
   battery.
 - Moved the pop-ups and small menus of a phone to the thumb, where a pull downwards closes them.
+- Began the libraries and albums of a phone with their titles, and kept the choices of a search in
+  one row.
+- Made small buttons, tabs and the rows of menus easier to hit with a finger.
+- Ended offline mode with one tap on "Go online" on a phone or tablet, on the page that asks for it.
+- Put a notification that pops up away with a flick.
+- Took a page back to its top with a tap at the clock of an iPhone.
 - Added a lock against stray touches to the player on a phone, a drag on the left for the
   brightness, and finer seeking through a long film.
 - Let a held episode be marked as watched or unwatched on Plex, Jellyfin and Emby.

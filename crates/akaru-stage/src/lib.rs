@@ -259,5 +259,10 @@ impl Stage {
 impl Drop for Stage {
     fn drop(&mut self) {
         self.task.abort();
+
+        #[cfg(feature = "link")]
+        if let Ok(mut computer) = self.hall.computer.try_lock() {
+            computer.take();
+        }
     }
 }

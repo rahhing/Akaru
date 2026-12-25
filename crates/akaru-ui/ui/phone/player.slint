@@ -1,7 +1,7 @@
 import { Icon } from "../components/basics.slint";
 import { Motion } from "../components/motion.slint";
 import { KeptNumber, Slots } from "../components/kept.slint";
-import { Presence } from "../components/overlay.slint";
+import { Presence, SheetGrip, SheetPull } from "../components/overlay.slint";
 import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
@@ -25,6 +25,30 @@ struct PictureFrame {
     y: length,
     width: length,
     height: length,
+}
+
+component MenuPull inherits SheetPull {
+    in property <bool> open;
+    in property <bool> upright;
+    in property <bool> scrolls;
+    in property <length> room-width;
+    in property <length> room-height;
+    in property <length> menu-width;
+    in property <length> menu-height;
+    in property <length> right-edge;
+    out property <length> foot: max(12px, Form.safe.bottom);
+    out property <length> available: root.room-height - 24px - self.foot - Form.safe.top;
+
+    enabled: root.open && root.upright;
+    x: root.upright ? (root.room-width - self.width) / 2 : root.right-edge - self.width;
+    y: root.room-height - root.menu-height - root.foot + self.lowered;
+    width: root.menu-width;
+    height: root.scrolls ? 64px : root.menu-height;
+    let-go => { VideoData.open-menu(VideoMenuKind.none); }
+
+    @children
+
+    if root.enabled || root.lowered > 0px: SheetGrip { background: Overlay.light.with-alpha(0.3); }
 }
 
 component PlayerSheet inherits Rectangle {
@@ -727,21 +751,43 @@ export component PhonePlayerPage inherits Rectangle {
         room: root.width - 24px;
     }
 
-    rows := RowsMenu {
+    rows-pull := MenuPull {
         open: root.menu-open && !root.tracks-open;
-        width: min(root.width - 24px, root.upright ? 420px : 340px);
-        x: root.upright ? (root.width - self.width) / 2 : root.right-edge - self.width;
-        y: root.height - self.height - max(12px, Form.safe.bottom) + self.rise;
-        available: root.height - 24px - max(12px, Form.safe.bottom) - Form.safe.top;
+        upright: root.upright;
+        room-width: root.width;
+        room-height: root.height;
+        scrolls: rows.scrolls;
+        menu-width: rows.width;
+        menu-height: rows.height;
+        right-edge: root.right-edge;
+
+        rows := RowsMenu {
+            open: rows-pull.open;
+            x: 0px;
+            y: self.rise;
+            width: min(root.width - 24px, root.upright ? 420px : 340px);
+            available: rows-pull.available;
+        }
     }
 
-    tracks := TracksMenu {
+    tracks-pull := MenuPull {
         open: root.tracks-open;
-        single: true;
-        room: min(root.width - 24px, 420px);
-        x: root.upright ? (root.width - self.width) / 2 : root.right-edge - self.width;
-        y: root.height - self.height - max(12px, Form.safe.bottom) + self.rise;
-        available: root.height - 24px - max(12px, Form.safe.bottom) - Form.safe.top;
+        upright: root.upright;
+        room-width: root.width;
+        room-height: root.height;
+        scrolls: tracks.scrolls;
+        menu-width: tracks.width;
+        menu-height: tracks.height;
+        right-edge: root.right-edge;
+
+        tracks := TracksMenu {
+            open: tracks-pull.open;
+            single: true;
+            x: 0px;
+            y: self.rise;
+            room: min(root.width - 24px, 420px);
+            available: tracks-pull.available;
+        }
     }
 
     volume := VolumeHint {

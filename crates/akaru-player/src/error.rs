@@ -61,7 +61,7 @@ pub enum PlayerError {
     CommandFailed { command: String, code: MpvErrorCode },
     #[error("writing property {name} failed: {code}")]
     PropertyWriteFailed { name: String, code: MpvErrorCode },
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     #[error("mpv could not draw on the surface it was given")]
     WindowRefused,
     #[error("the player stopped answering. Open the title again")]

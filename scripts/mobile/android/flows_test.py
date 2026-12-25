@@ -95,13 +95,9 @@ class SaveTest(StageTest):
         self.begin("Jellyfin")
         self.open_series()
         self.tap(*self.reach("Download episode").frame.middle)
-        self.rest(1.5)
-        if self.shown("Use mobile data"):
-            self.keep("asks about mobile data")
-            self.press("Use mobile data")
-            self.wait_until_gone("Use mobile data")
-        self.rest(0.5)
+        self.allow_mobile_data()
         self.go_back()
+        self.until("the library", lambda: not self.shows(" watched"))
         self.go_back()
         self.go_to("Downloads")
         self.press("Saved")
@@ -188,9 +184,9 @@ class ListenTest(StageTest):
             before = self.look(second.frame)
             self.rest(0.8)
 
-            return self.difference(before, self.look(second.frame)) > 0.02
+            return self.difference(before, self.look(second.frame)) > 1
 
-        self.until("the marked words", words_move, 60)
+        self.until("the marked words", lambda: words_move() and words_move(), 60)
         self.keep("reading the tapped line")
         self.press("Stop reading aloud")
         self.wait_until_gone("Stop reading aloud")
@@ -241,6 +237,7 @@ class GuardTest(StageTest):
         self.until("the lock", lambda: self.field("New PIN"))
         self.rest(0.8)
         self.keep("profile with a pin")
+        self.uncover("Done")
         self.press("Done")
         self.wait_until_keyboard_leaves()
         self.wait_until_gone("PIN lock")
