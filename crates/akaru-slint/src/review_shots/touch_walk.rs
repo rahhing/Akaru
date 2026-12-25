@@ -1363,6 +1363,30 @@ fn a_time_finds_its_width_after_the_window_was_lost() {
 }
 
 #[test]
+fn a_long_message_wraps_in_the_reader_of_a_small_phone() {
+    if !runs_alone("a_long_message_wraps_in_the_reader_of_a_small_phone") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let reader = walk.ui.global::<MangaReaderData>();
+    let plate = |message: &str| {
+        reader.set_status(message.into());
+        walk.wait(Duration::from_millis(600));
+        walk.words(message).unwrap()
+    };
+
+    walk.settle();
+    walk.ui.set_page(PageKind::MangaReader);
+
+    let short = plate("Loading chapter…");
+    let long = plate("Couldn’t open the file. Check that its drive is connected.");
+
+    assert!(long.height() > short.height());
+    assert!(long.min_x() > 0.0 && long.max_x() < SMALL_PHONE.width as f32);
+}
+
+#[test]
 fn two_fingers_enlarge_a_manga_page_and_one_finger_moves_it() {
     if !runs_alone("two_fingers_enlarge_a_manga_page_and_one_finger_moves_it") {
         return;
