@@ -309,8 +309,13 @@ class MusicTest(BackgroundTest):
         self.assertIsNone(self.sound)
         self.check_that_nothing_is_held()
 
-    def test_a_video_pauses_when_akaru_is_left(self):
+    def allow_the_small_window(self, answer):
+        self.device.shell(f"cmd appops set {APP} PICTURE_IN_PICTURE {answer}")
+
+    def test_a_video_without_the_small_window_pauses_when_akaru_is_left(self):
+        self.addCleanup(self.allow_the_small_window, "default")
         self.begin("Jellyfin")
+        self.allow_the_small_window("ignore")
         self.open_series()
         self.reach(f"Play {self.name_of(0)}")
         self.press(f"Play {self.name_of(0)}")
