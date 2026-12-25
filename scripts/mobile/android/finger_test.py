@@ -8,6 +8,7 @@ from device import APP, BACK, HOME, Device, Frame
 
 UPRIGHT, ON_ITS_SIDE = 0, 1
 PIECE = 24
+STILL = 0.8
 
 
 def place_of(thing):
@@ -128,7 +129,7 @@ class FingerTest(unittest.TestCase):
     def wait_until_gone(self, words, seconds=15):
         self.until(f"the end of {words}", lambda: not self.says(words), seconds)
 
-    def settled(self, look, seconds=0.3):
+    def settled(self, look, seconds=STILL):
         last, since = None, 0
 
         def still():
