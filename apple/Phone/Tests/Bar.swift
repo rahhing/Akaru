@@ -39,6 +39,8 @@ extension FingerTest {
       bar = title()
       return bar != nil
     }
+    guard !isLaid else { return }
+
     if let bar { at(bar.middle).tap() }
     until("the places", file: file, line: line) { !shown("My lists").isEmpty }
     rest(0.4)

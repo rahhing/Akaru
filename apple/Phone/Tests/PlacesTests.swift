@@ -23,7 +23,7 @@ final class PlacesTests: FingerTest {
 
     for (place, words) in places {
       go(to: place)
-      until("the bar of \(place)") { title()?.name == place }
+      until("the bar of \(place)") { isAt(place) }
       wait(for: words)
       rest(0.8)
       keep("place \(place)")
@@ -50,7 +50,7 @@ final class PlacesTests: FingerTest {
       var top: CGFloat?
 
       go(to: place)
-      until("the bar of \(place)") { title()?.name == place }
+      until("the bar of \(place)") { isAt(place) }
       until("\(place) at rest") {
         let before = top
 
@@ -71,7 +71,7 @@ final class PlacesTests: FingerTest {
 
   func testEverySettingsSectionOpensAndBackReturns() {
     let sections = [
-      ("Look and feel", "Cards to swipe through"),
+      ("Look and feel", "Titles as huge words"),
       ("Home", "Choose how Home looks."),
       ("Library and servers", "Akaru watches these folders for new files."),
       ("Media sources", "A debrid service turns torrents into fast streams and downloads."),
@@ -86,7 +86,7 @@ final class PlacesTests: FingerTest {
     wait(for: "Accounts and sharing", seconds: 40)
 
     for (section, words) in sections {
-      press(section)
+      pressOnThePage(section)
       wait(for: words)
       rest(0.6)
       keep("settings \(section)")
@@ -116,7 +116,7 @@ final class PlacesTests: FingerTest {
     keep("spotlight opens the title")
     press("Back")
     wait(for: "Continue watching")
-    until("the bar of Home") { title()?.name == "Home" }
+    until("the bar of Home") { isAt("Home") }
     until("the episode of the title in the middle") { episodeFits }
     keep("back at Home")
   }
@@ -126,12 +126,14 @@ final class PlacesTests: FingerTest {
     wait(for: "Glass Harbor", seconds: 40)
     press("Search")
     press("Advanced search")
-    wait(for: "Filters")
-    rest(0.8)
-    keep("advanced search")
-    press("Filters")
+    if !isLaid {
+      wait(for: "Filters")
+      rest(0.8)
+      keep("advanced search")
+      press("Filters")
+      until("the end of the keyboard") { !app.keyboards.firstMatch.exists }
+    }
     wait(for: "Not in my library")
-    until("the end of the keyboard") { !app.keyboards.firstMatch.exists }
     rest(0.6)
     keep("filters")
     press("Films")
