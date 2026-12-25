@@ -1165,7 +1165,7 @@ impl PlayerController {
             }
         };
 
-        data.on_back(with(|controller| controller.ctx.back()));
+        data.on_back(with(|controller| controller.control(BACK)));
         data.on_toggle_pause(with(|controller| {
             controller.apply(PlayerAction::TogglePause)
         }));
@@ -2854,6 +2854,7 @@ impl PlayerController {
         let data = ui.global::<VideoData>();
 
         match key {
+            BACK if self.pip_compact() => self.ctx.back_or(crate::navigation::Page::Home),
             BACK => self.ctx.back(),
             PLAY => self.apply(PlayerAction::TogglePause),
             PREVIOUS => self.apply(PlayerAction::PreviousEpisode),
