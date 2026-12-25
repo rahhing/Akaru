@@ -78,6 +78,12 @@ impl Canvas {
         }
     }
 
+    fn draw_again(&self) {
+        if let Err(error) = self.output.draw_again() {
+            eprintln!("akaru-present: the video was not drawn again: {error}");
+        }
+    }
+
     fn give_back(&self) {
         self.status.lock().drawn_on = false;
 
@@ -163,6 +169,20 @@ pub fn changed<'local>(
 
         if let Some(canvas) = holder {
             canvas.resize(width, height);
+        }
+
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+#[jni_mangle("app.akaru.mobile.VideoSurface")]
+pub fn draw_again<'local>(mut env: EnvUnowned<'local>, _class: JClass<'local>) {
+    env.with_env(|_| -> jni::errors::Result<()> {
+        let holder = SURFACE.lock().holder();
+
+        if let Some(canvas) = holder {
+            canvas.draw_again();
         }
 
         Ok(())

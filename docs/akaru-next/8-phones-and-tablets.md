@@ -443,6 +443,9 @@ when something in it changes. That is what keeps a phone cool during a film.
   off and stays for 90 seconds, and with it libmpv's window, the decoder and everything loaded ahead.
   Back in that time the picture is there at once. Turning the device only gives the layer another
   size.
+- The first picture after a change of size still has the old one, because Android hands out a buffer
+  ahead. A film that plays draws the next one anyway. A paused film would stay torn, so it is drawn
+  again 100 and 500 milliseconds later (`WindowOutput::draw_again`).
 - After those 90 seconds, and on Android 9 right away, the video track is switched off. No decoder
   runs then, and the place stays. With the next surface the track comes back at the same place, but
   libmpv has thrown away what it had loaded and loads it again.
