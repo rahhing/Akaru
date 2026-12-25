@@ -340,12 +340,14 @@ component SidewaysControls inherits Rectangle {
     opacity: root.presence;
 
     Rectangle {
+        visible: !VideoData.pip-active;
         height: 110px;
         y: 0px;
         background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.62) 0%, transparent 100%);
     }
 
     Rectangle {
+        visible: !VideoData.pip-active;
         y: parent.height - self.height;
         height: root.loud ? parent.height * 0.62 : 140px;
         background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.78) 0%, transparent 100%);
@@ -642,6 +644,7 @@ export component PhonePlayerPage inherits Rectangle {
 
         SmallWindowNotice {
             gap: root.upright || VideoData.style == PlayerStyle.big-type ? 18px : 104px;
+            quiet: Form.phone && !root.upright && VideoData.up-next != "";
         }
 
         status := StatusHint { room: parent.width - 32px; }
