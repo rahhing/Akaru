@@ -395,12 +395,15 @@ class OwnTest(StageTest):
         self.wait("Nothing to review")
 
     def open_the_manga(self):
+        def is_card(thing):
+            return thing.is_button
+
         self.go_to("Manga")
 
         card = self.starting(self.manga)
 
-        self.reach(card)
-        self.press(card)
+        self.reach(card, is_card)
+        self.press(card, is_card)
         self.wait("Reader settings")
         self.wait_until_gone("Loading page")
         self.rest(0.8)
