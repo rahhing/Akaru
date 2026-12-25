@@ -62,21 +62,30 @@ export component PlacesSheet inherits NavigationSheet {
     property <length> above-the-words: root.beside ? 0px : others.preferred-height + 22px;
     property <length> left-for-words: root.room - root.above-the-words - 60px;
     property <bool> split: Form.sideways || root.left-for-words < root.count * 38px;
-    property <int> rows: root.split ? ceil(root.count / 2) : root.count;
+    property <int> columns: !root.split ? 1 : root.beside || root.left-for-words >= ceil(root.count / 2) * 38px ? 2 : 3;
+    property <int> rows: ceil(root.count / root.columns);
+    property <length> column: (root.width - 2 * Form.margin) / root.columns;
     property <length> tallest-line: root.split && !root.beside ? 46px : Form.roomy ? 68px : 54px;
     property <length> line: round(clamp(root.left-for-words / root.rows, 38px, root.tallest-line) / 1px) * 1px;
-    property <length> size: round(root.line * 0.66 / 1px) * 1px;
+    property <length> size: round(min(root.line * 0.66, root.columns == 3 ? root.column / 5 : root.line) / 1px) * 1px;
     property <length> apart: 24px;
 
     list := Flickable {
         x: 0px;
-        y: 0px;
+        y: Form.safe.top;
         width: root.width;
-        height: root.above-the-bar;
+        height: root.above-the-bar - self.y;
         content-width: self.width;
-        content-height: max(self.height, Form.safe.top + 12px + root.above-the-words + root.rows * root.line + 60px);
+        content-height: max(self.height, 12px + root.above-the-words + root.rows * root.line + 60px);
         content-y: self.height - self.content-height;
         interactive: self.content-height > self.height;
+
+        TouchArea {
+            width: list.width;
+            height: list.content-height;
+            enabled: NavState.more-open;
+            clicked => { NavState.more-open = false; }
+        }
 
         others := FlexboxLayout {
             x: root.beside ? signs.x + signs.preferred-width + root.apart : Form.margin;
@@ -107,7 +116,7 @@ export component PlacesSheet inherits NavigationSheet {
             height: root.rows * root.line;
 
             for index in root.count: PlaceWord {
-                x: root.split && index >= root.rows ? parent.width / 2 : 0px;
+                x: floor(index / root.rows) * root.column;
                 y: parent.height - (mod(index, root.rows) + 1) * root.line + (1 - root.presence) * (index + 1) * 5px;
                 height: root.line;
                 item: Navigation.places[index];

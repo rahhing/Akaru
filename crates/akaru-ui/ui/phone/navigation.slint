@@ -164,9 +164,9 @@ component PlacesGrid inherits NavigationSheet {
     callback chosen(int);
 
     property <length> foot: Form.safe.bottom + Form.thumb-bar;
-    property <int> columns: root.lined ? (Form.sideways ? 2 : 1) : root.width >= 560px ? 6 : 4;
+    property <int> columns: root.lined ? (Form.sideways || root.room < 6 * 50px + 68px ? 2 : 1) : root.width >= 560px ? 6 : 4;
     property <length> cell: floor((root.width - 2 * Form.margin) / root.columns / 1px) * 1px;
-    property <length> line: root.lined ? 50px : 84px;
+    property <length> line: root.lined ? 50px : !Form.sideways && root.room < 3 * 84px + 68px ? 76px : 84px;
     property <length> room: root.height - Form.safe.top - root.foot - 12px;
 
     pure function on-bar(key: int) -> bool {
