@@ -1,5 +1,5 @@
 use std::{
-    ffi::{CStr, c_char, c_void},
+    ffi::{CStr, c_char, c_uint, c_void},
     ptr::{self, NonNull},
     sync::Once,
 };
@@ -16,6 +16,7 @@ use objc2_ui_kit::UIApplicationDidReceiveMemoryWarningNotification;
 use crate::mobile::device::known;
 
 const QUEUE: &CStr = c"app.akaru.device-state";
+const UNSATISFIED: c_uint = 2;
 
 static FOLLOWED: Once = Once::new();
 
@@ -29,6 +30,7 @@ unsafe extern "C" {
     fn nw_path_monitor_set_queue(monitor: Monitor, queue: Queue);
     fn nw_path_monitor_set_update_handler(monitor: Monitor, handler: &Block<dyn Fn(Path)>);
     fn nw_path_monitor_start(monitor: Monitor);
+    fn nw_path_get_status(path: Path) -> c_uint;
     fn nw_path_is_expensive(path: Path) -> bool;
     fn nw_path_is_constrained(path: Path) -> bool;
 }
@@ -86,11 +88,22 @@ fn observe(name: &NSNotificationName, heard: fn()) {
 
 fn follow_network() {
     let told: RcBlock<dyn Fn(Path)> = RcBlock::new(|path: Path| {
-        let (metered, low_data) =
-            unsafe { (nw_path_is_expensive(path), nw_path_is_constrained(path)) };
+        let (status, metered, low_data) = unsafe {
+            (
+                nw_path_get_status(path),
+                nw_path_is_expensive(path),
+                nw_path_is_constrained(path),
+            )
+        };
 
-        known().follow_network(metered, low_data);
+        if status == UNSATISFIED {
+            known().lose_network();
+        } else {
+            known().follow_network(metered, low_data);
+        }
     });
+
+    known().lose_network();
 
     unsafe {
         let monitor = nw_path_monitor_create();

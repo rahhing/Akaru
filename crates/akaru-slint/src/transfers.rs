@@ -99,8 +99,8 @@ impl Transfers {
     }
 
     #[cfg(any(target_os = "android", test))]
-    pub fn rests(&self) -> Option<(&str, Rest)> {
-        self.resting.next().filter(|_| !self.halted)
+    pub fn rests(&self, mobile_data: akaru_app::MobileData) -> Option<(&str, Rest)> {
+        self.resting.next(mobile_data).filter(|_| !self.halted)
     }
 
     pub fn notice(&self) -> Option<Notice> {
@@ -150,7 +150,10 @@ fn goes_on(state: &DownloadState) -> bool {
         DownloadState::Queued | DownloadState::Running => true,
         DownloadState::Waiting { reason } => matches!(
             reason,
-            WaitReason::ServerLimit { .. } | WaitReason::HostLimit { .. } | WaitReason::GlobalLimit
+            WaitReason::ServerLimit { .. }
+                | WaitReason::HostLimit { .. }
+                | WaitReason::GlobalLimit
+                | WaitReason::Offline
         ),
         DownloadState::Failed { next_retry_at, .. } => next_retry_at.is_some(),
         DownloadState::Paused | DownloadState::Completed => false,
@@ -160,8 +163,8 @@ fn goes_on(state: &DownloadState) -> bool {
 #[cfg(test)]
 mod tests {
     use akaru_app::{
-        DownloadErrorClass, DownloadItemMetadata, DownloadMediaKind, DownloadProgress, Payload,
-        QueueHaltReason, SourceKind, Timestamp,
+        DownloadErrorClass, DownloadItemMetadata, DownloadMediaKind, DownloadProgress, MobileData,
+        Payload, QueueHaltReason, SourceKind, Timestamp,
     };
 
     use super::{
@@ -172,6 +175,9 @@ mod tests {
     const HOUR: i64 = 60 * 60 * 1000;
     const WITHOUT_WIFI: DownloadState = DownloadState::Waiting {
         reason: WaitReason::NoWifi,
+    };
+    const WITHOUT_ANY_NETWORK: DownloadState = DownloadState::Waiting {
+        reason: WaitReason::Offline,
     };
 
     fn job(key: &str, hour: i64, state: DownloadState) -> DownloadJob {
@@ -230,6 +236,16 @@ mod tests {
         DownloadEvent::Updated(Box::new(job))
     }
 
+    fn left_alone(transfers: &Transfers) -> Situation {
+        Situation {
+            seen: false,
+            served: false,
+            moves: transfers.notice().is_some(),
+            rests: transfers.rests(MobileData::Unasked).map(|(_, rest)| rest),
+            now: Timestamp::now(),
+        }
+    }
+
     fn full_disk() -> QueueHaltReason {
         QueueHaltReason::DiskFull {
             available_bytes: 0,
@@ -268,9 +284,7 @@ mod tests {
             DownloadState::Completed,
             DownloadState::Paused,
             failed(None),
-            DownloadState::Waiting {
-                reason: WaitReason::Offline,
-            },
+            WITHOUT_ANY_NETWORK,
         ] {
             transfers.hear(&updated(job("Episode 1", 1, DownloadState::Running)));
 
@@ -335,13 +349,13 @@ mod tests {
     fn a_download_without_wifi_waits_until_it_runs_or_is_paused() {
         let mut transfers = Transfers::of(vec![job("Episode 1", 1, DownloadState::Running)], false);
 
-        assert_eq!(transfers.rests(), None);
+        assert_eq!(transfers.rests(MobileData::Unasked), None);
 
         for state in [DownloadState::Running, DownloadState::Paused] {
             transfers.hear(&updated(job("Episode 1", 1, WITHOUT_WIFI)));
 
             assert_eq!(
-                transfers.rests(),
+                transfers.rests(MobileData::Unasked),
                 Some(("Orbit of Ash · Episode 1", Rest::UntilWifi))
             );
             assert!(transfers.notice().is_none());
@@ -349,8 +363,30 @@ mod tests {
 
             transfers.hear(&updated(job("Episode 1", 1, state)));
 
-            assert_eq!(transfers.rests(), None);
+            assert_eq!(transfers.rests(MobileData::Unasked), None);
         }
+    }
+
+    #[test]
+    fn without_any_network_the_next_one_of_any_kind_is_waited_for() {
+        let mut transfers = Transfers::of(
+            vec![
+                job("Episode 1", 1, WITHOUT_WIFI),
+                job("Episode 2", 2, WITHOUT_ANY_NETWORK),
+            ],
+            false,
+        );
+
+        for mobile_data in [MobileData::Unasked, MobileData::Allowed] {
+            assert_eq!(
+                transfers.rests(mobile_data),
+                Some(("Orbit of Ash · Episode 2", Rest::UntilOnline))
+            );
+        }
+
+        transfers.hear(&DownloadEvent::OfflineModeChanged { offline: true });
+
+        assert_eq!(transfers.rests(MobileData::Allowed), None);
     }
 
     #[test]
@@ -379,15 +415,40 @@ mod tests {
 
         assert!(transfers.notice().is_none());
         assert_eq!(
-            transfers.rests(),
+            transfers.rests(MobileData::Unasked),
             Some(("Orbit of Ash · Episode 2", Rest::Until(later)))
         );
+    }
 
-        transfers.hear(&updated(job("Episode 1", 1, WITHOUT_WIFI)));
+    #[test]
+    fn a_next_try_within_the_hour_comes_before_the_wifi_if_mobile_data_may_be_used() {
+        let from_now = |minutes: i64| {
+            Timestamp::from_unix_millis(Timestamp::now().unix_millis() + minutes * 60_000)
+        };
+        let (soon, much_later) = (from_now(50), from_now(120));
+
+        let mut transfers = Transfers::of(
+            vec![
+                job("Episode 1", 1, WITHOUT_WIFI),
+                job("Episode 2", 2, failed(Some(soon))),
+            ],
+            false,
+        );
 
         assert_eq!(
-            transfers.rests(),
-            Some(("Orbit of Ash · Episode 1", Rest::UntilWifi))
+            transfers.rests(MobileData::Allowed).unwrap().1,
+            Rest::Until(soon)
+        );
+        assert_eq!(
+            transfers.rests(MobileData::OnlyWifi).unwrap().1,
+            Rest::UntilWifi
+        );
+
+        transfers.hear(&updated(job("Episode 2", 2, failed(Some(much_later)))));
+
+        assert_eq!(
+            transfers.rests(MobileData::Allowed).unwrap().1,
+            Rest::UntilWifi
         );
     }
 
@@ -400,23 +461,37 @@ mod tests {
             android.schedule(Rest::UntilWifi),
             Order::Schedule(Rest::UntilWifi)
         );
-        assert_eq!(android.look_at(Situation::of(&transfers, false)), None);
+        assert_eq!(android.look_at(left_alone(&transfers)), None);
 
         android.began();
 
-        assert!(android.holds_for_nothing(Situation::of(&transfers, false)));
+        assert!(android.holds_for_nothing(left_alone(&transfers)));
 
         transfers.hear(&updated(job("Episode 1", 1, DownloadState::Running)));
 
-        assert!(!android.holds_for_nothing(Situation::of(&transfers, false)));
-        assert_eq!(android.look_at(Situation::of(&transfers, false)), None);
+        assert!(!android.holds_for_nothing(left_alone(&transfers)));
+        assert_eq!(android.look_at(left_alone(&transfers)), None);
 
         transfers.hear(&updated(job("Episode 1", 1, DownloadState::Completed)));
 
         assert_eq!(
-            android.look_at(Situation::of(&transfers, false)),
+            android.look_at(left_alone(&transfers)),
             Some(Order::Finish { again: false })
         );
+    }
+
+    #[test]
+    fn a_tunnel_takes_nothing_from_the_batch() {
+        let mut batch = Batch::default();
+
+        batch.look_at(&[
+            job("Episode 1", 1, DownloadState::Running),
+            job("Episode 2", 2, DownloadState::Running),
+        ]);
+        batch.hear(&updated(job("Episode 1", 1, DownloadState::Completed)));
+        batch.hear(&updated(job("Episode 2", 2, WITHOUT_ANY_NETWORK)));
+
+        assert!((batch.progress() - 0.675).abs() < 0.001);
     }
 
     #[test]
