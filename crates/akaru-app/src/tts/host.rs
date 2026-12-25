@@ -5,7 +5,7 @@ use std::{
 };
 
 use akaru_link::{
-    EndpointId, LinkError, OfferedModel, OfferedVoice, PairedDevice, Pronunciation, Refusal,
+    EndpointId, Link, LinkError, OfferedModel, OfferedVoice, PairedDevice, Pronunciation, Refusal,
     SpeechOrder, SpokenPart, SpokenWord, VoiceOffer,
 };
 use akaru_tts::{
@@ -15,7 +15,7 @@ use akaru_tts::{
 use futures_util::future::join_all;
 use tokio::{
     sync::{mpsc, watch},
-    time::{sleep, sleep_until},
+    time::{sleep, sleep_until, timeout},
 };
 
 use super::{
@@ -28,6 +28,7 @@ const LET_GO_AFTER: Duration = Duration::from_secs(5 * 60);
 const OWN_MODEL_STAYS: Duration = Duration::from_secs(60);
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60);
 const PATIENCE: Duration = Duration::from_secs(20);
+const TIME_TO_OFFER: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TtsHost {
@@ -343,11 +344,12 @@ impl App {
 
     pub async fn tts_hosts(&self) -> Vec<TtsModelView> {
         let chosen = self.chosen_host();
-        let link = self.active_link();
+        let link = self.link_to_a_host().await.ok();
         let devices = link.iter().flat_map(|link| link.devices());
 
         let offers = join_all(devices.map(async |device: PairedDevice| {
-            let offer = link.as_ref()?.peer(device.id()).ok()?.voices().await.ok()?;
+            let peer = link.as_ref()?.peer(device.id()).ok()?;
+            let offer = timeout(TIME_TO_OFFER, peer.voices()).await.ok()?.ok()?;
 
             Some(views(&device, offer).collect::<Vec<_>>())
         }))
@@ -406,17 +408,20 @@ impl App {
         });
     }
 
+    async fn link_to_a_host(&self) -> Result<Arc<Link>, LinkAppError> {
+        match self.active_link() {
+            Some(link) => Ok(link),
+            None => self.start_link().await,
+        }
+    }
+
     async fn ask_the_host(
         &self,
         host: EndpointId,
         order: SpeechOrder,
         mut heard: impl FnMut(SpokenPart) + Send,
     ) -> Result<(), LinkAppError> {
-        let link = self.active_link().ok_or(if self.is_offline_mode() {
-            LinkAppError::Offline
-        } else {
-            LinkAppError::Disabled
-        })?;
+        let link = self.link_to_a_host().await?;
         let peer = link.peer(host)?;
         let (parts, mut ready) = mpsc::unbounded_channel::<SpokenPart>();
 
