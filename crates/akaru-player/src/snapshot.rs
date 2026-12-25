@@ -113,6 +113,7 @@ pub struct PlayerSnapshot {
     pub tags: Arc<MediaTags>,
     pub path: Option<String>,
     pub position: Duration,
+    pub(crate) opening_position: Duration,
     pub duration: Option<Duration>,
     pub buffered_until: Option<Duration>,
     pub paused: bool,
@@ -163,6 +164,11 @@ impl PlayerSnapshot {
         self.phase == PlaybackPhase::Ended && !self.is_cut_off()
     }
 
+    pub(crate) fn opens_at(&mut self, start: Duration) {
+        self.opening_position = start;
+        self.position = start;
+    }
+
     pub(crate) fn new(session: SessionId) -> Self {
         Self {
             session,
@@ -176,6 +182,7 @@ impl PlayerSnapshot {
             tags: Arc::default(),
             path: None,
             position: Duration::ZERO,
+            opening_position: Duration::ZERO,
             duration: None,
             buffered_until: None,
             paused: false,
@@ -449,7 +456,7 @@ pub(crate) fn fold_property(
             SnapshotChanges::PAUSE
         }
         ObservedProperty::TimePos => {
-            snapshot.position = value.media_time().unwrap_or(Duration::ZERO);
+            snapshot.position = value.media_time().unwrap_or(snapshot.opening_position);
 
             let chapter_from_markers = snapshot.chapters.is_empty();
 
@@ -681,6 +688,27 @@ mod tests {
         assert_eq!(phase_after_end, PlaybackPhase::Ended);
         assert_eq!(resumed, SnapshotChanges::PHASE);
         assert_eq!(snapshot.phase, PlaybackPhase::Ready);
+    }
+
+    #[test]
+    fn a_film_that_opens_stands_where_it_will_start() {
+        let position_after = |snapshot: &mut PlayerSnapshot, value| {
+            fold_property(snapshot, ObservedProperty::TimePos, &value);
+            snapshot.position
+        };
+        let start = Duration::from_secs(39);
+
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        snapshot.opens_at(start);
+
+        let left_over = position_after(&mut snapshot, NodeValue::Double(12.0));
+        let opened = position_after(&mut snapshot, NodeValue::None);
+        let playing = position_after(&mut snapshot, NodeValue::Double(40.0));
+
+        assert_eq!(left_over, Duration::from_secs(12));
+        assert_eq!(opened, start);
+        assert_eq!(playing, Duration::from_secs(40));
     }
 
     #[test]

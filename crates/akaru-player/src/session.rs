@@ -421,6 +421,7 @@ impl EventLoop {
                     .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
             }
             Some(LocalUpdate::Loading {
+                start,
                 markers,
                 side_files,
                 tracks,
@@ -431,9 +432,13 @@ impl EventLoop {
                 self.working.markers = Arc::from(markers);
                 self.working.chapters = Arc::from(Vec::new());
                 self.working.rebuild_segments();
+                self.working.opens_at(start);
                 self.set_phase(PlaybackPhase::Loading);
-                self.changes
-                    .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
+                self.changes.insert(
+                    SnapshotChanges::MARKERS
+                        | SnapshotChanges::CHAPTERS
+                        | SnapshotChanges::POSITION,
+                );
             }
             Some(LocalUpdate::Loudness(percent)) => {
                 self.working.set_amplified(percent);
@@ -677,6 +682,9 @@ impl EventLoop {
                 playlist_entry_id,
             } => {
                 self.audio.set_file_loaded(false, Instant::now());
+                if self.working.phase != PlaybackPhase::Loading {
+                    self.working.opening_position = Duration::ZERO;
+                }
 
                 let error = MpvErrorCode::check(error).err();
 

@@ -131,6 +131,9 @@ fn a_film_from_a_slow_server_plays_with_the_wanted_tracks() {
 
     probe.session.load(source).wait(PATIENCE).unwrap();
 
+    let first = probe
+        .wait_for("an opened film", |s| s.phase == PlaybackPhase::Ready)
+        .unwrap();
     let playing = probe
         .wait_for("two seconds of the film", |s| {
             s.phase == PlaybackPhase::Ready && s.position > START + Duration::from_secs(2)
@@ -142,6 +145,11 @@ fn a_film_from_a_slow_server_plays_with_the_wanted_tracks() {
             .and_then(|track| track.language.clone())
     };
 
+    assert!(
+        first.position + Duration::from_secs(1) > START,
+        "opened at {:?}",
+        first.position
+    );
     assert_eq!(language(TrackKind::Audio).as_deref(), Some("eng"));
     assert_eq!(language(TrackKind::Subtitle).as_deref(), Some("eng"));
 }

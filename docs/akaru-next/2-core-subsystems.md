@@ -1282,6 +1282,8 @@ UI ─────────────────────────�
   channels and at last its place among the others; without one the first wanted language wins,
   whole subtitles come before signs, commentary comes last, and a file with none of the languages
   keeps its own default. File names and addresses are never stored.
+- While a film opens, the snapshot stands at the position it was asked to start from. mpv names no
+  time before its first frame, and a zero in between would be reported to the server as progress.
 - **Linux media controls** expose the loaded movie, episode, or audio track through MPRIS2.
   Episode metadata includes the series and available season and episode numbers. Audio uses mpv
   tags and available server metadata. Artwork is a local file from the artwork cache or

@@ -8,6 +8,8 @@
   last two weeks. It used to stay in Next up until the episode was started.
 - Brought Continue watching up to date after every film: Home used to load before the
   server knew the new position. An open Home and the covers in Spotlight now keep up too.
+- Kept the place in an episode that is closed right after it opens. For a moment the
+  player used to stand at 0:00 and could tell the server so.
 - Stopped marking an episode as watched, and moving on to the next one, when the server
   broke off in the middle of it.
 - Let a film go on when it is opened again while it plays, instead of loading it anew.

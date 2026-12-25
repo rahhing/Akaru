@@ -175,6 +175,7 @@ impl MpvOp {
 pub(crate) enum LocalUpdate {
     Markers(Vec<Marker>),
     Loading {
+        start: Duration,
         markers: Vec<Marker>,
         side_files: Vec<ExternalSubtitle>,
         tracks: Option<Box<TrackPlan>>,
@@ -338,6 +339,7 @@ fn compile_alone(
                 tolerate_failure: false,
             }],
             local: (*mode == LoadMode::Replace).then(|| LocalUpdate::Loading {
+                start: media.start.unwrap_or_default(),
                 markers: media.markers.clone(),
                 side_files: media.external_subtitles.clone(),
                 tracks: media.tracks.clone(),
