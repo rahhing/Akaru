@@ -169,7 +169,7 @@ class ListenTest(StageTest):
         self.press("Read aloud")
         self.rest(0.8)
 
-    def listen_from_the_second_line(self):
+    def listen_from_the_second_line(self, patience=150):
         self.wait("Stop reading aloud", 60)
 
         second = self.until(
@@ -193,7 +193,7 @@ class ListenTest(StageTest):
 
             return moves >= 3 and self.shown("Pause")
 
-        self.until("the marked words", words_moved, 150)
+        self.until("the marked words", words_moved, patience)
         self.keep("reading the tapped line")
         self.press("Stop reading aloud")
         self.wait_until_gone("Stop reading aloud")
@@ -228,7 +228,7 @@ class ListenTest(StageTest):
         self.press("Heart, English · American · Female")
         self.rest(0.6)
         self.press("Start listening")
-        self.listen_from_the_second_line()
+        self.listen_from_the_second_line(patience=180)
 
 
 class GuardTest(StageTest):

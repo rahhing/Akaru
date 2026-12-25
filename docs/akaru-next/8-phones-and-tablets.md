@@ -434,6 +434,20 @@ voice that can read it, unless somebody picks one for that language too.
   `marks_from_android` understands both. Only voices that are installed and work without a
   connection are offered, so nothing a person reads leaves the phone. Without an engine the sheet
   says which one to get and offers Kokoro.
+- Google's engine lists a bare entry for each language, `en-US-language`, and offers it as its
+  default. It only stands for another voice, which can be one on Google's servers, and on one
+  emulator it refused every sentence. `Cast` leaves it out where a real voice for the same language
+  and country exists.
+- When a voice Akaru chose by itself refuses its first line, the next best voice of the same language
+  reads it, three voices in all, and only then does the sheet say that none answers. A voice that
+  refused is passed over until Akaru is started again (`TriedVoices`), and nothing of it is stored. A
+  voice somebody picked is never replaced, and neither is one that has already read a line.
+- An engine that has just been started lists only the voices on its servers at first, and takes its
+  time for the first line. Akaru waits up to six seconds for a voice it can use and up to 25 seconds
+  for that line, and says "Getting the voice ready…" when opening takes longer than most of a
+  second. An engine that ended is connected again.
+- The lock screen names the chapter that is read, not the one that is shown, and keeps one card
+  while sentences and chapters change.
 - iPhone and iPad (`mobile/ios/voices.rs`): `writeUtterance:toBufferCallback:toMarkerCallback:` of
   `AVSpeechSynthesizer`, asked for on the main thread. The best quality comes first, the voices
   Apple calls novelties are left out, and the old robot voices come last.
