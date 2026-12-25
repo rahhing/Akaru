@@ -672,6 +672,7 @@ mod tests {
     fn a_touch_screen_names_the_title_before_its_picture_is_there() {
         let (_pump, ui, _context) = review_window(1024, 640);
         let runtime = runtime();
+
         let backdrop = stage(&ui, &runtime, &[LATE]);
         let title = || ui.global::<BackdropSpotlightData>().get_item().title;
 

@@ -67,6 +67,7 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
     // for the same underlying IPv4 destinations allowed by the public policy.
     if [first, second, third, fourth, fifth, sixth] == [0x64, 0xff9b, 0, 0, 0, 0] {
         let [.., a, b, c, d] = address.octets();
+
         return is_public_v4(Ipv4Addr::new(a, b, c, d));
     }
 
@@ -170,6 +171,7 @@ mod tests {
         ] {
             assert!(!public(address));
         }
+
         assert!(public("64:ff9b::1.1.1.1"));
         assert!(public("2606:4700::1111"));
     }
