@@ -18,7 +18,8 @@ extension FingerTest {
 
     XCTAssertTrue(reduce.waitForExistence(timeout: 10))
     if (reduce.value as? String == "1") != wanted {
-      reduce.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+      reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+        .withOffset(CGVector(dx: -32, dy: 0)).tap()
     }
     until("the switch") { (reduce.value as? String == "1") == wanted }
     keep("system reduce motion \(wanted ? "on" : "off")")
