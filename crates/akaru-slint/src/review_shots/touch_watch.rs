@@ -119,6 +119,7 @@ fn controls_answer_a_finger(live: &Live) {
 
     assert!(shown());
 
+    starts_over(live);
     drags_the_line_slowly(live);
     live.until("the controls to fade again", || !shown());
 }
