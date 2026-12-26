@@ -247,4 +247,38 @@ final class PlacesTests: FingerTest {
     press("Installed")
     wait(for: "No extensions installed")
   }
+
+  func testTheBellKeepsClearOfAPageOnItsSide() throws {
+    try XCTSkipIf(isTablet, "a tablet has room for both")
+
+    let head = ["Notifications", "Local and everything else"]
+
+    start()
+    wait(for: "Glass Harbor", seconds: 40)
+    XCUIDevice.shared.orientation = .landscapeLeft
+    until("the turn") { screen.width > screen.height }
+    rest(1)
+    for (place, words) in [
+      ("Libraries", "On this device"),
+      ("My lists", "Filters"),
+      ("Downloads", "Nothing is downloading"),
+      ("Match inbox", "Library folders"),
+      ("Extensions", "Add repository"),
+    ] {
+      go(to: place)
+      wait(for: words)
+      rest(0.6)
+      keep("\(place) on its side")
+
+      let things = things
+      let own = things.filter { head.contains($0.name) }
+      let covered = things.filter { thing in
+        !thing.name.isEmpty && !head.contains(thing.name) && thing.frame.height < 100
+          && own.contains { $0.frame.intersects(thing.frame) }
+      }
+
+      XCTAssertEqual(own.count, 2, "\(place): the bell is gone")
+      XCTAssertTrue(covered.isEmpty, "\(place): the bell lies on \(covered.map(\.name))")
+    }
+  }
 }
