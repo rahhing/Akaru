@@ -13,19 +13,6 @@ pub(crate) enum Category {
     Other,
 }
 
-impl Category {
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::Zero => "zero",
-            Self::One => "one",
-            Self::Two => "two",
-            Self::Few => "few",
-            Self::Many => "many",
-            Self::Other => "other",
-        }
-    }
-}
-
 pub(crate) struct Rule {
     pub(crate) categories: &'static [Category],
     pub(crate) expression: &'static str,

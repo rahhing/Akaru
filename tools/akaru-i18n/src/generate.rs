@@ -1,13 +1,8 @@
-use std::{collections::BTreeMap, fmt::Write, path::Path};
-
-use serde_json::{Value, json};
+use std::{fmt::Write, path::Path};
 
 use crate::{
     Error,
-    catalog::{
-        Catalog, Catalogs, Message, SOURCE_LOCALE, argument_names, load, source, template_parts,
-        validate, write, write_json,
-    },
+    catalog::{Catalog, Message, argument_names, load, source, template_parts, validate, write},
     plurals::{Category, rule},
 };
 
@@ -27,10 +22,7 @@ pub(crate) fn generate(input: &Path, output: &Path) -> Result<(), Error> {
         write(&path, po(locale, source, catalog)?)?;
     }
 
-    write_json(
-        &output.join("apple/Localizable.xcstrings"),
-        &xcstrings(source, &catalogs),
-    )
+    Ok(())
 }
 
 fn po(locale: &str, source: &Catalog, catalog: &Catalog) -> Result<String, Error> {
@@ -125,91 +117,6 @@ fn slint(template: &str, names: &[&str], plural: bool) -> String {
         match name {
             Some("n") if plural => output.push_str("{n}"),
             Some(name) => write!(output, "{{{}}}", names.binary_search(&name).unwrap()).unwrap(),
-            None => (),
-        }
-    }
-
-    output
-}
-
-fn xcstrings(source: &Catalog, catalogs: &Catalogs) -> Value {
-    let strings = source
-        .messages
-        .iter()
-        .map(|(key, message)| {
-            let (names, plural) = match message {
-                Message::Text(text) => (argument_names(text, false), false),
-                Message::Plural(forms) => {
-                    (argument_names(forms[&Category::Other].text(), true), true)
-                }
-            };
-
-            let localizations = catalogs
-                .iter()
-                .filter_map(|(locale, catalog)| {
-                    let local = catalog.messages.get(key)?;
-                    let localization = match local {
-                        Message::Text(text) => string_unit(apple(text, &names, plural)),
-                        Message::Plural(forms) => {
-                            let forms: BTreeMap<_, _> = forms
-                                .iter()
-                                .map(|(category, form)| {
-                                    (
-                                        category.name(),
-                                        string_unit(apple(form.text(), &names, plural)),
-                                    )
-                                })
-                                .collect();
-
-                            json!({ "variations": { "plural": forms } })
-                        }
-                    };
-
-                    Some((locale, localization))
-                })
-                .collect::<BTreeMap<_, _>>();
-
-            let comment = source
-                .comments
-                .get(key)
-                .map(|text| ("comment", json!(text)));
-
-            let entry = [
-                ("extractionState", json!("manual")),
-                ("localizations", json!(localizations)),
-            ]
-            .into_iter()
-            .chain(comment)
-            .collect::<BTreeMap<_, _>>();
-
-            (key, entry)
-        })
-        .collect::<BTreeMap<_, _>>();
-
-    json!({ "sourceLanguage": SOURCE_LOCALE, "strings": strings, "version": "1.0" })
-}
-
-fn string_unit(value: String) -> Value {
-    json!({ "stringUnit": { "state": "translated", "value": value } })
-}
-
-fn apple(template: &str, names: &[&str], plural: bool) -> String {
-    let mut output = String::new();
-
-    for (text, name) in template_parts(template) {
-        if plural || !names.is_empty() {
-            output.push_str(&text.replace('%', "%%"));
-        } else {
-            output.push_str(text);
-        }
-
-        match name {
-            Some("n") if plural => output.push_str("%1$lld"),
-            Some(name) => {
-                let position = names.binary_search(&name).unwrap() + if plural { 2 } else { 1 };
-
-                write!(output, "%{position}$@").unwrap();
-            }
             None => (),
         }
     }

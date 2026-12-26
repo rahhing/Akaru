@@ -48,10 +48,6 @@ fn generates_golden_catalogs() {
         fs::read_to_string(po_path(output, "pl")).unwrap(),
         include_str!("fixtures/golden/pl.po"),
     );
-    assert_eq!(
-        fs::read_to_string(output.join("apple/Localizable.xcstrings")).unwrap(),
-        include_str!("fixtures/golden/Localizable.xcstrings"),
-    );
 }
 
 #[test]
@@ -133,17 +129,12 @@ fn imports_slang_names_and_empty_fallbacks() {
 
     let japanese: Value =
         serde_json::from_slice(&fs::read(catalogs.join("ja.json")).unwrap()).unwrap();
-    let catalog: Value =
-        serde_json::from_slice(&fs::read(output.join("apple/Localizable.xcstrings")).unwrap())
-            .unwrap();
+    let generated = fs::read_to_string(po_path(&output, "ja")).unwrap();
 
     assert_eq!(japanese["messages"]["library.count"]["other"], "${n} 件");
     assert!(japanese["messages"].get("library.label").is_none());
-    assert!(
-        catalog["strings"]["library.label"]["localizations"]
-            .get("ja")
-            .is_none()
-    );
+    assert!(generated.contains("msgctxt \"library.count\""));
+    assert!(!generated.contains("library.label"));
 }
 
 #[test]
