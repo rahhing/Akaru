@@ -34,10 +34,15 @@ final class PlayerTests: FingerTest {
     return film.insetBy(dx: 20, dy: 20)
   }
 
-  private func touchThePicture() {
+  private func besideTheButtons(_ across: CGFloat) -> XCUICoordinate {
     let film = film
+    let down = film.height * (lies ? 0.3 : 0.72)
 
-    at(CGPoint(x: film.midX, y: film.minY + film.height * (lies ? 0.3 : 0.72))).tap()
+    return at(CGPoint(x: film.minX + film.width * across, y: film.minY + down))
+  }
+
+  private func touchThePicture() {
+    besideTheButtons(0.5).tap()
     rest(0.6)
   }
 
@@ -140,7 +145,7 @@ final class PlayerTests: FingerTest {
     at(0.15).doubleTap()
     untilPlace(wanted)
     wanted += 0.4 * 0.5 * seconds
-    drag(from: at(0.25), across: screen.width * 0.5)
+    drag(from: besideTheButtons(0.25), across: screen.width * 0.5)
     untilPlace(wanted, within: 6)
     keep("player after a drag")
     pressControl("Play")
