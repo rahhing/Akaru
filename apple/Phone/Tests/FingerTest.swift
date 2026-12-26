@@ -266,6 +266,7 @@ class FingerTest: XCTestCase {
 
       return field.value.contains(words)
     }
+    for _ in 0..<10 where keyboard == nil && words == text { rest(0.3) }
   }
 
   func keep(_ name: String) {

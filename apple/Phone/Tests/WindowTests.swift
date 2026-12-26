@@ -2,7 +2,7 @@ import XCTest
 
 final class WindowTests: FingerTest {
   private let desk = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-  private let buttons = CGRect(x: 10, y: 10, width: 116, height: 44)
+  private let buttons = CGRect(x: 10, y: 10, width: 116, height: 42)
 
   private var window: XCUIElement {
     let name = NSPredicate(format: "identifier BEGINSWITH 'card:app.akaru.mobile:'")
