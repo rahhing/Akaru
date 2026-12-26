@@ -253,7 +253,10 @@ export component AppWindow inherits Window {
         top: root.safe-area-insets.top,
         bottom: root.safe-area-insets.bottom,
     };
-    changed insets => { root.keep-clear(); }
+    changed insets => {
+        root.keep-clear();
+        Form.edges-moved(root.insets);
+    }
     property <length> keyboard: root.virtual-keyboard-size.height > 0px ? max(0px, root.height - root.virtual-keyboard-position.y) : 0px;
     changed keyboard => {
         Form.keyboard = root.keyboard;
