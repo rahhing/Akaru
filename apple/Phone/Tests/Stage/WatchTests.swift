@@ -81,11 +81,11 @@ final class WatchTests: StageTest {
     openSound()
     XCTAssertTrue(isJapanese, "the second episode lost the Japanese sound")
     closeMenu()
+    showControls()
+    XCTAssertEqual(says("Picture in picture"), hasSmallWindow)
     openSettings()
     keep("film settings")
     tell("film settings")
-
-    XCTAssertEqual(says("Picture in picture"), hasSmallWindow)
 
     for row in ["Save a picture of the video", "Shaders"] {
       XCTAssertFalse(says(row), "\(row) can't work here")
