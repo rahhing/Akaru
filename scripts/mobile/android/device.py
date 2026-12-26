@@ -12,7 +12,7 @@ from pathlib import Path
 APP = "app.akaru.mobile"
 ACTIVITY = f"{APP}/.AkaruActivity"
 DRIVER = "app.akaru.finger/.Finger"
-BACK, HOME, ENTER, DELETE, SLEEP, WAKE = 4, 3, 66, 67, 223, 224
+BACK, HOME, DELETE, SLEEP, WAKE = 4, 3, 67, 223, 224
 
 
 @dataclass(frozen=True)

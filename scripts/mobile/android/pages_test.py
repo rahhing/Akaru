@@ -1,4 +1,3 @@
-from device import ENTER
 from finger_test import ON_ITS_SIDE, FingerTest
 from stage_test import StageTest
 
@@ -162,7 +161,7 @@ class SearchTest(StageTest):
         self.rest(1)
         self.keep("search results")
         if self.is_laid:
-            self.press_key(ENTER)
+            self.go_back()
         else:
             self.press("Filters")
             self.wait("Close filters")
