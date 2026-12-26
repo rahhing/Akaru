@@ -1,6 +1,7 @@
 import XCTest
 
 final class TitleTests: FingerTest {
+  private let first = "Glass Harbor, Episode 2"
   private let card = "Orbit of Ash, Episode 3"
 
   private func openTitle() {
@@ -34,22 +35,20 @@ final class TitleTests: FingerTest {
   }
 
   func testAPageRollsOnAfterAFlick() {
-    let episode = "Play Episode 4, A Name on the Map"
+    let episode = "Play Episode 1, A Door Left Open"
     let way = 120.0
 
     openTitle()
 
-    guard let before = place(of: episode) ?? place(of: "Play Episode 3, Long Way Home") else {
+    guard let before = place(of: episode) else {
       XCTFail("no episode")
       return
     }
 
-    let name = place(of: episode) == nil ? "Play Episode 3, Long Way Home" : episode
-
     drag(from: at(0.5, 0.7), down: -way, flung: true)
     rest(2)
 
-    let after = place(of: name) ?? CGPoint(x: 0, y: -screen.height)
+    let after = place(of: episode) ?? CGPoint(x: 0, y: -screen.height)
 
     XCTAssertGreaterThan(before.y - after.y, 1.4 * way)
     keep("title after a flick")
@@ -108,11 +107,9 @@ final class TitleTests: FingerTest {
   func testAShelfFollowsTheFinger() {
     openHome()
 
-    guard let before = find(card) else { return }
+    guard let edge = find(first)?.frame.minX, let before = find(card) else { return }
 
-    let way = -0.3 * screen.width
-
-    drag(from: at(spot(of: before)), across: way)
+    drag(from: at(spot(of: before)), across: -0.8 * (before.frame.minX - edge))
     rest(0.8)
     keep("shelf after a drag")
 
@@ -121,7 +118,7 @@ final class TitleTests: FingerTest {
       return
     }
 
-    XCTAssertEqual(after.x, before.frame.minX + way, accuracy: 40)
+    XCTAssertEqual(after.x, edge, accuracy: 2)
     XCTAssertEqual(after.y, before.frame.minY, accuracy: 1)
   }
 
