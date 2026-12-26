@@ -72,7 +72,7 @@ class BackgroundTest(StageTest):
             self.rest(2)
             self.keep("open apps")
             self.device.shell(
-                f"input swipe {width / 2:.0f} {height * 0.5:.0f} {width / 2:.0f} {height * 0.05:.0f} 120"
+                f"input swipe {width / 2:.0f} {height * 0.6:.0f} {width / 2:.0f} {height * 0.02:.0f} 400"
             )
             self.rest(2)
 
