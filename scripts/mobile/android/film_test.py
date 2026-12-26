@@ -20,6 +20,8 @@ class FilmTest(StageTest):
 
     def pause_and_look(self):
         self.pause()
+        if self.is_laid:
+            self.wait("Paused")
         self.rest(1)
 
         return self.look(self.film_place)
