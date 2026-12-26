@@ -167,7 +167,7 @@ component UprightControls inherits Rectangle {
     opacity: root.presence;
 
     Rectangle {
-        visible: !PlayerStage.liquid;
+        visible: !PlayerStage.liquid && !VideoData.pip-active;
         background: Overlay.dark.with-alpha(0.5);
     }
 
@@ -603,6 +603,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <float> shape: VideoData.film-ratio > 0 ? clamp(VideoData.film-ratio, 1, 2.6) : 16 / 9;
     property <length> picture-height: root.upright
         ? round(min(max(root.width / root.shape, min(root.width * 9 / 16, 220px)), root.height * 0.45) / 1px) * 1px : root.height;
+    property <bool> spacious: root.picture-height >= 330px;
     property <length> pulled: touch.pulled * 0.5;
     property <Point> page: root.absolute-position;
     property <PictureFrame> frame: {
@@ -642,7 +643,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <bool> pressed: PlayerStage.pressed;
     property <bool> seen: Motion.seen;
     property <bool> sheeted: controls.mounted;
-    property <bool> centred: root.upright || (VideoData.style != PlayerStyle.big-type && VideoData.up-next == "" && !VideoData.episodes-open && VideoData.menu == VideoMenuKind.none);
+    property <bool> centred: root.upright ? root.spacious || !VideoData.pip-active : (VideoData.style != PlayerStyle.big-type && VideoData.up-next == "" && !VideoData.episodes-open && VideoData.menu == VideoMenuKind.none);
     property <bool> flanked: root.centred && (VideoData.can-seek || (root.upright && VideoData.live));
     property <float> dim: root.upright ? (PlayerStage.liquid ? max(veil.amount * PlayerStage.dim, notice.presence) : 0) : !PlayerStage.clear ? 0 : max(
         VideoData.style == PlayerStyle.big-type ? 0 : veil.amount * PlayerStage.dim,
@@ -762,7 +763,7 @@ export component PhonePlayerPage inherits Rectangle {
         }
 
         notice := SmallWindowNotice {
-            gap: root.upright || VideoData.style == PlayerStyle.big-type ? 18px : 104px;
+            gap: (root.upright ? root.spacious : VideoData.style != PlayerStyle.big-type) ? 104px : 18px;
             quiet: Form.phone && !root.upright && VideoData.up-next != "";
         }
 
