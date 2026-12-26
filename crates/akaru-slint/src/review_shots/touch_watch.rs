@@ -261,6 +261,7 @@ fn watches_an_episode(size: PhysicalSize) {
     });
     press_control(&live, "Play");
     live.until("the film to go on", || !video.get_paused());
+    starts_over(&live);
 
     press_control(&live, subtitles);
     live.until("the subtitles", || {
@@ -292,6 +293,10 @@ fn watches_an_episode(size: PhysicalSize) {
         video.get_menu() == VideoMenuKind::None
     });
 
+    video.invoke_seek_to(0.6);
+    live.until("the new place again", || {
+        (video.get_progress() - 0.6).abs() < 0.06
+    });
     open_episodes(&live);
     live.press_named("Episode 2, Second Signal");
     live.until("the second episode", || {
