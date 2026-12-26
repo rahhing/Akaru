@@ -3,25 +3,40 @@ import XCTest
 final class SystemTests: FingerTest {
   private let first = "Glass Harbor, Episode 2"
   private let second = "Orbit of Ash, Episode 3"
-  private let finger: CGFloat = 160
+  private let shelf = "Continue watching"
+  private let finger: CGFloat = 120
 
   override func tearDown() async throws {
     XCUIDevice.shared.appearance = .dark
   }
 
-  private func wayOfAFlickedShelf(_ name: String, over wanted: CGFloat = 0) -> CGFloat {
-    let card = { self.things.last { $0.name == name && !$0.frame.isEmpty } }
-    var furthest: CGFloat = 0
+  private func place(of name: String) -> CGPoint? {
+    things.last { $0.name == name && !$0.frame.isEmpty }?.frame.origin
+  }
 
-    for _ in 0..<3 where furthest <= wanted {
-      if furthest > 0, let moved = card() { drag(from: at(spot(of: moved)), across: finger * 2) }
+  private func wayOfAFlickedShelf() -> CGFloat {
+    var way: CGFloat = 0
 
-      guard let before = find(name) else { return 0 }
+    for _ in 0..<3 where way == 0 {
+      guard let before = find(second) else { return 0 }
 
       drag(from: at(spot(of: before)), across: -finger, flung: true)
       rest(1.5)
-      furthest = max(
-        furthest, (before.frame.minX - (card()?.frame.minX ?? -screen.width)) / finger)
+      way = before.frame.minX - (place(of: second)?.x ?? -screen.width)
+    }
+
+    return way
+  }
+
+  private func wayOfAFlickedPage(over wanted: CGFloat = 0) -> CGFloat {
+    var furthest: CGFloat = 0
+
+    for _ in 0..<3 where furthest <= wanted {
+      guard let before = place(of: shelf) else { return furthest }
+
+      drag(from: at(0.5, 0.6), down: -finger, flung: true)
+      rest(1.5)
+      furthest = max(furthest, before.y - (place(of: shelf)?.y ?? -screen.height))
     }
 
     return furthest
@@ -36,10 +51,9 @@ final class SystemTests: FingerTest {
 
     guard let edge = find(first)?.frame.minX, let next = find(second)?.frame.minX else { return }
 
-    let still = wayOfAFlickedShelf(second)
-
+    XCTAssertEqual(wayOfAFlickedShelf(), next - edge, accuracy: 2, "the shelf rolled on")
     keep("shelf without motion")
-    XCTAssertEqual(still, (next - edge) / finger, accuracy: 0.1, "the shelf rolled on")
+    XCTAssertEqual(wayOfAFlickedPage(), finger, accuracy: 0.3 * finger, "the page rolled on")
     go(to: "Settings")
     press("Look and feel")
     wait(for: "Titles as huge words")
@@ -53,10 +67,11 @@ final class SystemTests: FingerTest {
     wait(for: "Glass Harbor", seconds: 40)
     rest(0.8)
 
-    let rolled = wayOfAFlickedShelf(second, over: still + 0.5)
+    let wanted = 1.4 * finger
+    let rolled = wayOfAFlickedPage(over: wanted)
 
-    keep("shelf with motion")
-    XCTAssertGreaterThan(rolled, still + 0.5, "the shelf stopped with the finger")
+    keep("page with motion")
+    XCTAssertGreaterThan(rolled, wanted, "the page stopped with the finger")
   }
 
   func testTheLightThemeHasALightKeyboard() {
