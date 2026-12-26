@@ -282,7 +282,10 @@ final class PlayerTests: FingerTest {
     let before = placeNow()
     let began = Date()
 
-    press("Lock the controls")
+    for _ in 0..<3 where !says("The controls are locked") {
+      pressControl("Lock the controls")
+      rest(0.5)
+    }
     until("the end of the controls") { shown("Seek").isEmpty }
     rest(4)
     keep("player with locked controls")
