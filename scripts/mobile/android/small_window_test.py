@@ -21,6 +21,7 @@ SWITCH_APPS = 187
 PLAYING = "3"
 SILENCE, SOUND = ["--silent"], []
 A_BLINK = 2.5
+SECONDS = 120
 NEAR_THE_END = 0.7
 ALBUM = "Low Orbit"
 CHANNELS = ["Island One", "Tide TV"]
@@ -412,7 +413,7 @@ class EpisodeTest(SmallWindow):
         self.switch(NEXT_BY_ITSELF)
         self.watch()
         self.seek(NEAR_THE_END)
-        self.until("the new place", lambda: abs(self.progress - NEAR_THE_END) < 0.06)
+        self.until("the new place", lambda: abs(self.place / SECONDS - NEAR_THE_END) < 0.06)
         self.leave_for_small()
         self.tell_stage("forget")
         self.press_small("Pause")

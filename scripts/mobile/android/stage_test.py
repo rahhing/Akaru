@@ -16,6 +16,13 @@ SHARED = f"/sdcard/Android/data/{APP}/files"
 TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 
 
+def share_of(line):
+    try:
+        return float(line.value) / 100 if line else -1
+    except ValueError:
+        return -1
+
+
 @unittest.skipUnless(os.environ.get("AKARU_STAGE"), "the made-up services are not there")
 class StageTest(FingerTest):
     person = "Robin"
@@ -244,12 +251,7 @@ class StageTest(FingerTest):
 
     @property
     def progress(self):
-        line = next((thing for thing in self.things if thing.name == "Seek"), None)
-
-        try:
-            return float(line.value) / 100 if line else -1
-        except ValueError:
-            return -1
+        return share_of(next((thing for thing in self.things if thing.name == "Seek"), None))
 
     def shows(self, ending):
         return any(
@@ -330,14 +332,14 @@ class StageTest(FingerTest):
         if {"Seek", "Pause"} <= {thing.name for thing in self.things}:
             self.touch_the_picture()
 
-        def are_shown():
-            if self.shown("Seek"):
-                return True
+        def line():
+            if shown := self.shown("Seek"):
+                return shown[0]
             self.touch_the_picture()
 
-            return bool(self.shown("Seek"))
+            return next(iter(self.shown("Seek")), None)
 
-        self.until("the controls", are_shown)
+        return self.until("the controls", line)
 
     def press_control(self, *names):
         def press():
@@ -359,9 +361,9 @@ class StageTest(FingerTest):
         self.until("the film to go on", lambda: self.shown("Pause"))
 
     def seek(self, share):
-        self.show_controls()
-        line = self.find("Seek").frame
-        now = min(0.99, max(0.01, self.progress))
+        shown = self.show_controls()
+        line = shown.frame
+        now = min(0.99, max(0.01, share_of(shown)))
 
         self.drag(
             (line.x + line.width * now, line.middle[1]), across=line.width * (share - now)
