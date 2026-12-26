@@ -1,10 +1,13 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
 use akaru_secrets::MemorySecretStore;
 use akaru_testkit::Server;
 use akaru_trackers::{ClientConfig, OAuthTokens, TrackerAccount, TrackerClient, TrackerService};
 use akaru_types::ProfileId;
+use tokio::time::sleep;
+
+const AN_HOUR: Duration = Duration::from_secs(60 * 60);
 
 pub trait TrackerServer {
     fn config(&self, service: TrackerService) -> ClientConfig;
@@ -55,9 +58,19 @@ pub fn account(profile: &str) -> TrackerAccount {
     TrackerAccount::new(ProfileId::new(profile), "fixture-account")
 }
 
+async fn move_a_stopped_clock_in_small_steps() {
+    loop {
+        sleep(Duration::from_millis(1)).await;
+    }
+}
+
 pub fn http() -> ScopedClient {
+    tokio::spawn(move_a_stopped_clock_in_small_steps());
+
     ScopedClient::new(ClientProfile {
         address_policy: AddressPolicy::AllowPrivate,
+        connect_timeout: AN_HOUR,
+        request_timeout: AN_HOUR,
         ..ClientProfile::default()
     })
     .unwrap()
