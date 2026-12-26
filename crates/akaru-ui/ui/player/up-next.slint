@@ -15,6 +15,7 @@ struct Offer {
 }
 
 export component UpNextCard inherits Glass {
+    tint: PlayerStage.deep-tint;
     property <bool> offered: VideoData.up-next != "";
     property <Offer> current: {
         name: VideoData.up-next,

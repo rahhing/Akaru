@@ -8,6 +8,8 @@ mod fitting;
 #[cfg(target_os = "ios")]
 mod floating;
 mod frost;
+#[cfg(target_os = "ios")]
+mod glass;
 pub mod host;
 #[cfg(any(target_os = "android", test))]
 mod lending;

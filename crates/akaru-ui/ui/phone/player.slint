@@ -18,8 +18,8 @@ import { SmallWindowNotice } from "../player/small-window.slint";
 import { GlassPiece, PlayerStage } from "../player/stage.slint";
 import { UpNextCard } from "../player/up-next.slint";
 import { VolumeHint } from "../player/volume.slint";
-import { WordTabs } from "parts.slint";
 import { PictureTouch, PlayerTouch } from "touch.slint";
+import { ListHeading, SeasonChips, WatchingPage } from "watching.slint";
 
 struct PictureFrame {
     x: length,
@@ -58,7 +58,7 @@ component PlayerSheet inherits Rectangle {
     in property <bool> framed: VideoData.style == PlayerStyle.islands;
     property <Point> origin: root.absolute-position;
     property <VideoFrostRect> frost: root.framed && root.presence > 0
-        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence, liquid: PlayerStage.clear, tint: PlayerStage.tint }
         : {};
 
     function report() { PlayerStage.put(root.slot, { style: VideoData.style, rect: root.frost }); }
@@ -68,7 +68,7 @@ component PlayerSheet inherits Rectangle {
 
     border-radius: self.height / 2;
     background: root.framed ? PlayerStage.glass : transparent;
-    border-width: root.framed ? 1px : 0px;
+    border-width: root.framed ? PlayerStage.edge : 0px;
     border-color: Overlay.light.with-alpha(0.13);
     backdrop-blur: root.framed ? PlayerStage.blur : 0px;
 
@@ -77,11 +77,21 @@ component PlayerSheet inherits Rectangle {
     @children
 }
 
+component RoundSheet inherits PlayerSheet {
+    in property <length> size;
+
+    framed: PlayerStage.clear;
+    width: root.size;
+    height: root.size;
+    cross-axis-self-alignment: center;
+}
+
 component PhoneEpisodes inherits Rectangle {
     in property <length> margin: Form.margin;
     in property <length> art-width: 128px;
     property <length> pitch: root.art-width * 9 / 16 + 20px;
-    property <length> top: seasons.visible ? seasons.height + 4px : 8px;
+    property <bool> several: VideoData.seasons.length > 1;
+    property <length> top: root.several ? Form.target + 8px : 8px;
 
     function centre() {
         list.content-y = -clamp(max(0, VideoData.current-episode) * root.pitch - (list.height - root.pitch) / 2, 0px, max(0px, list.content-height - list.height));
@@ -93,14 +103,10 @@ component PhoneEpisodes inherits Rectangle {
 
     clip: true;
 
-    seasons := WordTabs {
-        visible: VideoData.seasons.length > 0;
+    if root.several: SeasonChips {
         y: 0px;
         width: root.width;
         margin: root.margin;
-        words: VideoData.seasons;
-        current: VideoData.season;
-        chosen(index) => { VideoData.choose-season(index); }
     }
 
     list := Flickable {
@@ -146,6 +152,8 @@ component UprightControls inherits Rectangle {
     property <length> moves-height: 72px;
     property <length> gap: 8px;
     property <length> inner: root.width - 2 * Form.margin;
+    property <length> page-top: main.y + main.height + 12px;
+    property <length> page-height: max(0px, foot.y - root.page-top);
     property <bool> loud: VideoData.style == PlayerStyle.big-type;
 
     TouchArea {
@@ -178,6 +186,8 @@ component UprightControls inherits Rectangle {
             font-size: root.loud ? 34px : 24px;
             font-weight: root.loud ? 800 : Tokens.weight-bold;
             letter-spacing: -0.025 * self.font-size;
+            wrap: word-wrap;
+            max-lines: root.height < 640px ? 1 : 2;
             overflow: elide;
         }
 
@@ -224,10 +234,27 @@ component UprightControls inherits Rectangle {
         }
     }
 
-    PhoneEpisodes {
-        y: main.y + main.height + 18px;
+    listed := Presence { open: VideoData.episodes-open; }
+    if listed.amount < 1: WatchingPage {
+        y: root.page-top;
         width: root.width;
-        height: max(0px, foot.y - self.y);
+        height: root.page-height;
+        opacity: 1 - listed.amount;
+    }
+
+    if listed.mounted: Rectangle {
+        y: root.page-top;
+        width: root.width;
+        height: root.page-height;
+        opacity: listed.amount;
+
+        heading := ListHeading { y: 0px; }
+
+        PhoneEpisodes {
+            y: heading.height;
+            width: root.width;
+            height: parent.height - self.y;
+        }
     }
 
     foot := Rectangle {
@@ -347,24 +374,26 @@ component LockedScreen inherits Rectangle {
 component SidewaysControls inherits Rectangle {
     in property <float> presence;
     in property <float> titled: 1;
+    in property <bool> centred;
     property <length> left: max(20px, Form.safe.left);
     property <length> right: max(20px, Form.safe.right);
     property <length> foot: max(12px, Form.safe.bottom);
     property <bool> loud: VideoData.style == PlayerStyle.big-type;
     property <bool> barred: VideoData.style == PlayerStyle.floating;
     property <length> lift: (1 - root.presence) * Motion.rise;
+    property <bool> shaded: !VideoData.pip-active && (root.loud || !PlayerStage.clear);
 
     opacity: root.presence;
 
     Rectangle {
-        visible: !VideoData.pip-active;
+        visible: root.shaded;
         height: 110px;
         y: 0px;
         background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.62) 0%, transparent 100%);
     }
 
     Rectangle {
-        visible: !VideoData.pip-active;
+        visible: root.shaded;
         y: parent.height - self.height;
         height: root.loud ? parent.height * 0.62 : 140px;
         background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.78) 0%, transparent 100%);
@@ -436,7 +465,7 @@ component SidewaysControls inherits Rectangle {
         }
     }
 
-    if !root.loud && VideoData.up-next == "" && !VideoData.episodes-open && VideoData.menu == VideoMenuKind.none: HorizontalLayout {
+    if root.centred: HorizontalLayout {
         x: 0px;
         y: (root.height - self.height) / 2;
         width: root.width;
@@ -444,9 +473,29 @@ component SidewaysControls inherits Rectangle {
         alignment: center;
         spacing: 38px;
 
-        if VideoData.can-seek: JumpButton { size: 56px; glyph: 34px; cross-axis-self-alignment: center; }
-        PlayButton { size: 72px; glyph: 34px; solid: true; cross-axis-self-alignment: center; }
-        if VideoData.can-seek: JumpButton { forward: true; size: 56px; glyph: 34px; cross-axis-self-alignment: center; }
+        if VideoData.can-seek: RoundSheet {
+            slot: 5;
+            presence: root.presence;
+            size: 56px;
+
+            JumpButton { size: 56px; glyph: 34px; }
+        }
+
+        RoundSheet {
+            slot: 6;
+            presence: root.presence;
+            size: 72px;
+
+            PlayButton { size: 72px; glyph: 34px; solid: !PlayerStage.clear; }
+        }
+
+        if VideoData.can-seek: RoundSheet {
+            slot: 7;
+            presence: root.presence;
+            size: 56px;
+
+            JumpButton { forward: true; size: 56px; glyph: 34px; }
+        }
     }
 
     if root.loud: VerticalLayout {
@@ -529,7 +578,8 @@ export component PhonePlayerPage inherits Rectangle {
 
     property <bool> upright: !Form.sideways && !VideoData.fullscreen;
     property <length> picture-top: root.upright ? Form.safe.top : 0px;
-    property <length> picture-height: root.upright ? round(root.width * 9 / 16 / 1px) * 1px : root.height;
+    property <float> shape: VideoData.film-ratio > 0 ? clamp(VideoData.film-ratio, 1, 2.6) : 16 / 9;
+    property <length> picture-height: root.upright ? round(min(root.width / root.shape, root.height * 0.45) / 1px) * 1px : root.height;
     property <length> pulled: touch.pulled * 0.5;
     property <Point> page: root.absolute-position;
     property <PictureFrame> frame: {
@@ -571,6 +621,13 @@ export component PhonePlayerPage inherits Rectangle {
     property <bool> pressed: PlayerStage.pressed;
     property <bool> seen: Motion.seen;
     property <bool> sheeted: controls.mounted && !root.upright;
+    property <bool> centred: VideoData.style != PlayerStyle.big-type && VideoData.up-next == "" && !VideoData.episodes-open && VideoData.menu == VideoMenuKind.none;
+    property <bool> flanked: root.centred && VideoData.can-seek;
+    property <float> dim: !PlayerStage.clear ? 0 : max(
+        VideoData.style == PlayerStyle.big-type ? 0 : veil.amount * PlayerStage.dim,
+        shade.amount * 0.5,
+        rest.amount * PlayerStage.deep-dim,
+        notice.presence);
     property <[VideoFrostRect]> frost-regions: [
         root.glass(root.sheeted, PlayerStage.first),
         root.glass(root.sheeted, PlayerStage.second),
@@ -586,11 +643,15 @@ export component PhonePlayerPage inherits Rectangle {
         toast.frost,
         light.frost,
         LinkData.chat-frost,
+        root.glass(root.sheeted && root.flanked, PlayerStage.fifth),
+        root.glass(root.sheeted && root.centred, PlayerStage.sixth),
+        root.glass(root.sheeted && root.flanked, PlayerStage.seventh),
+        touch.frost,
     ];
 
     changed seen => { PlayerTouch.hold-light(root.seen); }
 
-    animate action-end { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate action-end, shape { duration: Motion.base; easing: Tokens.ease-calm; }
 
     pure function glass(there: bool, piece: GlassPiece) -> VideoFrostRect {
         return there ? PlayerStage.shown(piece) : {};
@@ -600,9 +661,7 @@ export component PhonePlayerPage inherits Rectangle {
         VideoData.video-frame-changed(root.frame.x, root.frame.y, root.frame.width, root.frame.height, 0px);
     }
 
-    function list() {
-        if root.upright { PlayerTouch.list-episodes(); }
-    }
+    function lie-open() { PlayerTouch.lie-open(root.upright); }
 
     function leave-room(moves-end: length) {
         root.moves-end = moves-end;
@@ -611,6 +670,7 @@ export component PhonePlayerPage inherits Rectangle {
 
     init => {
         VideoData.tight = true;
+        PlayerStage.on-film = !root.upright;
         PlayerTouch.locked = false;
         VideoData.pointer-on-controls = false;
         PlayerStage.seek-fraction = -1;
@@ -618,8 +678,9 @@ export component PhonePlayerPage inherits Rectangle {
         root.skip-words = VideoData.skip-label;
         root.leave-room(0px);
         root.place();
-        root.list();
+        root.lie-open();
         VideoData.subtitles-lifted(root.lifted);
+        PlayerStage.dim-film(root.dim);
     }
     changed frame => { root.place(); }
     changed lifted => { VideoData.subtitles-lifted(root.lifted); }
@@ -627,16 +688,18 @@ export component PhonePlayerPage inherits Rectangle {
         VideoData.frost-regions = root.frost-regions;
         VideoData.frost-changed(root.frost-regions);
     }
+    changed dim => { PlayerStage.dim-film(root.dim); }
     changed upright => {
+        PlayerStage.on-film = !root.upright;
         PlayerStage.pressed = false;
         if !root.upright { root.leave-room(0px); }
-        root.list();
+        root.lie-open();
     }
     changed pressed => {
         VideoData.pointer-on-controls = root.pressed;
         PlayerTouch.keep-controls();
     }
-    changed episode => { root.list(); }
+    changed episode => { root.lie-open(); }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
 
     if root.upright: Rectangle {
@@ -683,7 +746,7 @@ export component PhonePlayerPage inherits Rectangle {
             taken: VideoData.style == PlayerStyle.big-type && Form.sideways && skip.mounted ? 320px : 0px;
         }
 
-        SmallWindowNotice {
+        notice := SmallWindowNotice {
             gap: root.upright || VideoData.style == PlayerStyle.big-type ? 18px : 104px;
             quiet: Form.phone && !root.upright && VideoData.up-next != "";
         }
@@ -705,12 +768,14 @@ export component PhonePlayerPage inherits Rectangle {
         opacity: 1 - min(0.7, touch.pulled / 300px);
     }
 
-    controls := Presence { open: root.controlled; }
+    veil := Presence { open: root.controlled; }
+    controls := Presence { open: root.controlled && !(PlayerStage.clear && root.menu-open); }
     if controls.mounted && !root.upright: SidewaysControls {
         width: root.width;
         height: root.height;
         presence: controls.amount;
         titled: 1 - rest.amount;
+        centred: root.centred;
     }
 
     preview := SeekPreview {
@@ -781,7 +846,7 @@ export component PhonePlayerPage inherits Rectangle {
         accessible-action-default => { VideoData.open-menu(VideoMenuKind.none); }
         clicked => { VideoData.open-menu(VideoMenuKind.none); }
 
-        Rectangle { background: Overlay.dark.with-alpha(0.5 * shade.amount); }
+        if !PlayerStage.clear: Rectangle { background: Overlay.dark.with-alpha(0.5 * shade.amount); }
     }
 
     facts := FactSheet {

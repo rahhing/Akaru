@@ -777,6 +777,7 @@ name = "akaru-present"
 version = "3.0.0-dev.1"
 dependencies = [
  "akaru-player",
+ "block2 0.6.2",
  "glow",
  "jni 0.22.5",
  "khronos-egl",

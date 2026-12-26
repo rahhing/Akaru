@@ -29,6 +29,7 @@ jni = { version = "0.22.5", default-features = false }
 parking_lot.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
+block2 = { version = "0.6.2", default-features = false, features = ["std"] }
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-av-foundation = {
     version = "0.3.2",
@@ -57,10 +58,14 @@ objc2-ui-kit = {
         "UIApplication",
         "UIBlurEffect",
         "UIColor",
+        "UICornerConfiguration",
+        "UICornerRadius",
+        "UIGlassEffect",
         "UIResponder",
         "UIView",
         "UIVisualEffect",
         "UIVisualEffectView",
+        "block2",
         "objc2-core-foundation",
         "objc2-quartz-core",
         "std"

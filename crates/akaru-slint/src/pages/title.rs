@@ -13,7 +13,7 @@ use std::{
 use akaru_app::{
     ActionOutcome, AnimeQuery, Availability, Card, CopyLocation, EnqueueOutcome, EpisodeCard,
     EpisodeCopy, EpisodeRef, ItemAction, LoadPolicy, MediaAction, ServerSeason, SourcePin,
-    TitleKey, TitleKind, TitleView, View, streaming::StreamingSource,
+    TitleKey, TitleKind, TitleView, View, WatchOrder, streaming::StreamingSource,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 pub use episodes::episode_columns;
@@ -32,7 +32,7 @@ use crate::{
     MenuIcon, Motion, SeasonPill, ShownTitle, StreamingData, TitleData, TitleForms, TitleHeader,
     TitlePersonRow,
     artwork::Kind,
-    cards::{episode_label, fraction},
+    cards::{Cards, episode_label, fraction},
     diff_model::{Binding, DiffModel, RowChange, bind},
     focus::{self, Exit, PageFocus},
     keys::Pressed,
@@ -170,7 +170,43 @@ fn queued(outcomes: &[EnqueueOutcome]) -> String {
     added_to_downloads(outcomes.iter().filter(|outcome| outcome.is_new()).count())
 }
 
-fn added_to_downloads(added: usize) -> String {
+pub(crate) fn related(
+    cards: &Cards,
+    order: Option<WatchOrder>,
+) -> (Vec<TitleKey>, Vec<TitlePersonRow>) {
+    order
+        .into_iter()
+        .flat_map(|order| order.entries)
+        .filter(|entry| !entry.current)
+        .map(|entry| {
+            let target = entry
+                .library
+                .as_ref()
+                .and_then(|library| library.season.clone())
+                .filter(|_| matches!(entry.key, TitleKey::Server { .. }))
+                .unwrap_or_else(|| entry.key.clone());
+            let url = cards
+                .artwork
+                .key(&entry.key, entry.cover.as_deref(), Kind::Cover);
+            let detail = [entry.relation, entry.format, entry.release]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+
+            let row = TitlePersonRow {
+                name: entry.title.into(),
+                detail: detail.into(),
+                portrait: cards.artwork.image(&url, Kind::Cover),
+                portrait_url: url.into(),
+            };
+
+            (target, row)
+        })
+        .unzip()
+}
+
+pub(crate) fn added_to_downloads(added: usize) -> String {
     match added {
         0 => "Already in Downloads".to_owned(),
         1 => "Added to Downloads".to_owned(),
@@ -633,41 +669,10 @@ impl TitleController {
                 }
                 data.set_finding_related(false);
 
-                let mut destinations = Vec::new();
-                let mut related = Vec::new();
+                let (destinations, rows) = related(&page.ctx.cards, order);
 
-                for entry in order.into_iter().flat_map(|order| order.entries) {
-                    if entry.current {
-                        continue;
-                    }
-
-                    let target = entry
-                        .library
-                        .as_ref()
-                        .and_then(|library| library.season.clone())
-                        .filter(|_| matches!(entry.key, TitleKey::Server { .. }))
-                        .unwrap_or_else(|| entry.key.clone());
-                    let url =
-                        page.ctx
-                            .cards
-                            .artwork
-                            .key(&entry.key, entry.cover.as_deref(), Kind::Cover);
-                    let detail = [entry.relation, entry.format, entry.release]
-                        .into_iter()
-                        .filter(|part| !part.is_empty())
-                        .collect::<Vec<_>>()
-                        .join(" · ");
-
-                    destinations.push(target);
-                    related.push(TitlePersonRow {
-                        name: entry.title.into(),
-                        detail: detail.into(),
-                        portrait: page.ctx.cards.artwork.image(&url, Kind::Cover),
-                        portrait_url: url.into(),
-                    });
-                }
                 *page.destinations.borrow_mut() = destinations;
-                page.related.set_vec(related);
+                page.related.set_vec(rows);
                 page.rebuild();
             });
 

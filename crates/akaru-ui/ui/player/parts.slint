@@ -13,21 +13,22 @@ import { PlayerStage } from "stage.slint";
 export component Glass inherits Rectangle {
     in property <int> slot;
     in property <float> presence: 1;
+    in property <float> tint: PlayerStage.tint;
     out property <bool> held: area.has-hover;
     property <Point> origin: root.absolute-position;
     out property <VideoFrostRect> frost: root.presence > 0
-        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence, liquid: PlayerStage.clear, tint: root.tint }
         : {};
 
     opacity: root.presence;
     border-radius: self.height / 2;
-    border-width: 1px;
+    border-width: PlayerStage.edge;
     border-color: Overlay.light.with-alpha(0.13);
     background: PlayerStage.glass;
     backdrop-blur: PlayerStage.blur > 0px ? root.presence * PlayerStage.blur : 0px;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
-    drop-shadow-color: Overlay.dark.with-alpha(0.5);
+    drop-shadow-color: PlayerStage.shadow;
 
     property <PlayerStyle> native;
 
@@ -100,6 +101,7 @@ export component GlyphButton inherits Rectangle {
 export component PlayGlyph inherits Rectangle {
     in property <length> size: 26px;
     in property <color> tint: Overlay.light;
+    in property <bool> full;
     property <float> playing: VideoData.paused ? 0 : 1;
 
     width: root.size;
@@ -107,7 +109,7 @@ export component PlayGlyph inherits Rectangle {
     animate playing { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     Icon {
-        source: @image-url("../assets/icons/pause.svg");
+        source: root.full ? @image-url("../assets/icons/pause-solid.svg") : @image-url("../assets/icons/pause.svg");
         size: root.size;
         tint: root.tint;
         visible: root.playing > 0;
@@ -116,7 +118,7 @@ export component PlayGlyph inherits Rectangle {
     }
 
     Icon {
-        source: @image-url("../assets/icons/play.svg");
+        source: root.full ? @image-url("../assets/icons/play-solid.svg") : @image-url("../assets/icons/play.svg");
         size: root.size;
         tint: root.tint;
         visible: root.playing < 1;
@@ -199,6 +201,7 @@ component SeekTrack inherits Rectangle {
 export component SeekLine inherits Rectangle {
     in property <bool> previews: true;
     in property <length> rest: 5px;
+    in property <bool> slender;
     property <bool> scrubbing: touch.pressed;
     out property <bool> hovering: touch.has-hover || touch.pressed;
     property <float> pointed: clamp(touch.mouse-x / max(1px, root.width), 0, 1);
@@ -279,7 +282,7 @@ export component SeekLine inherits Rectangle {
     }
 
     knob := Rectangle {
-        property <length> size: root.scrubbing ? 22px : 18px;
+        property <length> size: root.slender ? (root.scrubbing ? 18px : 0px) : root.scrubbing ? 22px : 18px;
         x: root.shown * root.width - self.width / 2;
         y: (root.height - self.height) / 2;
         width: self.size;

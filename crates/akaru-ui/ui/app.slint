@@ -1095,6 +1095,7 @@ export component AppWindow inherits Window {
             active: chat.open;
             presence: chat.amount;
             solid: Form.phone && root.page == PageKind.player;
+            clear: !self.solid && root.page == PageKind.player && PlayerStage.clear;
             x: ShellLayout.left + 16px;
             y: root.height - max(Form.keyboard, root.link-chat-bottom) - self.height - 16px + self.rise;
             width: min(400px, root.width - ShellLayout.left - ShellLayout.right - 32px);

@@ -26,6 +26,8 @@ export component Panel inherits Rectangle {
             radius: root.border-radius * root.scale,
             scale: 1px,
             strength: root.presence,
+            liquid: PlayerStage.clear,
+            tint: PlayerStage.deep-tint,
         }
         : {};
 
@@ -34,11 +36,11 @@ export component Panel inherits Rectangle {
     opacity: root.presence;
     transform-scale: root.scale;
     border-radius: PlayerStage.panel-corner;
-    border-width: 1px;
+    border-width: PlayerStage.edge;
     border-color: Overlay.light.with-alpha(0.13);
     background: PlayerStage.sheet;
     backdrop-blur: PlayerStage.blur > 0px ? root.presence * PlayerStage.blur : 0px;
-    drop-shadow-color: Overlay.dark.with-alpha(0.5);
+    drop-shadow-color: PlayerStage.shadow;
     drop-shadow-offset-y: 14px;
     drop-shadow-blur: 40px;
 

@@ -1,7 +1,7 @@
 import { Notice } from "components/empty-state.slint";
 import { WatchOrderData } from "watch-order.slint";
 import { StatsSource } from "stats.slint";
-import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
+import { ActionItem, DownloadStatus, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
 import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
 import { SignInStep } from "sign-in.slint";
 
@@ -217,6 +217,14 @@ export struct PlayerEpisode {
     watched: bool,
     current: bool,
     hidden: bool,
+    savable: bool,
+    transfer: DownloadStatus,
+}
+
+export struct PlayerChapter {
+    name: string,
+    time: string,
+    art: image,
 }
 
 export global VideoData {
@@ -256,6 +264,8 @@ export global VideoData {
     in-out property <image> still;
     in-out property <string> toast;
     in-out property <[VideoFrostRect]> frost-regions;
+    in-out property <bool> liquid-glass;
+    in-out property <float> film-dim;
     in-out property <bool> pip-active;
     in-out property <bool> small-window;
     in-out property <bool> small-window-offered;
@@ -295,6 +305,22 @@ export global VideoData {
     in-out property <bool> cast-open;
     in-out property <string> cast-note;
     in-out property <[TitlePersonRow]> cast;
+    in-out property <float> film-ratio;
+    in-out property <string> about-line;
+    in-out property <string> about-facts;
+    in-out property <string> about-story;
+    in-out property <string> about-list;
+    in-out property <[PlayerChapter]> chapters;
+    in-out property <bool> chapters-pictured;
+    in-out property <bool> chapters-are-scenes;
+    in-out property <int> chapter: -1;
+    in-out property <[TitlePersonRow]> related;
+    in-out property <[PlayerFact]> makings;
+    callback play-chapter(int);
+    callback chapters-seen(int, int);
+    callback open-related(int);
+    callback look-further();
+    callback save-episode(string);
     callback pick-audio(int);
     callback pick-subtitle(int);
     callback change-subtitle-size(int);
@@ -325,6 +351,7 @@ export global VideoData {
     callback play-previous();
     callback cancel-next();
     callback frost-changed([VideoFrostRect]);
+    callback film-dimmed(float);
 }
 
 export global SignInData {

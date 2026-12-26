@@ -3,7 +3,8 @@ import { FocusState, Ids } from "../state.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
 import { Look } from "../styles.slint";
 import { Glass } from "../components/buttons.slint";
-import { Veil } from "../components/motion.slint";
+import { Overlay } from "../generated/tokens.slint";
+import { Motion, Veil } from "../components/motion.slint";
 import { VideoFrostRect, VideoMenuKind } from "kinds.slint";
 
 export struct GlassPiece {
@@ -12,8 +13,18 @@ export struct GlassPiece {
 }
 
 export global PlayerStage {
-    out property <color> glass: #0e0e11.with-alpha(Veil.over(0.66));
-    out property <color> sheet: Form.phone ? #0e0e11.with-alpha(0.97) : self.glass;
+    in-out property <bool> on-film: true;
+    out property <bool> liquid: VideoData.liquid-glass && !Motion.calm;
+    out property <bool> clear: self.liquid && self.on-film;
+    out property <float> tint: 0.2;
+    out property <float> deep-tint: 0.35;
+    out property <float> dim: 0.4;
+    out property <float> deep-dim: 0.7;
+    out property <color> veil: #0e0e11.with-alpha(Veil.over(0.66));
+    out property <color> glass: self.clear ? transparent : self.liquid ? #191919 : self.veil;
+    out property <color> sheet: self.clear ? transparent : self.liquid ? #1c1c1e : Form.phone ? #0e0e11.with-alpha(0.97) : self.veil;
+    out property <length> edge: self.liquid ? 0px : 1px;
+    out property <color> shadow: self.clear ? transparent : Overlay.dark.with-alpha(0.5);
     out property <string> origin: VideoData.series-title == VideoData.episode-title ? "" : VideoData.series-title;
     out property <bool> single: !VideoData.live && VideoData.next-title == "" && self.origin == ""
         && (VideoData.series-title != "" || !VideoData.can-advance);
@@ -36,6 +47,8 @@ export global PlayerStage {
     in-out property <GlassPiece> third;
     in-out property <GlassPiece> fourth;
     in-out property <GlassPiece> fifth;
+    in-out property <GlassPiece> sixth;
+    in-out property <GlassPiece> seventh;
 
     out property <bool> panel-open: VideoData.menu != VideoMenuKind.none || VideoData.episodes-open;
 
@@ -47,9 +60,16 @@ export global PlayerStage {
         else if slot == 3 { self.third = piece; }
         else if slot == 4 { self.fourth = piece; }
         else if slot == 5 { self.fifth = piece; }
+        else if slot == 6 { self.sixth = piece; }
+        else if slot == 7 { self.seventh = piece; }
     }
 
     public pure function shown(piece: GlassPiece) -> VideoFrostRect {
         return piece.style == VideoData.style ? piece.rect : {};
+    }
+
+    public function dim-film(depth: float) {
+        VideoData.film-dim = depth;
+        VideoData.film-dimmed(depth);
     }
 }

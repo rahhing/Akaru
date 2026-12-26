@@ -130,7 +130,7 @@ export component EpisodeList inherits Rectangle {
     out property <bool> held: root.open && blocker.has-hover;
     property <Point> origin: root.absolute-position;
     out property <VideoFrostRect> frost: root.presence > 0
-        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence, liquid: PlayerStage.clear, tint: PlayerStage.deep-tint }
         : {};
     property <int> season-focus: FocusState.index-in(Ids.player, Ids.player-seasons-row);
     property <int> episode-focus: FocusState.index-in(Ids.player, Ids.player-episodes-row);
@@ -167,11 +167,11 @@ export component EpisodeList inherits Rectangle {
     visible: root.presence > 0;
     opacity: root.presence;
     border-radius: PlayerStage.panel-corner * 1.4;
-    border-width: 1px;
+    border-width: PlayerStage.edge;
     border-color: Overlay.light.with-alpha(0.13);
     background: PlayerStage.glass;
     backdrop-blur: PlayerStage.blur > 0px ? root.presence * PlayerStage.blur : 0px;
-    drop-shadow-color: Overlay.dark.with-alpha(0.5);
+    drop-shadow-color: PlayerStage.shadow;
     drop-shadow-offset-y: 14px;
     drop-shadow-blur: 40px;
 
@@ -275,6 +275,7 @@ export component EpisodeList inherits Rectangle {
             width: min(280px, parent.width - 28px);
             height: min(VideoData.seasons.length * 42px + 20px, parent.height - 72px);
             background: #16161a.with-alpha(0.97);
+            border-width: 1px;
             clip: true;
 
             season-scroll := Flickable {

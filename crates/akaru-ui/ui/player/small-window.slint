@@ -2,17 +2,18 @@ import { Motion } from "../components/motion.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { VideoData } from "../pages.slint";
 import { PillButton } from "parts.slint";
+import { PlayerStage } from "stage.slint";
 
 export component SmallWindowNotice inherits Rectangle {
     in property <length> gap: 18px;
     in property <bool> quiet;
     property <bool> open: VideoData.pip-active;
-    property <float> presence: root.open ? 1 : 0;
+    out property <float> presence: root.open ? 1 : 0;
 
     animate presence { duration: root.open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     visible: root.presence > 0;
     opacity: root.presence;
-    background: Overlay.dark;
+    background: PlayerStage.clear ? transparent : Overlay.dark;
 
     if !root.quiet: VerticalLayout {
         alignment: center;

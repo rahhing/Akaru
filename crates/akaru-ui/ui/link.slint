@@ -503,7 +503,7 @@ export component LinkChat inherits Popout {
     in property <bool> active;
     property <Point> origin: root.absolute-position;
     property <VideoFrostRect> frost: root.presence > 0
-        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence, liquid: root.clear, tint: 0.35 }
         : {};
 
     sheet: true;

@@ -1,5 +1,6 @@
 use std::{
     cell::{Cell, OnceCell, RefCell},
+    collections::BTreeMap,
     mem,
     rc::{Rc, Weak},
     sync::Arc,
@@ -22,8 +23,7 @@ use objc2_foundation::{NSNotificationCenter, NSObject, NSObjectProtocol};
 use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction};
 use objc2_ui_kit::{
     UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification,
-    UIBlurEffect, UIBlurEffectStyle, UIColor, UIResponder, UIView, UIViewAutoresizing,
-    UIVisualEffectView,
+    UIColor, UIResponder, UIView, UIViewAutoresizing,
 };
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Timer, TimerMode};
@@ -31,6 +31,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use crate::{
     FrostRegion, PresenterStatistics, VideoFrame,
     fitting::{Film, Fitting},
+    glass::{Shade, Sheet},
 };
 
 const BELOW_THE_INTERFACE: f64 = -1.0;
@@ -129,7 +130,8 @@ struct State {
     first: OnceCell<Instant>,
     wanted: Cell<VideoFit>,
     regions: RefCell<Option<Arc<[FrostRegion]>>>,
-    glasses: RefCell<Vec<Retained<UIVisualEffectView>>>,
+    shade: Shade,
+    sheets: RefCell<BTreeMap<usize, Sheet>>,
     visible: Cell<bool>,
     floating: Cell<bool>,
     behind: Cell<bool>,
@@ -302,48 +304,35 @@ impl State {
         let regions = self.regions.borrow();
         let density = self.density();
         let film = self.frame();
-        let mut glasses = self.glasses.borrow_mut();
-        let mut shown = 0;
+        let mut sheets = self.sheets.borrow_mut();
 
-        for region in regions.iter().flat_map(|regions| regions.iter()) {
-            let place = rect([region.x, region.y, region.width, region.height], density);
+        let placed: BTreeMap<_, _> = regions
+            .iter()
+            .flat_map(|regions| regions.iter())
+            .map(|region| {
+                let edges = [region.x, region.y, region.width, region.height];
 
-            if !meets(place, film) {
-                continue;
+                (region.piece, (region, rect(edges, density)))
+            })
+            .filter(|(_, (_, place))| meets(*place, film))
+            .collect();
+
+        for (piece, sheet) in sheets.iter() {
+            if !placed.contains_key(piece) {
+                sheet.remove();
             }
-            if shown == glasses.len() {
-                glasses.push(self.glass());
-            }
+        }
 
-            let glass = &glasses[shown];
+        for (piece, (region, place)) in placed {
             let [width, height] = lengths(place);
 
             let radius = (f64::from(region.radius) / density).min(width.min(height) / 2.0);
 
-            glass.setFrame(place);
-            glass.layer().setCornerRadius(radius);
-            glass.setAlpha(f64::from(region.strength.min(1.0)));
-            glass.setHidden(false);
-            shown += 1;
+            sheets
+                .entry(piece)
+                .or_insert_with(|| Sheet::on(&self.stage, self.main))
+                .show(region, place, radius);
         }
-
-        for glass in &glasses[shown..] {
-            glass.setHidden(true);
-        }
-    }
-
-    fn glass(&self) -> Retained<UIVisualEffectView> {
-        let effect = UIBlurEffect::effectWithStyle(
-            UIBlurEffectStyle::SystemUltraThinMaterialDark,
-            self.main,
-        );
-        let glass =
-            UIVisualEffectView::initWithEffect(UIVisualEffectView::alloc(self.main), Some(&effect));
-
-        glass.setClipsToBounds(true);
-        self.stage.addSubview(&glass);
-
-        glass
     }
 
     fn open_interface(&self) {
@@ -416,6 +405,8 @@ impl AvFoundationPresenter {
         clip.addSublayer(&layer);
         stage.layer().addSublayer(&clip);
 
+        let shade = Shade::on(&stage, main);
+
         let state = Rc::new(State {
             session: Arc::clone(session),
             window: Cell::new(lengths(stage.bounds())),
@@ -424,7 +415,8 @@ impl AvFoundationPresenter {
             first: OnceCell::new(),
             wanted: Cell::default(),
             regions: RefCell::default(),
-            glasses: RefCell::default(),
+            shade,
+            sheets: RefCell::default(),
             visible: Cell::default(),
             floating: Cell::default(),
             behind: Cell::default(),
@@ -467,6 +459,10 @@ impl AvFoundationPresenter {
     pub fn set_frost_regions(&self, regions: Option<Arc<[FrostRegion]>>) {
         self.state.regions.replace(regions);
         self.state.frost();
+    }
+
+    pub fn dim_film(&self, depth: f32) {
+        self.state.shade.deepen(depth);
     }
 
     pub fn fit_video(&self, fit: VideoFit) {

@@ -1,3 +1,5 @@
+#[cfg(staged)]
+use std::sync::atomic::AtomicBool;
 use std::{
     cell::{Cell, OnceCell, RefCell},
     fmt, io,
@@ -51,6 +53,7 @@ use crate::{
     playback_failure::Cause,
 };
 
+mod about;
 mod away;
 mod capture;
 mod cast;
@@ -373,6 +376,7 @@ impl PlayerHost {
         let weak = ui.as_weak();
 
         video.set_video_moves(presenter.moves_video());
+        video.set_liquid_glass(offers_liquid_glass(&presenter));
         presenter.on_software_frame(move |image| {
             if let Some(ui) = weak.upgrade() {
                 ui.global::<VideoData>().set_still(image);
@@ -386,6 +390,7 @@ impl PlayerHost {
         self.presenter.replace(Some(Rc::new(presenter)));
         self.place_video(ui);
         self.frost(&video.get_frost_regions());
+        self.dim(video.get_film_dim());
     }
 
     fn follow_stage(self: &Rc<Self>, ui: &AppWindow) {
@@ -394,6 +399,7 @@ impl PlayerHost {
         let framed = Rc::downgrade(self);
         let lifted = Rc::downgrade(self);
         let frosted = Rc::downgrade(self);
+        let dimmed = Rc::downgrade(self);
 
         video.on_video_frame_changed(move |x, y, width, height, corner| {
             if let (Some(host), Some(ui)) = (framed.upgrade(), window.upgrade()) {
@@ -412,6 +418,11 @@ impl PlayerHost {
         video.on_frost_changed(move |regions| {
             if let Some(host) = frosted.upgrade() {
                 host.frost(&regions);
+            }
+        });
+        video.on_film_dimmed(move |depth| {
+            if let Some(host) = dimmed.upgrade() {
+                host.dim(depth);
             }
         });
     }
@@ -435,8 +446,12 @@ impl PlayerHost {
         };
         let regions: Vec<_> = regions
             .iter()
-            .filter(|region| region.width > 0.0 && region.height > 0.0 && region.strength > 0.0)
-            .map(|region| FrostRegion {
+            .enumerate()
+            .filter(|(_, region)| {
+                region.width > 0.0 && region.height > 0.0 && region.strength > 0.0
+            })
+            .map(|(piece, region)| FrostRegion {
+                piece,
                 x: region.x,
                 y: region.y,
                 width: region.width,
@@ -444,10 +459,18 @@ impl PlayerHost {
                 radius: region.radius,
                 scale: region.scale,
                 strength: region.strength,
+                liquid: region.liquid,
+                tint: region.tint,
             })
             .collect();
 
         presenter.set_frost_regions((!regions.is_empty()).then(|| regions.into()));
+    }
+
+    fn dim(&self, depth: f32) {
+        if let Some(presenter) = self.presenter() {
+            presenter.dim_film(depth);
+        }
     }
 
     fn hear_news(self: &Rc<Self>) {
@@ -814,6 +837,7 @@ pub struct PlayerController {
     shelf: shelf::State,
     touch: touch::State,
     cast: cast::Cast,
+    about: about::About,
     session: Arc<PlayerSession>,
     host: Option<Rc<PlayerHost>>,
     previews: RefCell<Option<previews::Previews>>,
@@ -937,15 +961,49 @@ fn apply_preview(data: &VideoData<'_>, update: previews::PreviewUpdate) {
     }
 }
 
-fn show_preview(data: &VideoData<'_>, frame: &PreviewFrame) {
-    let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+#[cfg(staged)]
+static KEEPS_TO_FROST: AtomicBool = AtomicBool::new(false);
+
+#[cfg(staged)]
+pub(crate) fn keep_to_frost() {
+    KEEPS_TO_FROST.store(true, Ordering::Relaxed);
+}
+
+fn offers_liquid_glass(presenter: &DesktopPresenter) -> bool {
+    #[cfg(staged)]
+    if KEEPS_TO_FROST.load(Ordering::Relaxed) {
+        return false;
+    }
+
+    presenter.offers_liquid_glass()
+}
+
+fn picture(frame: &PreviewFrame) -> Image {
+    Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
         &frame.image.pixels,
         frame.image.width,
         frame.image.height,
-    );
+    ))
+}
 
+fn show_preview(data: &VideoData<'_>, frame: &PreviewFrame) {
     data.set_preview_ratio(frame.image.width as f32 / frame.image.height.max(1) as f32);
-    data.set_preview_image(Image::from_rgba8(buffer));
+    data.set_preview_image(picture(frame));
+}
+
+fn film_ratio(snapshot: &PlayerSnapshot) -> Option<f32> {
+    let video = snapshot.video.as_ref()?;
+    let (width, height) = (video.display_width as f32, video.display_height as f32);
+
+    if width == 0.0 || height == 0.0 {
+        return None;
+    }
+
+    let lies = snapshot
+        .selected_track(TrackKind::Video)
+        .is_some_and(|track| track.rotation % 180 == 90);
+
+    Some(if lies { height / width } else { width / height })
 }
 
 pub fn format_time(time: Duration) -> String {
@@ -1117,6 +1175,7 @@ impl PlayerController {
             shelf: shelf::State::default(),
             touch: touch::State::default(),
             cast: cast::Cast::default(),
+            about: about::About::default(),
             session,
             host,
             previews: RefCell::new(None),
@@ -1192,6 +1251,8 @@ impl PlayerController {
         data.set_facts_open(false);
         data.set_cast_open(false);
         up_next::clear(&data);
+        controller.forget_title(&data);
+        data.set_related(ModelRc::default());
         data.set_pip_active(false);
         data.set_compact(false);
 
@@ -1368,6 +1429,7 @@ impl PlayerController {
             controller.apply(PlayerAction::PreviousEpisode);
         }));
         data.on_toggle_episodes(with(Self::toggle_episodes));
+        data.on_look_further(with(Self::look_further));
         data.on_cancel_next(with(Self::cancel_next));
 
         let weak = Rc::downgrade(self);
@@ -1405,6 +1467,24 @@ impl PlayerController {
         }));
         data.on_jump(numbered(Self::jump));
         data.on_choose_season(numbered(Self::choose_season));
+        data.on_open_related(numbered(Self::open_related));
+        data.on_play_chapter(numbered(Self::play_chapter));
+
+        let weak = Rc::downgrade(self);
+
+        data.on_chapters_seen(move |first, count| {
+            if let Some(controller) = weak.upgrade() {
+                controller.see_chapters(first, count);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_save_episode(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                controller.save_episode(&key);
+            }
+        });
 
         let weak = Rc::downgrade(self);
 
@@ -1728,6 +1808,7 @@ impl PlayerController {
             publish_kind(&data, &prepared);
             data.set_skip_label("".into());
             up_next::clear(&data);
+            self.forget_title(&data);
         }
 
         self.ctx.presence.clear();
@@ -1742,6 +1823,7 @@ impl PlayerController {
             self.close_menu();
         }
         self.binge.replace(Binge::default()).invalidate();
+        self.lie_open(self.about.is_beside());
         self.now_playing.borrow_mut().change_track();
         self.forget_what_was_parked();
 
@@ -3167,8 +3249,16 @@ impl PlayerController {
 
         data.set_status(status.into());
         data.set_paused(snapshot.paused);
-        data.set_progress(fraction(snapshot.position));
-        data.set_buffered(fraction(snapshot.buffered_until.unwrap_or_default()));
+
+        if !form::is_touched(&self.ctx.ui) || about::shows_the_next_second(&data, &snapshot) {
+            data.set_progress(fraction(snapshot.position));
+            data.set_buffered(fraction(snapshot.buffered_until.unwrap_or_default()));
+        }
+
+        if let Some(ratio) = film_ratio(&snapshot) {
+            data.set_film_ratio(ratio);
+        }
+
         data.set_time_text(if live {
             live_time_text(&snapshot).into()
         } else {
@@ -3192,6 +3282,8 @@ impl PlayerController {
         self.sync_tracks(&data, &snapshot);
         self.sync_controls(&data);
         self.follow_progress(&data);
+        self.follow_chapters(&data, snapshot.position);
+        self.follow_makings(&data, &snapshot);
 
         let skip = markers::active_marker(&snapshot.markers, snapshot.position)
             .map_or("", |marker| marker.kind.skip_label());
@@ -3222,6 +3314,7 @@ impl PlayerController {
                 .collect();
 
             data.set_segments(ModelRc::from(Rc::new(VecModel::from(segments))));
+            self.list_chapters(&data, &snapshot);
 
             let mut chrome = self.chrome.borrow_mut();
 
@@ -3347,6 +3440,7 @@ impl PlayerController {
 
         if current {
             self.refresh_preview(&snapshot);
+            self.picture_chapters();
 
             let remote = playback.remote.as_ref();
 
@@ -3729,6 +3823,7 @@ impl Controller for PlayerController {
     fn artwork(&self, url: &str, image: &Image) {
         self.shelf.artwork(url, image);
         self.cast.artwork(url, image);
+        self.about.artwork(url, image);
     }
 
     fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
@@ -3873,6 +3968,7 @@ impl Controller for PlayerController {
         self.left.set(true);
         self.shelf.change_item();
         self.cast.change_item();
+        self.about.leave();
         self.ctx.presence.clear();
         self.ctx.power.player(false, false);
 

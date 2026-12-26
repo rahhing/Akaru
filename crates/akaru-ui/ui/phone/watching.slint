@@ -1,0 +1,965 @@
+import { Icon } from "../components/basics.slint";
+import { RailPage, RailState, RailTouch, RailViewport } from "../components/carousel.slint";
+import { DownloadActions } from "../components/download-button.slint";
+import { KeptCard, KeptDrawing, KeptNumber, Slots } from "../components/kept.slint";
+import { Motion, Reveal } from "../components/motion.slint";
+import { FillPicture } from "../components/picture.slint";
+import { DownloadPhase, DownloadStatus, TitlePersonRow } from "../data.slint";
+import { Form } from "../form.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { PlayerChapter, PlayerEpisode, TrackRow, VideoData } from "../pages.slint";
+import { CastFace } from "../player/details.slint";
+import { GlyphButton } from "../player/parts.slint";
+import { Look } from "../styles.slint";
+
+global WatchingForm {
+    out property <length> corner: min(12px, Look.card-corner);
+    out property <length> gap: 12px;
+    out property <length> still: Form.slim ? 164px : 208px;
+    out property <length> cover: Form.slim ? 104px : 128px;
+    out property <length> face: Form.slim ? 84px : 104px;
+    out property <color> quiet: Overlay.light.with-alpha(0.62);
+    out property <color> plate: Overlay.light.with-alpha(0.08);
+}
+
+component Name inherits Rectangle {
+    in property <string> text;
+
+    height: 26px;
+
+    Text {
+        x: Form.margin;
+        width: parent.width - 2 * Form.margin;
+        height: parent.height;
+        text: root.text;
+        color: Overlay.light;
+        font-size: 19px;
+        font-weight: Look.section-weight;
+        letter-spacing: -0.3px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+}
+
+component WholeList inherits TouchArea {
+    width: whole.preferred-width + 2 * Form.margin;
+    height: Form.target;
+    accessible-role: button;
+    accessible-label: "All episodes";
+    accessible-action-default => { VideoData.toggle-episodes(); }
+    clicked => { VideoData.toggle-episodes(); }
+
+    whole := HorizontalLayout {
+        x: Form.margin;
+        width: self.preferred-width;
+        spacing: 3px;
+        opacity: root.pressed ? 0.6 : 1;
+
+        Text {
+            text: "All";
+            color: WatchingForm.quiet;
+            font-size: 15px;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+        }
+
+        Icon {
+            source: @image-url("../assets/icons/chevron-right.svg");
+            size: 16px;
+            tint: WatchingForm.quiet;
+            cross-axis-self-alignment: center;
+        }
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> chosen;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+    callback clicked();
+    callback shown(length, length);
+
+    function show() { if root.chosen { root.shown(root.x, root.width); } }
+
+    init => { root.show(); }
+    changed chosen => { root.show(); }
+    changed x => { root.show(); }
+
+    width: min(words.preferred-width, 260px);
+    height: Form.target;
+    accessible-role: button;
+    accessible-label: root.text + (root.detail == "" ? "" : ", " + root.detail);
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+
+    KeptCard {
+        height: 36px;
+        border-radius: self.height / 2;
+        background: root.chosen ? Overlay.light : Overlay.light.with-alpha(0.12);
+
+        words := HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 7px;
+
+            Text {
+                text: root.text;
+                color: root.chosen ? Overlay.dark : Overlay.light;
+                font-size: 14.5px;
+                font-weight: Tokens.weight-semibold;
+                vertical-alignment: center;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                color: root.chosen ? Overlay.dark.with-alpha(0.6) : Overlay.light.with-alpha(0.55);
+                font-size: 13px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    RailTouch {
+        rail: root.rail;
+        input(event, x, y) => { root.input(event, x, y); }
+        activate => { root.clicked(); }
+    }
+}
+
+component ChipRow inherits Rectangle {
+    in property <length> margin: Form.margin;
+    in property <length> content-width;
+    out property <RailState> interaction: rail.interaction;
+    callback pan-page(length);
+
+    public function input(event: PointerEvent, x: length, y: length) { rail.input(event, x, y); }
+
+    public function show(x: length, width: length) {
+        rail.scroll-to(min(0px, (rail.width - width) / 2 - x));
+    }
+
+    height: Form.target;
+
+    rail := RailViewport {
+        x: root.margin;
+        width: root.width - 2 * root.margin;
+        height: root.height;
+        content-width: root.content-width;
+        pan-page(delta) => { root.pan-page(delta); }
+
+        @children
+    }
+}
+
+export component SeasonChips inherits ChipRow {
+    content-width: seasons.preferred-width;
+
+    seasons := HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        spacing: 8px;
+
+        for season[index] in VideoData.seasons: Chip {
+            text: season;
+            chosen: index == VideoData.season;
+            rail: root.interaction;
+            input(event, x, y) => { root.input(event, x, y); }
+            shown(x, width) => { root.show(x, width); }
+            clicked => { VideoData.choose-season(index); }
+        }
+    }
+}
+
+component TrackChips inherits ChipRow {
+    in property <[TrackRow]> tracks;
+    callback chosen(int);
+
+    content-width: choices.preferred-width;
+
+    choices := HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        spacing: 8px;
+
+        for track in root.tracks: Chip {
+            text: track.name;
+            detail: track.detail;
+            chosen: track.chosen;
+            rail: root.interaction;
+            input(event, x, y) => { root.input(event, x, y); }
+            shown(x, width) => { root.show(x, width); }
+            clicked => { root.chosen(track.id); }
+        }
+    }
+}
+
+component Story inherits Text {
+    text: VideoData.about-story;
+    color: Overlay.light.with-alpha(0.84);
+    font-size: 15px;
+    line-height-factor: 1.08;
+    wrap: word-wrap;
+    overflow: elide;
+    vertical-alignment: top;
+}
+
+component About inherits KeptDrawing {
+    property <bool> expanded;
+    property <bool> lengthy: whole.preferred-height > short.preferred-height;
+    property <string> told: VideoData.about-story;
+
+    changed told => { root.expanded = false; }
+
+    height: words.preferred-height;
+
+    words := VerticalLayout {
+        x: Form.margin;
+        width: min(root.width - 2 * Form.margin, 640px);
+        height: self.preferred-height;
+        spacing: 8px;
+
+        if VideoData.about-line != "": Text {
+            text: VideoData.about-line;
+            color: WatchingForm.quiet;
+            font-size: 14.5px;
+            wrap: word-wrap;
+            overflow: elide;
+            max-lines: 2;
+        }
+
+        if VideoData.about-story != "": Rectangle {
+            height: root.expanded ? whole.preferred-height : short.preferred-height;
+            clip: true;
+            accessible-role: text;
+            accessible-label: VideoData.about-story;
+
+            animate height { duration: Motion.base; easing: Tokens.ease-calm; }
+
+            Story {
+                y: 0px;
+                width: parent.width;
+                height: root.expanded ? whole.preferred-height : short.preferred-height;
+            }
+
+            TouchArea {
+                enabled: root.lengthy;
+                clicked => { root.expanded = !root.expanded; }
+            }
+        }
+
+        if VideoData.about-list != "": HorizontalLayout {
+            spacing: 7px;
+
+            Icon {
+                source: @image-url("../assets/icons/check.svg");
+                size: 15px;
+                tint: WatchingForm.quiet;
+                cross-axis-self-alignment: center;
+            }
+
+            Text {
+                text: VideoData.about-list;
+                color: WatchingForm.quiet;
+                font-size: 14px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    whole := Story {
+        visible: false;
+        width: words.width;
+    }
+
+    short := Story {
+        visible: false;
+        width: words.width;
+        max-lines: 3;
+    }
+}
+
+component Still inherits Rectangle {
+    in property <image> picture;
+    in property <bool> faded;
+    in property <bool> current;
+    in property <bool> watched;
+    property <bool> there: root.picture.width > 0;
+    property <float> strength: root.there ? 1 : 0;
+    out property <bool> settled: root.strength == (root.there ? 1 : 0);
+
+    animate strength { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    border-radius: WatchingForm.corner;
+    clip: true;
+    background: WatchingForm.plate;
+
+    if root.strength < 1: Icon {
+        source: @image-url("../assets/icons/film.svg");
+        size: 22px;
+        tint: Overlay.light.with-alpha(0.32);
+    }
+
+    if root.there: FillPicture {
+        width: parent.width;
+        height: parent.height;
+        source: root.picture;
+        strength: root.strength * (root.faded ? 0.5 : 1);
+    }
+
+    if root.watched && !root.current: Rectangle {
+        x: parent.width - 28px;
+        y: 8px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Overlay.light;
+
+        Icon {
+            source: @image-url("../assets/icons/check.svg");
+            size: 12px;
+            tint: Overlay.dark;
+        }
+    }
+
+    if root.current: Rectangle {
+        border-radius: root.border-radius;
+        border-width: 2px;
+        border-color: Overlay.light;
+    }
+}
+
+component Line inherits Text {
+    color: Overlay.light;
+    font-size: 14px;
+    font-weight: Tokens.weight-semibold;
+    overflow: elide;
+}
+
+component Below inherits Text {
+    color: WatchingForm.quiet;
+    font-size: 12.5px;
+    overflow: elide;
+}
+
+component SaveSign inherits TouchArea {
+    in property <DownloadStatus> status;
+    in property <string> episode;
+    property <bool> waits: root.status.phase == DownloadPhase.queued;
+    property <bool> runs: root.status.phase == DownloadPhase.running;
+    property <bool> rests: root.status.phase == DownloadPhase.paused;
+    property <bool> done: root.status.phase == DownloadPhase.done;
+    property <bool> failed: root.status.phase == DownloadPhase.failed || root.status.phase == DownloadPhase.rejected;
+
+    function act() {
+        if root.runs || root.waits {
+            DownloadActions.queue();
+        } else if root.rests || root.status.phase == DownloadPhase.failed {
+            DownloadActions.resume(root.status.key);
+        } else if !root.done {
+            VideoData.save-episode(root.episode);
+        }
+    }
+
+    width: Form.target;
+    height: Form.target;
+    accessible-role: button;
+    accessible-label: root.done ? "Saved on this device" : root.failed ? "Download failed, try again"
+        : root.rests ? "Resume download" : root.waits ? "Waiting to download"
+        : root.runs ? "Downloading, " + round(root.status.fraction * 100) + " percent" : "Download episode";
+    accessible-action-default => { root.act(); }
+    clicked => { root.act(); }
+
+    Icon {
+        source: root.done ? @image-url("../assets/icons/circle-check.svg")
+            : root.failed ? @image-url("../assets/icons/refresh.svg")
+            : root.rests ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/downloads.svg");
+        size: root.runs || root.rests ? 12px : 18px;
+        tint: Overlay.light.with-alpha(root.pressed ? 1 : root.done ? 0.9 : 0.62);
+    }
+
+    if root.waits || root.runs || root.rests: Rectangle {
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        border-width: 2px;
+        border-color: Overlay.light.with-alpha(0.22);
+    }
+
+    if (root.runs || root.rests) && root.status.fraction > 0: Path {
+        property <float> progress: clamp(root.status.fraction, 0, 0.9999);
+
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Overlay.light;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        animate progress { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        MoveTo { x: 12; y: 1; }
+        ArcTo {
+            radius-x: 11;
+            radius-y: 11;
+            x: 12 + 11 * sin(progress * 360deg);
+            y: 12 - 11 * cos(progress * 360deg);
+            sweep: true;
+            large-arc: progress > 0.5;
+        }
+    }
+}
+
+component EpisodeCard inherits Rectangle {
+    in property <PlayerEpisode> episode;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+
+    property <length> art: round(self.width * 9 / 16 / 1px) * 1px;
+    property <bool> saves: root.episode.savable || root.episode.transfer.phase != DownloadPhase.idle;
+    property <bool> begun: root.episode.progress > 0 && !(root.episode.watched && !root.episode.current);
+
+    accessible-role: button;
+    accessible-label: root.episode.number + ", " + root.episode.title + (root.episode.current ? ", playing now" : root.episode.watched ? ", watched" : "");
+    accessible-action-default => { VideoData.play-episode(root.episode.key); }
+
+    KeptCard {
+        rests: still.settled;
+
+        still := Still {
+            y: 0px;
+            width: root.width;
+            height: root.art;
+            picture: root.episode.hidden ? @image-url("") : root.episode.art;
+            faded: root.episode.watched && !root.episode.current;
+            current: root.episode.current;
+            watched: root.episode.watched;
+        }
+
+        VerticalLayout {
+            x: 0px;
+            y: root.art + 9px;
+            width: root.width - (root.saves ? 38px : 0px);
+            height: 38px;
+            spacing: 3px;
+
+            Line { text: root.episode.title != "" ? root.episode.title : root.episode.number; }
+            Below {
+                text: root.episode.current ? "Playing now"
+                    : (root.episode.title != "" ? root.episode.number : "")
+                    + (root.episode.title != "" && root.episode.detail != "" ? " · " : "") + root.episode.detail;
+            }
+        }
+    }
+
+    if root.begun: Rectangle {
+        x: 10px;
+        y: root.art - 14px;
+        width: root.width - 20px;
+        height: 4px;
+        border-radius: 2px;
+        clip: true;
+        background: Overlay.light.with-alpha(0.35);
+
+        Rectangle {
+            x: 0px;
+            width: parent.width * clamp(root.episode.progress, 0, 1);
+            background: Overlay.light;
+        }
+    }
+
+    RailTouch {
+        rail: root.rail;
+        input(event, x, y) => { root.input(event, x, y); }
+        activate => { VideoData.play-episode(root.episode.key); }
+    }
+
+    if root.saves: SaveSign {
+        x: root.width - self.width + 10px;
+        y: root.art + 4px;
+        status: root.episode.transfer;
+        episode: root.episode.key;
+    }
+}
+
+component Episodes inherits VerticalLayout {
+    callback pan-page(length);
+
+    property <length> pitch: WatchingForm.still + WatchingForm.gap;
+    property <int> count: VideoData.episodes.length;
+    property <int> current: VideoData.current-episode;
+    property <int> season: VideoData.season;
+    property <bool> several: VideoData.seasons.length > 1;
+
+    function lead() { rail.scroll-to(-max(0, root.current) * root.pitch); }
+
+    init => { root.lead(); }
+    changed season => { root.lead(); }
+    changed current => { rail.glide-to(-max(0, root.current) * root.pitch); }
+
+    spacing: 10px;
+
+    Name {
+        text: "Episodes";
+
+        if root.count > 2: WholeList {
+            x: parent.width - self.width;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    if root.several: SeasonChips {
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+
+    Rectangle {
+        height: round(WatchingForm.still * 9 / 16 / 1px) * 1px + 48px;
+
+        rail := RailViewport {
+            x: Form.margin;
+            width: parent.width - 2 * Form.margin;
+            height: parent.height;
+            content-width: max(0px, root.count * root.pitch - WatchingForm.gap);
+            pitch: root.pitch;
+            card-width: WatchingForm.still;
+            pan-page(delta) => { root.pan-page(delta); }
+
+            property <int> slots: min(root.count, ceil((self.width + 2 * Form.margin) / root.pitch) + 2);
+
+            first := KeptNumber { exact: max(0, floor((-rail.content-x - Form.margin) / root.pitch)); }
+
+            for slot in rail.slots: Rectangle {
+                x: place.number * root.pitch;
+                y: 0px;
+                width: WatchingForm.still;
+                height: rail.height;
+
+                place := KeptNumber { exact: Slots.row(slot, first.number, rail.slots); }
+
+                if place.number < root.count: EpisodeCard {
+                    width: parent.width;
+                    height: parent.height;
+                    episode: VideoData.episodes[place.number];
+                    rail: rail.interaction;
+                    input(event, x, y) => { rail.input(event, x, y); }
+                }
+            }
+        }
+    }
+}
+
+component ChapterCard inherits Rectangle {
+    in property <PlayerChapter> chapter;
+    in property <bool> current;
+    in property <bool> pictured;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+    callback chosen();
+
+    property <length> art: root.pictured ? round(self.width * 9 / 16 / 1px) * 1px : 0px;
+
+    accessible-role: button;
+    accessible-label: (root.chapter.time == "" ? "Scene at " + root.chapter.name : root.chapter.name + ", " + root.chapter.time)
+        + (root.current ? ", playing now" : "");
+    accessible-action-default => { root.chosen(); }
+
+    KeptCard {
+        rests: !root.pictured || still.settled;
+
+        still := Still {
+            visible: root.pictured;
+            y: 0px;
+            width: root.width;
+            height: root.art;
+            picture: root.chapter.art;
+            current: root.current;
+        }
+
+        if !root.pictured: Rectangle {
+            border-radius: WatchingForm.corner;
+            background: root.current ? Overlay.light : WatchingForm.plate;
+        }
+
+        VerticalLayout {
+            x: root.pictured ? 0px : 14px;
+            y: root.pictured ? root.art + 9px : (root.height - self.height) / 2;
+            width: root.width - 2 * self.x;
+            height: root.chapter.time == "" ? 19px : 38px;
+            spacing: 3px;
+
+            Line {
+                text: root.chapter.name;
+                color: root.current && !root.pictured ? Overlay.dark : Overlay.light;
+            }
+            if root.chapter.time != "": Below {
+                text: root.chapter.time;
+                color: root.current && !root.pictured ? Overlay.dark.with-alpha(0.6) : WatchingForm.quiet;
+            }
+        }
+    }
+
+    RailTouch {
+        rail: root.rail;
+        input(event, x, y) => { root.input(event, x, y); }
+        activate => { root.chosen(); }
+    }
+}
+
+component Chapters inherits VerticalLayout {
+    callback pan-page(length);
+
+    property <length> pitch: WatchingForm.still + WatchingForm.gap;
+    property <int> count: VideoData.chapters.length;
+    property <int> current: VideoData.chapter;
+    property <int> fits: ceil((root.width) / root.pitch);
+    property <bool> pictured: VideoData.chapters-pictured;
+
+    function look() { VideoData.chapters-seen(first.number, root.fits + 1); }
+
+    init => { rail.scroll-to(-max(0, root.current) * root.pitch); root.look(); }
+    changed current => { if root.current >= 0 { rail.glide-to(-root.current * root.pitch); } }
+    changed count => { root.look(); }
+
+    spacing: 10px;
+
+    Name { text: VideoData.chapters-are-scenes ? "Scenes" : "Chapters"; }
+
+    Rectangle {
+        height: root.pictured ? round(WatchingForm.still * 9 / 16 / 1px) * 1px + (VideoData.chapters-are-scenes ? 29px : 48px) : 62px;
+
+        rail := RailViewport {
+            x: Form.margin;
+            width: parent.width - 2 * Form.margin;
+            height: parent.height;
+            content-width: max(0px, root.count * root.pitch - WatchingForm.gap);
+            pitch: root.pitch;
+            card-width: WatchingForm.still;
+            pan-page(delta) => { root.pan-page(delta); }
+
+            property <int> slots: min(root.count, ceil((self.width + 2 * Form.margin) / root.pitch) + 2);
+
+            first := KeptNumber {
+                property <int> seen: self.number;
+
+                exact: max(0, floor((-rail.content-x - Form.margin) / root.pitch));
+                changed seen => { root.look(); }
+            }
+
+            for slot in rail.slots: Rectangle {
+                x: place.number * root.pitch;
+                y: 0px;
+                width: WatchingForm.still;
+                height: rail.height;
+
+                place := KeptNumber { exact: Slots.row(slot, first.number, rail.slots); }
+
+                if place.number < root.count: ChapterCard {
+                    width: parent.width;
+                    height: parent.height;
+                    chapter: VideoData.chapters[place.number];
+                    current: place.number == root.current;
+                    pictured: root.pictured;
+                    rail: rail.interaction;
+                    input(event, x, y) => { rail.input(event, x, y); }
+                    chosen => { VideoData.play-chapter(place.number); }
+                }
+            }
+        }
+    }
+}
+
+component Tracks inherits VerticalLayout {
+    in property <string> name;
+    in property <[TrackRow]> tracks;
+    callback chosen(int);
+    callback pan-page(length);
+
+    spacing: 6px;
+
+    Name { text: root.name; }
+
+    TrackChips {
+        tracks: root.tracks;
+        chosen(id) => { root.chosen(id); }
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+}
+
+component People inherits VerticalLayout {
+    callback pan-page(length);
+
+    property <length> pitch: WatchingForm.face + WatchingForm.gap;
+
+    spacing: 12px;
+
+    Name { text: "Characters"; }
+
+    Rectangle {
+        height: WatchingForm.face * 4 / 3 + 44px;
+
+        rail := RailViewport {
+            x: Form.margin;
+            width: parent.width - 2 * Form.margin;
+            height: parent.height;
+            content-width: max(0px, VideoData.cast.length * root.pitch - WatchingForm.gap);
+            pitch: root.pitch;
+            card-width: WatchingForm.face;
+            pan-page(delta) => { root.pan-page(delta); }
+
+            for person[index] in VideoData.cast: Rectangle {
+                x: index * root.pitch;
+                y: 0px;
+                width: WatchingForm.face;
+                height: rail.height;
+
+                KeptCard {
+                    rests: person.portrait.width > 0;
+
+                    CastFace {
+                        width: parent.width;
+                        height: parent.height;
+                        person: person;
+                    }
+                }
+
+                RailTouch {
+                    rail: rail.interaction;
+                    mouse-cursor: default;
+                    input(event, x, y) => { rail.input(event, x, y); }
+                }
+            }
+        }
+    }
+}
+
+component RelatedCard inherits Rectangle {
+    in property <TitlePersonRow> title;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+    callback chosen();
+
+    accessible-role: button;
+    accessible-label: root.title.name + (root.title.detail == "" ? "" : ", " + root.title.detail);
+    accessible-action-default => { root.chosen(); }
+
+    KeptCard {
+        rests: still.settled;
+
+        still := Still {
+            y: 0px;
+            width: root.width;
+            height: root.width * 3 / 2;
+            picture: root.title.portrait;
+        }
+
+        VerticalLayout {
+            y: still.height + 9px;
+            width: root.width;
+            height: self.preferred-height;
+            spacing: 3px;
+
+            Line {
+                text: root.title.name;
+                font-size: 13.5px;
+                wrap: word-wrap;
+                max-lines: 2;
+            }
+            if root.title.detail != "": Below { text: root.title.detail; }
+        }
+    }
+
+    RailTouch {
+        rail: root.rail;
+        input(event, x, y) => { root.input(event, x, y); }
+        activate => { root.chosen(); }
+    }
+}
+
+component Related inherits VerticalLayout {
+    callback pan-page(length);
+
+    property <length> pitch: WatchingForm.cover + WatchingForm.gap;
+
+    spacing: 12px;
+
+    Name { text: "Related"; }
+
+    Rectangle {
+        height: WatchingForm.cover * 3 / 2 + 64px;
+
+        rail := RailViewport {
+            x: Form.margin;
+            width: parent.width - 2 * Form.margin;
+            height: parent.height;
+            content-width: max(0px, VideoData.related.length * root.pitch - WatchingForm.gap);
+            pitch: root.pitch;
+            card-width: WatchingForm.cover;
+            pan-page(delta) => { root.pan-page(delta); }
+
+            for title[index] in VideoData.related: RelatedCard {
+                x: index * root.pitch;
+                y: 0px;
+                width: WatchingForm.cover;
+                height: rail.height;
+                title: title;
+                rail: rail.interaction;
+                input(event, x, y) => { rail.input(event, x, y); }
+                chosen => { VideoData.open-related(index); }
+            }
+        }
+    }
+}
+
+component Makings inherits VerticalLayout {
+    spacing: 10px;
+
+    Name { text: "Picture and sound"; }
+
+    KeptDrawing {
+        height: rows.preferred-height;
+
+        rows := VerticalLayout {
+            x: Form.margin;
+            width: min(parent.width - 2 * Form.margin, 640px);
+            height: self.preferred-height;
+            spacing: 9px;
+
+            for fact in VideoData.makings: HorizontalLayout {
+                spacing: 12px;
+                accessible-role: text;
+                accessible-label: fact.label + ": " + fact.value;
+
+                Text {
+                    width: 84px;
+                    text: fact.label;
+                    color: WatchingForm.quiet;
+                    font-size: 14px;
+                    overflow: elide;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: fact.value;
+                    color: Overlay.light.with-alpha(0.9);
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+component Edge inherits Rectangle {
+    in property <bool> above;
+    in property <float> strength;
+
+    height: 20px;
+    opacity: root.strength;
+    background: root.above ? @linear-gradient(180deg, Overlay.dark 0%, Overlay.dark.with-alpha(0) 100%)
+        : @linear-gradient(0deg, Overlay.dark 0%, Overlay.dark.with-alpha(0) 100%);
+}
+
+export component WatchingPage inherits Rectangle {
+    property <bool> looked;
+    property <string> episode: VideoData.episode-title;
+
+    changed episode => {
+        page.content-y = 0px;
+        root.looked = false;
+    }
+
+    clip: true;
+
+    page := RailPage {
+        property <bool> moved: self.content-y < -24px;
+
+        width: root.width;
+        height: root.height;
+        content-width: self.width;
+        content-height: max(self.height, sections.preferred-height);
+
+        changed moved => {
+            if self.moved && !root.looked {
+                root.looked = true;
+                VideoData.look-further();
+            }
+        }
+
+        sections := VerticalLayout {
+            y: 0px;
+            width: page.width;
+            height: self.preferred-height;
+            padding-top: 14px;
+            padding-bottom: 28px;
+            spacing: 26px;
+            alignment: start;
+
+            if VideoData.about-line != "" || VideoData.about-story != "" || VideoData.about-list != "": About { }
+
+            if VideoData.episodes.length > 0: Episodes {
+                pan-page(delta) => { page.pan(delta); }
+            }
+
+            if VideoData.chapters.length > 0: Chapters {
+                pan-page(delta) => { page.pan(delta); }
+            }
+
+            if VideoData.subtitle-tracks.length > 1: Tracks {
+                name: "Subtitles";
+                tracks: VideoData.subtitle-tracks;
+                chosen(id) => { VideoData.pick-subtitle(id); }
+                pan-page(delta) => { page.pan(delta); }
+            }
+
+            if VideoData.audio-tracks.length > 1: Tracks {
+                name: "Audio";
+                tracks: VideoData.audio-tracks;
+                chosen(id) => { VideoData.pick-audio(id); }
+                pan-page(delta) => { page.pan(delta); }
+            }
+
+            if VideoData.cast.length > 0: People {
+                pan-page(delta) => { page.pan(delta); }
+            }
+
+            if VideoData.related.length > 0: Related {
+                pan-page(delta) => { page.pan(delta); }
+            }
+
+            if VideoData.makings.length > 0: Makings { }
+        }
+    }
+
+    Edge {
+        y: 0px;
+        above: true;
+        strength: clamp(-page.content-y / 20px, 0, 1);
+    }
+
+    Edge {
+        y: root.height - self.height;
+        strength: clamp((page.content-height + page.content-y - page.height) / 20px, 0, 1);
+    }
+}
+
+export component ListHeading inherits Rectangle {
+    height: Form.target;
+
+    Name {
+        y: (parent.height - self.height) / 2;
+        text: "Episodes";
+    }
+
+    GlyphButton {
+        x: parent.width - self.width - Form.margin + 12px;
+        size: Form.target;
+        glyph: 20px;
+        label: "Close the episode list";
+        icon: @image-url("../assets/icons/close.svg");
+        clicked => { VideoData.toggle-episodes(); }
+    }
+}

@@ -4,6 +4,8 @@ import { Motion } from "../components/motion.slint";
 import { Form } from "../form.slint";
 import { LinkData } from "../link.slint";
 import { VideoData } from "../pages.slint";
+import { HintGlass } from "../player/hints.slint";
+import { VideoFrostRect } from "../player/kinds.slint";
 import { PlayerStage } from "../player/stage.slint";
 import { VolumeTone } from "../player/volume.slint";
 
@@ -20,7 +22,7 @@ export global PlayerTouch {
     in-out property <float> light;
     callback toggle-controls();
     callback keep-controls();
-    callback list-episodes();
+    callback lie-open(bool);
     callback hurry(bool);
     callback fill(bool);
     callback brighten(float);
@@ -43,6 +45,7 @@ export component PictureTouch inherits Rectangle {
     property <length> tap-x;
     out property <float> wanted: -1;
     out property <bool> lighting: root.drag == Drag.light;
+    out property <VideoFrostRect> frost: PlayerStage.liquid ? hurried.frost : {};
     out property <length> pulled: root.drag == Drag.away ? max(0px, root.last-y - root.start-y) : 0px;
 
     function side() -> int {
@@ -176,17 +179,18 @@ export component PictureTouch inherits Rectangle {
         }
     }
 
-    hurried := Rectangle {
-        property <float> presence: PlayerTouch.hurried ? 1 : 0;
+    hurried := HintGlass {
+        property <float> shown: PlayerTouch.hurried ? 1 : 0;
 
-        animate presence { duration: Motion.quick; easing: Tokens.ease-calm; }
-        visible: self.presence > 0;
-        opacity: self.presence;
+        animate shown { duration: Motion.quick; easing: Tokens.ease-calm; }
+        presence: self.shown;
+        visible: self.shown > 0;
         y: root.ceiling;
         width: speed.preferred-width + 28px;
         height: 34px;
-        border-radius: 17px;
-        background: Overlay.dark.with-alpha(0.62);
+        border-width: 0px;
+        backdrop-blur: 0px;
+        background: PlayerStage.liquid ? transparent : Overlay.dark.with-alpha(0.62);
 
         speed := Text {
             text: "Twice as fast";

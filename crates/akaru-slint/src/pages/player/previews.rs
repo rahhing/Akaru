@@ -485,6 +485,22 @@ impl Previews {
         self.next_frame()
     }
 
+    pub(super) fn has_stills(&self) -> bool {
+        self.on_demand.is_none()
+            && (self.thumbnailer.is_some() || self.starting.is_some() || self.storyboard.len() > 1)
+    }
+
+    pub(super) fn still_at(&self, at: Duration) -> Option<PreviewFrame> {
+        let at = at + self.lead;
+        let still = self.storyboard.hover_frame(at);
+
+        if still.is_none() {
+            self.focus(at);
+        }
+
+        still
+    }
+
     pub(super) fn leave(&mut self) {
         self.hover = None;
         if self.on_demand.is_some() {

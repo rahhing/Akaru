@@ -13,6 +13,7 @@ export component BackButton inherits GlyphButton {
 
 export component PlayButton inherits GlyphButton {
     in property <bool> solid;
+    in property <bool> full;
     label: VideoData.paused ? "Play" : "Pause";
     glyph: 26px;
     focused: PlayerStage.control == 1;
@@ -28,6 +29,7 @@ export component PlayButton inherits GlyphButton {
     PlayGlyph {
         size: root.glyph;
         tint: root.solid ? Overlay.dark : root.ink;
+        full: root.full;
     }
 }
 

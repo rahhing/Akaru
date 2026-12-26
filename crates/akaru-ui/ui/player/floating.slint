@@ -4,6 +4,7 @@ import { VideoData } from "../pages.slint";
 import { ControlsLayout } from "layout.slint";
 import { BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PictureButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "buttons.slint";
 import { Glass, LiveMark, SeekLine, TimeText } from "parts.slint";
+import { PlayerStage } from "stage.slint";
 import { VolumeStrip } from "volume.slint";
 
 export component FloatingControls inherits ControlsLayout {
@@ -18,13 +19,14 @@ export component FloatingControls inherits ControlsLayout {
         y: 0px;
         height: 160px;
         opacity: root.bare * root.presence;
-        visible: !root.embedded;
+        visible: !root.embedded && !PlayerStage.clear;
         background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.5) 0%, transparent 100%);
     }
 
     Rectangle {
         y: parent.height - self.height;
         height: parent.height * 0.3;
+        visible: !PlayerStage.clear;
         opacity: root.bare * root.presence;
         background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
     }

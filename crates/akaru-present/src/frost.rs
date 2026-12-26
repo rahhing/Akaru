@@ -95,8 +95,9 @@ void main() {
 }
 "#;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FrostRegion {
+    pub piece: usize,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -104,6 +105,8 @@ pub struct FrostRegion {
     pub radius: f32,
     pub scale: f32,
     pub strength: f32,
+    pub liquid: bool,
+    pub tint: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1022,6 +1025,7 @@ mod tests {
             radius: 20.0,
             scale: 1.0,
             strength,
+            ..FrostRegion::default()
         }
     }
 
@@ -1291,6 +1295,7 @@ mod tests {
                 radius: 20.0,
                 scale: 1.0,
                 strength: 1.0,
+                ..FrostRegion::default()
             }];
             let effects = Effects {
                 placed: None,

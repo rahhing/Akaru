@@ -198,6 +198,8 @@ pub struct Options {
     pub stage: Option<url::Url>,
     #[cfg(staged)]
     pub every_tracker: bool,
+    #[cfg(staged)]
+    pub frosted: bool,
 }
 
 pub struct Session {
@@ -519,6 +521,11 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
         akaru_net::send_everything_to(stage)?;
     }
 
+    #[cfg(staged)]
+    if options.frosted {
+        pages::player::keep_to_frost();
+    }
+
     let instance = if options.offline() {
         None
     } else {
@@ -742,6 +749,8 @@ impl Default for Options {
             stage: None,
             #[cfg(staged)]
             every_tracker: false,
+            #[cfg(staged)]
+            frosted: false,
         }
     }
 }
@@ -769,6 +778,8 @@ impl Options {
                 }
                 #[cfg(staged)]
                 "--every-tracker" => options.every_tracker = true,
+                #[cfg(staged)]
+                "--frosted" => options.frosted = true,
                 "--touch" => options.touch = true,
                 "--screenshot" => {
                     options.screenshot =

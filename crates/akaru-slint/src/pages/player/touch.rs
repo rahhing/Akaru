@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use akaru_player::{PlayerCommand, VideoFit};
-use akaru_ui::{AppWindow, LinkData, MenuRow, PlayerTouch, VideoData};
+use akaru_ui::{AppWindow, LinkData, MenuRow, PlayerTouch};
 use slint::{ComponentHandle, SharedString};
 
 use super::{PlayerController, SPEED_ROW};
@@ -48,7 +48,7 @@ impl PlayerController {
             controller.disturb();
             controller.show_controls();
         }));
-        touch.on_list_episodes(with(Self::list_episodes_beside));
+        touch.on_lie_open(switched(Self::lie_open));
         touch.on_hurry(switched(Self::hurry));
         touch.on_fill(switched(Self::fill));
         #[cfg(mobile)]
@@ -97,18 +97,6 @@ impl PlayerController {
             self.put_controls_away();
         } else {
             self.show_controls();
-        }
-    }
-
-    fn list_episodes_beside(&self) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-
-        self.shelf.keep_beside(self.has_episodes());
-        if self.has_episodes() {
-            self.ask_for_shelf();
-            self.list_episodes(&ui.global::<VideoData>(), None);
         }
     }
 

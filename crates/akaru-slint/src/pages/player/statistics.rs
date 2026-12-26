@@ -12,7 +12,7 @@ use crate::{PlayerFact, VideoData};
 
 type Fact = (&'static str, String);
 
-fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
+pub(super) fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
     parts
         .into_iter()
         .flatten()
@@ -147,6 +147,45 @@ fn facts(snapshot: &PlayerSnapshot, output: String) -> Vec<Fact> {
     .collect()
 }
 
+fn makings(snapshot: &PlayerSnapshot) -> Vec<Fact> {
+    let video = snapshot.video.as_ref();
+    let sound = chosen(snapshot, TrackKind::Audio);
+
+    [
+        (
+            "Picture",
+            joined([
+                video.map(|video| format!("{} × {}", video.width, video.height)),
+                video.and_then(|_| codec(chosen(snapshot, TrackKind::Video))),
+                video
+                    .map(|video| video.dynamic_range)
+                    .filter(|range| *range != DynamicRange::Sdr)
+                    .map(range),
+            ]),
+        ),
+        (
+            "Sound",
+            joined([
+                codec(sound),
+                sound.and_then(|track| track.channels).map(channels),
+            ]),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, value)| !value.is_empty())
+    .collect()
+}
+
+fn listed(facts: Vec<Fact>) -> Vec<PlayerFact> {
+    facts
+        .into_iter()
+        .map(|(label, value)| PlayerFact {
+            label: label.into(),
+            value: value.into(),
+        })
+        .collect()
+}
+
 impl PlayerHost {
     fn output(&self) -> String {
         let Some(presenter) = self.presenter() else {
@@ -206,16 +245,18 @@ impl PlayerController {
             .as_ref()
             .map(|host| host.output())
             .unwrap_or_default();
-        let rows = facts(&self.session.snapshot(), output)
-            .into_iter()
-            .map(|(label, value)| PlayerFact {
-                label: label.into(),
-                value: value.into(),
-            })
-            .collect::<Vec<_>>();
+        let rows = listed(facts(&self.session.snapshot(), output));
 
         if data.get_facts().iter().ne(rows.iter().cloned()) {
             data.set_facts(ModelRc::from(Rc::new(VecModel::from(rows))));
+        }
+    }
+
+    pub(super) fn show_makings(&self, data: &VideoData<'_>, snapshot: &PlayerSnapshot) {
+        let rows = listed(makings(snapshot));
+
+        if data.get_makings().iter().ne(rows.iter().cloned()) {
+            data.set_makings(ModelRc::from(Rc::new(VecModel::from(rows))));
         }
     }
 }

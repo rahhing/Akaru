@@ -8,16 +8,18 @@ import { PlayerStage } from "stage.slint";
 
 export component HintGlass inherits Rectangle {
     in property <float> presence: 1;
+    in property <bool> on-film: true;
+    property <bool> clear: PlayerStage.liquid && root.on-film;
     property <Point> origin: root.absolute-position;
     out property <VideoFrostRect> frost: root.visible && root.presence > 0
-        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence, liquid: root.clear, tint: PlayerStage.deep-tint }
         : {};
 
     opacity: root.presence;
     border-radius: self.height / 2;
-    border-width: 1px;
+    border-width: root.clear ? 0px : 1px;
     border-color: Overlay.light.with-alpha(0.13);
-    background: PlayerStage.glass;
+    background: root.clear ? transparent : PlayerStage.veil;
     backdrop-blur: PlayerStage.blur > 0px ? root.presence * PlayerStage.blur : 0px;
 }
 
@@ -193,6 +195,7 @@ export component SeekPreview inherits Rectangle {
     }
 
     caption := HintGlass {
+        on-film: PlayerStage.on-film;
         y: parent.height - self.height;
         width: ceil(words.preferred-width / 2px) * 2px;
         height: 28px;

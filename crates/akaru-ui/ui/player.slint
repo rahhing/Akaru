@@ -1,7 +1,7 @@
 import { Form } from "form.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { LinkData } from "link.slint";
-import { VideoData } from "pages.slint";
+import { PlayerStyle, VideoData } from "pages.slint";
 import { Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
 import { Glass } from "components/buttons.slint";
@@ -39,7 +39,7 @@ export component PlayerPage inherits Rectangle {
     property <bool> full: !VideoData.compact && !VideoData.compact-window;
     property <bool> shown: VideoData.controls-visible || (root.full ? root.menu-open || VideoData.episodes-open : VideoData.up-next != "");
     property <float> presence: root.shown ? 1 : 0;
-    property <bool> rests: VideoData.resting && !PlayerTouch.seeking && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open;
+    property <bool> rests: VideoData.resting && !PlayerTouch.seeking && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open && !(PlayerStage.clear && LinkData.chat-open);
     property <float> rest-presence: root.rests ? 1 : 0;
     property <bool> skip-open: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && root.full && !preview.visible;
     property <float> skip-presence: root.skip-open ? 1 : 0;
@@ -113,7 +113,14 @@ export component PlayerPage inherits Rectangle {
         list.frost,
         cast.frost,
         Form.touch ? LinkData.chat-frost : {},
+        Form.touch && !root.menu-open ? root.touch-frost : {},
     ] : [];
+    property <VideoFrostRect> touch-frost;
+    property <float> dim: !PlayerStage.clear ? 0 : max(
+        VideoData.style == PlayerStyle.big-type || !root.full ? 0 : root.presence * (1 - root.shrink) * PlayerStage.dim,
+        root.rest-presence * PlayerStage.deep-dim,
+        root.noticed);
+    property <float> noticed;
 
     function place() {
         VideoData.video-frame-changed(root.placed-frame.x, root.placed-frame.y, root.placed-frame.width, root.placed-frame.height, root.placed-frame.corner);
@@ -129,13 +136,17 @@ export component PlayerPage inherits Rectangle {
 
     init => {
         VideoData.tight = root.tight;
+        PlayerStage.on-film = true;
+        PlayerTouch.lie-open(false);
         VideoData.pointer-on-controls = false;
         PlayerStage.seek-fraction = -1;
         PlayerTouch.locked = false;
         root.skip-words = VideoData.skip-label;
         root.place();
         root.lift();
+        PlayerStage.dim-film(root.dim);
     }
+    changed dim => { PlayerStage.dim-film(root.dim); }
     changed lifted => { root.lift(); }
     changed seen => { if Form.touch { PlayerTouch.hold-light(root.seen); } }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
@@ -260,6 +271,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         if Form.touch && root.full && !root.menu-open: PictureTouch {
+            changed frost => { root.touch-frost = self.frost; }
             x: root.frame.x;
             y: root.frame.y;
             width: root.frame.width;
@@ -275,6 +287,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         if Form.touch: SmallWindowNotice {
+            changed presence => { root.noticed = self.presence; }
             x: root.frame.x;
             y: root.frame.y;
             width: root.frame.width;

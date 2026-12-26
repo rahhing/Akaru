@@ -11,8 +11,6 @@ use akaru_player::{PlayerError, PlayerSession, VideoFit, display::DisplayMatchSe
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Image, PlatformError};
 
-#[cfg(target_os = "ios")]
-use crate::avfoundation::{AvFoundationError, AvFoundationPresenter};
 #[cfg(target_os = "linux")]
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
 #[cfg(target_os = "android")]
@@ -20,6 +18,11 @@ use crate::surface_view::SurfaceViewPresenter;
 use crate::{
     FrameCapture, FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics,
     UnderlayError, VideoFrame, software::SoftwarePresenter,
+};
+#[cfg(target_os = "ios")]
+use crate::{
+    avfoundation::{AvFoundationError, AvFoundationPresenter},
+    glass,
 };
 
 const DRAWS_WITH_METAL: bool = cfg!(target_os = "ios");
@@ -317,6 +320,25 @@ impl DesktopPresenter {
             Self::OpenGl { presenter, .. } => presenter.set_frost_regions(regions),
             Self::Software(_) => {}
         }
+    }
+
+    pub fn offers_liquid_glass(&self) -> bool {
+        #[cfg(target_os = "ios")]
+        if let Self::AvFoundation(_) = self {
+            return glass::is_offered();
+        }
+
+        false
+    }
+
+    pub fn dim_film(&self, depth: f32) {
+        #[cfg(target_os = "ios")]
+        if let Self::AvFoundation(presenter) = self {
+            presenter.dim_film(depth);
+        }
+
+        #[cfg(not(target_os = "ios"))]
+        let _ = depth;
     }
 
     pub fn set_video_frame(&self, frame: Option<VideoFrame>) {

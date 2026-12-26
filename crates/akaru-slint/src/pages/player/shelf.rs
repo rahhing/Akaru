@@ -1,6 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    time::Duration,
 };
 
 use akaru_app::{
@@ -10,12 +11,16 @@ use akaru_app::{
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use tokio::task::AbortHandle;
 
-use super::{PlayerController, Prepared, Remote, up_next};
+use super::{PlayerController, Prepared, Remote, statistics::joined, up_next};
 use crate::{
-    PlayerEpisode, SettingsData, VideoData,
+    DownloadPhase, PlayerEpisode, SettingsData, VideoData,
+    cards::episode_label,
     diff_model::sync_rows,
     navigation::PlayRequest,
-    pages::title::{season_index, watched_episode},
+    pages::{
+        downloads::live::{LiveDownloads, Transfer},
+        title::{added_to_downloads, season_index, watched_episode},
+    },
     playback,
 };
 
@@ -45,9 +50,21 @@ struct Spot {
     index: usize,
 }
 
+pub(super) struct Told {
+    pub kind: TitleKind,
+    pub place: Option<String>,
+    pub year: u16,
+    pub length: Option<Duration>,
+    pub score: Option<u8>,
+    pub genres: Vec<String>,
+    pub story: String,
+    pub episodes: u32,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     shelf: RefCell<Option<Rc<Shelf>>>,
+    downloads: RefCell<Option<Rc<LiveDownloads>>>,
     task: RefCell<Option<AbortHandle>>,
     asked: Cell<bool>,
     open: Cell<bool>,
@@ -240,6 +257,10 @@ impl State {
         self.beside.set(beside);
     }
 
+    pub(super) fn is_asking(&self) -> bool {
+        self.task.borrow().is_some()
+    }
+
     fn is_listed(&self) -> bool {
         self.open.get() || self.beside.get()
     }
@@ -364,15 +385,20 @@ impl PlayerController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+        let data = ui.global::<VideoData>();
 
         if self.shelf.is_listed() {
-            self.list_episodes(&ui.global::<VideoData>(), None);
+            self.list_episodes(&data, None);
         }
+
+        self.tell_about_title(&data);
+
         if self.shelf.is_open() {
             self.focus_current_episode();
         }
-        if ui.global::<VideoData>().get_resting() {
-            self.describe_pause(&ui.global::<VideoData>());
+
+        if data.get_resting() {
+            self.describe_pause(&data);
         }
     }
 
@@ -386,11 +412,7 @@ impl PlayerController {
                 Some((shelf, self.playing_item()?))
             });
         let Some((shelf, playing)) = shelf else {
-            self.shelf.listed.borrow_mut().clear();
-            self.shelf.rows.replace(Rc::default());
-            data.set_seasons(ModelRc::default());
-            data.set_episodes(ModelRc::default());
-            data.set_current_episode(-1);
+            self.forget_episodes(data);
             return;
         };
         let groups = shelf.groups();
@@ -417,6 +439,7 @@ impl PlayerController {
             .map(|spot| spot.index);
 
         let settings = self.secrets();
+        let downloads = self.shelf.downloads.borrow().clone();
         let mut listed = Vec::with_capacity(group.episodes.len());
 
         let rows: Vec<PlayerEpisode> = group
@@ -463,6 +486,11 @@ impl PlayerController {
                     watched,
                     current: playing,
                     hidden,
+                    savable: downloads.is_some() && !episode.availability.is_empty(),
+                    transfer: downloads
+                        .as_ref()
+                        .map(|downloads| downloads.episode(&shelf.card.key, episode))
+                        .unwrap_or_default(),
                 }
             })
             .collect();
@@ -488,6 +516,109 @@ impl PlayerController {
                 .unwrap_or(-1),
         );
         self.rebuild(self.menu_open());
+    }
+
+    pub(super) fn forget_episodes(&self, data: &VideoData<'_>) {
+        self.shelf.listed.borrow_mut().clear();
+        self.shelf.rows.replace(Rc::default());
+        data.set_seasons(ModelRc::default());
+        data.set_episodes(ModelRc::default());
+        data.set_current_episode(-1);
+    }
+
+    pub(super) fn follow_downloads(&self) {
+        if self.shelf.downloads.borrow().is_some() {
+            return;
+        }
+
+        let weak = self.me.clone();
+        let downloads = LiveDownloads::watch(&self.ctx, move |_, before, after| {
+            if let Some(controller) = weak.upgrade() {
+                controller.download_changed(before, after);
+            }
+        });
+
+        self.shelf.downloads.replace(Some(downloads));
+    }
+
+    fn download_changed(&self, before: &Transfer, after: &Transfer) {
+        let (Some(shelf), Some(downloads)) = (
+            self.shelf.shelf.borrow().clone(),
+            self.shelf.downloads.borrow().clone(),
+        ) else {
+            return;
+        };
+        let title = &shelf.card.key;
+
+        for (index, (episode, _)) in self.shelf.listed.borrow().iter().enumerate() {
+            if before.matches(title, episode) || after.matches(title, episode) {
+                self.mark_download(index, |row| {
+                    row.transfer = downloads.episode(title, episode);
+                });
+            }
+        }
+    }
+
+    fn mark_download(&self, index: usize, mark: impl FnOnce(&mut PlayerEpisode)) {
+        let rows = self.shelf.rows.borrow().clone();
+
+        if let Some(mut row) = rows.row_data(index) {
+            mark(&mut row);
+            rows.set_row_data(index, row);
+        }
+    }
+
+    pub(super) fn save_episode(&self, key: &str) {
+        let index = self
+            .shelf
+            .rows
+            .borrow()
+            .iter()
+            .position(|row| row.key == key);
+        let Some((index, episode)) =
+            index.and_then(|index| Some((index, self.shelf.listed.borrow().get(index)?.0.clone())))
+        else {
+            return;
+        };
+
+        self.mark_download(index, |row| row.transfer.phase = DownloadPhase::Queued);
+
+        let app = self.ctx.app.clone();
+        let key = key.to_owned();
+        let weak = self.me.clone();
+
+        self.ctx.spawn(
+            async move { app.download_episode(&episode).await },
+            move |result| {
+                let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
+                    return;
+                };
+
+                match result {
+                    Ok(outcome) => controller
+                        .ctx
+                        .toast(&added_to_downloads(usize::from(outcome.is_new()))),
+
+                    Err(error) => {
+                        controller.refuse_download(&key);
+                        controller.ctx.toast(&crate::text::explain(&error));
+                    }
+                }
+            },
+        );
+    }
+
+    fn refuse_download(&self, key: &str) {
+        let index = self
+            .shelf
+            .rows
+            .borrow()
+            .iter()
+            .position(|row| row.key == key && row.transfer.key.is_empty());
+
+        if let Some(index) = index {
+            self.mark_download(index, |row| row.transfer.phase = DownloadPhase::Rejected);
+        }
     }
 
     pub(super) fn follow_progress(&self, data: &VideoData<'_>) {
@@ -667,6 +798,62 @@ impl PlayerController {
         ));
     }
 
+    pub(super) fn tell_of_title(&self) -> Option<Told> {
+        let playing = self.playing_item()?;
+        let shelf = self.known_shelf(&playing)?;
+        let groups = shelf.groups();
+
+        let episode = find(&groups, &playing).map(|spot| {
+            (
+                &groups[spot.group],
+                &groups[spot.group].episodes[spot.index],
+            )
+        });
+
+        let place = episode.filter(|_| !playing.film).map(|(season, episode)| {
+            joined([
+                (groups.len() > 1).then(|| season.name.clone()),
+                Some(episode_label(&episode.reference)),
+            ])
+        });
+        let length = self.session.snapshot().duration.or_else(|| {
+            let (_, episode) = episode?;
+
+            episode.duration.map(Into::into)
+        });
+
+        Some(Told {
+            kind: shelf.card.kind,
+            place,
+            year: shelf.card.year,
+            length,
+            score: shelf.card.score,
+            genres: shelf.card.genres.clone(),
+            story: self.story_of(&playing, &shelf),
+            episodes: match groups.as_slice() {
+                [only] => u32::try_from(only.episodes.len()).unwrap_or_default(),
+                _ => 0,
+            },
+        })
+    }
+
+    fn story_of(&self, playing: &Playing, shelf: &Shelf) -> String {
+        if playing.film {
+            return shelf.overview.trim().to_owned();
+        }
+
+        let groups = shelf.groups();
+        let hides_stories = self.secrets().descriptions;
+
+        find(&groups, playing)
+            .map(|spot| &groups[spot.group].episodes[spot.index])
+            .filter(|episode| {
+                !hides_stories || watched_episode(&self.ctx.app, &shelf.card, episode)
+            })
+            .map(|episode| episode.overview.trim().to_owned())
+            .unwrap_or_default()
+    }
+
     pub(super) fn describe_pause(&self, data: &VideoData<'_>) {
         let settings = self.secrets();
         let playing = self.playing_item();
@@ -674,24 +861,13 @@ impl PlayerController {
             .as_ref()
             .and_then(|playing| self.known_shelf(playing));
 
-        let story = match (&playing, &known) {
-            (Some(playing), Some(shelf)) if playing.film => shelf.overview.clone(),
-            (Some(playing), Some(shelf)) => {
-                let groups = shelf.groups();
+        let story = playing
+            .as_ref()
+            .zip(known.as_ref())
+            .map(|(playing, shelf)| self.story_of(playing, shelf))
+            .unwrap_or_default();
 
-                find(&groups, playing)
-                    .map(|spot| &groups[spot.group].episodes[spot.index])
-                    .filter(|episode| {
-                        !settings.descriptions
-                            || watched_episode(&self.ctx.app, &shelf.card, episode)
-                    })
-                    .map(|episode| episode.overview.clone())
-                    .unwrap_or_default()
-            }
-            _ => String::new(),
-        };
-
-        data.set_story(story.trim().into());
+        data.set_story(story.into());
 
         if !data.get_up_next().is_empty() {
             return;

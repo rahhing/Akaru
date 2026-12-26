@@ -81,7 +81,7 @@ impl PlayerController {
         }
     }
 
-    fn ask_for_cast(&self, data: &VideoData<'_>) {
+    pub(super) fn ask_for_cast(&self, data: &VideoData<'_>) {
         let title = self.playing_title();
 
         if title.is_some() && *self.cast.title.borrow() == title {
@@ -90,6 +90,7 @@ impl PlayerController {
 
         self.cast.change_item();
         self.cast.title.take();
+        self.about.hear(None);
         self.show_people(data, Vec::new());
 
         if self.ctx.is_offline() {
@@ -123,6 +124,8 @@ impl PlayerController {
                     controller.cast.title.take();
                 }
 
+                controller.about.hear(presentation.as_ref());
+
                 let people = presentation
                     .map(|presentation| presentation.characters)
                     .unwrap_or_default();
@@ -148,6 +151,7 @@ impl PlayerController {
                         })
                         .collect(),
                 );
+                controller.describe_title(&data);
             },
         )));
     }

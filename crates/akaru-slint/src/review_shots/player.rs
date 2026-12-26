@@ -223,6 +223,8 @@ pub(super) fn film(ui: &AppWindow) {
             watched: index == 0,
             current: index == 1,
             hidden: index == 3,
+            savable: index > 1,
+            ..PlayerEpisode::default()
         },
     )));
 }
