@@ -25,7 +25,7 @@ final class PlayerTests: FingerTest {
     }
 
     let height = screen.width * 9 / 16
-    let isFull = shown("Glass Harbor").isEmpty
+    let isFull = isTablet && !things.contains { $0.name == "Picture and sound" }
     let top = isFull ? (screen.height - height) / 2 : isTablet ? 32 : 62
 
     return CGRect(x: 0, y: top, width: screen.width, height: height).insetBy(dx: 20, dy: 20)
@@ -48,8 +48,10 @@ final class PlayerTests: FingerTest {
       return resume != nil
     }
     if let resume { at(spot(of: resume)).tap() }
-    wait(for: "Pause", seconds: 20)
-    until("the film", seconds: 20) { place > 0.5 }
+    until("the film", seconds: 30) {
+      if shown("Seek").isEmpty { at(0.5, 0.25).tap() }
+      return place > 0.5
+    }
   }
 
   private func waitUntilClosed(file: StaticString = #filePath, line: UInt = #line) {
@@ -91,7 +93,7 @@ final class PlayerTests: FingerTest {
 
   private func showControls(file: StaticString = #filePath, line: UInt = #line) {
     for _ in 0..<4 where shown("Seek").isEmpty {
-      at(0.5, 0.3).tap()
+      at(0.5, lies ? 0.3 : 0.25).tap()
       rest(0.6)
     }
     until("the controls", file: file, line: line) { !shown("Seek").isEmpty }
@@ -101,7 +103,7 @@ final class PlayerTests: FingerTest {
     var now = place
 
     for _ in 0..<4 where now < 0 {
-      at(0.5, 0.3).tap()
+      at(0.5, lies ? 0.3 : 0.25).tap()
       rest(0.6)
       now = place
     }
@@ -187,7 +189,7 @@ final class PlayerTests: FingerTest {
   func testFullScreenAndTheControlsOverThePicture() throws {
     play()
     try XCTSkipIf(lies, "a film on its side fills the screen already")
-    press("Full screen")
+    pressControl("Full screen")
     if !isTablet { until("the turn") { screen.width > screen.height } }
     until("the end of the controls") { shown("Pause").isEmpty }
     rest(0.4)

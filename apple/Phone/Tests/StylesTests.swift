@@ -4,9 +4,10 @@ final class StylesTests: FingerTest {
   private let wide = [
     "Poster", "Cinema", "Big type", "Mosaic", "Stage", "Magazine", "Compact", "Today", "Floating",
   ]
-  private let narrow = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
+  private let narrow = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Full picture"]
 
   private func choose(_ name: String) {
+    if shown("Home menu").isEmpty { reach("Home menu") }
     press("Home menu")
     press("Change style")
     wait(for: "\(name), ")

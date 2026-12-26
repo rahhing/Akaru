@@ -193,6 +193,7 @@ final class PlacesTests: FingerTest {
     wait(for: "Glass Harbor", seconds: 40)
 
     for (panel, words) in panels {
+      if shown("Home menu").isEmpty { reach("Home menu") }
       press("Home menu")
       press(panel)
       wait(for: words)

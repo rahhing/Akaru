@@ -381,9 +381,12 @@ mod tests {
     }
 
     #[test]
-    fn a_phone_starts_with_deck() {
-        assert_eq!(for_form(STYLES, "", true).name, "Deck");
-        assert_eq!(by_name("Deck").map(|style| style.key), Some("floating"));
+    fn a_phone_starts_with_the_full_picture() {
+        assert_eq!(for_form(STYLES, "", true).name, "Full picture");
+        assert_eq!(
+            by_name("Full picture").map(|style| style.key),
+            Some("floating")
+        );
     }
 
     #[test]

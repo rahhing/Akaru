@@ -15,21 +15,19 @@ pub(super) const STYLE: Style = Style {
         Block(62.0, 66.0, 17.0, 26.0, 0.24),
         Block(81.0, 66.0, 14.0, 26.0, 0.24),
     ],
-    phone: Some(&DECK),
+    phone: Some(&FULL_PICTURE),
     ..Style::PLAIN
 };
 
-const DECK: Style = Style {
+const FULL_PICTURE: Style = Style {
     key: "floating",
-    name: "Deck",
-    line: "Cards to swipe through",
+    name: "Full picture",
+    line: "One picture up to the edges",
     preview: &[
-        Block(26.0, 8.0, 48.0, 58.0, 0.42),
-        Block(14.0, 12.0, 9.0, 50.0, 0.18),
-        Block(77.0, 12.0, 9.0, 50.0, 0.18),
-        Block(26.0, 74.0, 15.0, 18.0, 0.24),
-        Block(43.0, 74.0, 15.0, 18.0, 0.24),
-        Block(60.0, 74.0, 14.0, 18.0, 0.24),
+        Block(20.0, 0.0, 60.0, 64.0, 0.42),
+        Block(20.0, 70.0, 28.0, 15.0, 0.24),
+        Block(52.0, 70.0, 28.0, 15.0, 0.24),
+        Block(26.0, 90.0, 48.0, 6.0, 0.3),
     ],
     look: Look {
         heading: HeadingForm::Masthead,

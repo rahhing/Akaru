@@ -83,7 +83,7 @@ final class VisitTests: StageTest {
     until("a new answer") { askedAgain }
     rest(1.5)
     keep("refreshed")
-    XCTAssertEqual(title()?.name, "Home")
+    XCTAssertTrue(isAt("Home"))
     showPlaces()
     XCTAssertFalse(says("Refresh this page"))
   }

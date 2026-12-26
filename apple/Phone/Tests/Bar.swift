@@ -9,23 +9,30 @@ extension FingerTest {
     return isTablet && size.width >= 700 && size.height >= 500 && size.width > size.height
   }
 
-  func title() -> Thing? {
-    guard !isLaid else {
-      let links = things.filter { $0.kind == .button && $0.frame.maxY < top }
+  private var own: Thing? {
+    things.last { $0.kind == .button && $0.name.hasSuffix(" everything else") && !$0.frame.isEmpty }
+  }
 
-      return links.first(where: \.isChosen) ?? links.first { $0.name == "More" }
-    }
-
+  private func tab(_ name: String) -> Thing? {
     let foot = screen.maxY - 130
 
-    return things.last { thing in
-      thing.kind == .button && thing.frame.minY > foot && thing.frame.minX < 90
-        && thing.frame.width > 100
-    }
+    return things.last { $0.name == name && $0.frame.minY > foot && $0.frame.width < 200 }
+  }
+
+  func title() -> Thing? {
+    guard isLaid else { return own }
+
+    let links = things.filter { $0.kind == .button && $0.frame.maxY < top }
+
+    return links.first(where: \.isChosen) ?? links.first { $0.name == "More" }
   }
 
   func isAt(_ place: String) -> Bool {
-    guard isLaid else { return title()?.name == place }
+    guard isLaid else {
+      if let tab = tab(place) { return tab.isChosen }
+
+      return shown(place).contains { $0.frame.minY < screen.minY + 200 }
+    }
 
     return shown(place).contains { $0.isChosen || $0.frame.minY > top }
   }
@@ -37,6 +44,8 @@ extension FingerTest {
   }
 
   func showPlaces(file: StaticString = #filePath, line: UInt = #line) {
+    if !isLaid, title() == nil, let home = tab("Home") { at(home.middle).tap() }
+
     var bar: Thing?
 
     until("the bar", file: file, line: line) {
@@ -46,8 +55,8 @@ extension FingerTest {
     guard !isLaid else { return }
 
     if let bar { at(bar.middle).tap() }
-    until("the places", file: file, line: line) { !shown("My lists").isEmpty }
-    rest(0.4)
+    until("the places", file: file, line: line) { !shown("Change profile").isEmpty || !shown("My lists").isEmpty }
+    rest(0.5)
   }
 
   private func goAlongTheTop(to place: String, file: StaticString, line: UInt) {
@@ -66,15 +75,16 @@ extension FingerTest {
   func go(to place: String, file: StaticString = #filePath, line: UInt = #line) {
     guard !isLaid else { return goAlongTheTop(to: place, file: file, line: line) }
 
+    if let tab = tab(place) { return at(tab.middle).tap() }
+
     showPlaces(file: file, line: line)
 
-    let foot = title()?.frame.minY ?? screen.maxY
-
-    guard let chosen = find(place, file: file, line: line, { $0.frame.maxY <= foot }) else {
+    guard let chosen = find(place, file: file, line: line, { $0.kind == .button }) else {
       return
     }
 
     at(chosen.middle).tap()
+    rest(0.4)
   }
 
   var episodeFits: Bool {
