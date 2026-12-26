@@ -17,7 +17,7 @@ use std::{
 
 use i_slint_core::{lengths::LogicalEdges, window::WindowInner};
 use objc2::{
-    DefinedClass, MainThreadMarker, MainThreadOnly, available, define_class, msg_send,
+    DefinedClass, MainThreadMarker, MainThreadOnly, Message, available, define_class, msg_send,
     rc::Retained, runtime::ProtocolObject, sel,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -59,6 +59,7 @@ const LOW: f64 = 500.0;
 const CLOCK_HEIGHT: f64 = 1.0;
 const SCROLLED: f64 = 2.0;
 const FILES_AT_ONCE: u64 = 4096;
+const CORNERS_SETTLE: Duration = Duration::from_millis(400);
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
@@ -73,6 +74,8 @@ pub enum BackupError {
 struct Seen {
     ui: Weak<AppWindow>,
     settled: Cell<bool>,
+    told: Cell<[f64; 4]>,
+    asks: Cell<bool>,
 }
 
 define_class!(
@@ -88,6 +91,7 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
 
             self.tell();
+            self.ask_again();
         }
 
         #[unsafe(method(layoutSubviews))]
@@ -95,6 +99,7 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), layoutSubviews] };
 
             self.tell();
+            self.ask_again();
         }
 
         #[unsafe(method(motionChanged))]
@@ -111,6 +116,8 @@ impl Edges {
         let edges = Self::alloc(main).set_ivars(Seen {
             ui: ui.as_weak(),
             settled: Cell::new(false),
+            told: Cell::default(),
+            asks: Cell::new(false),
         });
         let edges: Retained<Self> =
             unsafe { msg_send![super(edges), initWithFrame: view.bounds()] };
@@ -135,23 +142,45 @@ impl Edges {
         let Some(ui) = self.ivars().ui.upgrade() else {
             return;
         };
-        let edges = self.insets();
+        let sides = self.sides();
+        let [top, bottom, left, right] = sides.map(|side| side as f32);
 
-        WindowInner::from_pub(ui.window()).set_window_item_safe_area(LogicalEdges::new(
-            edges.top as f32,
-            edges.bottom as f32,
-            edges.left as f32,
-            edges.right as f32,
-        ));
+        self.ivars().told.set(sides);
+        WindowInner::from_pub(ui.window())
+            .set_window_item_safe_area(LogicalEdges::new(top, bottom, left, right));
         show_status(&ui);
         self.settle();
     }
 
-    fn insets(&self) -> UIEdgeInsets {
-        let pad =
-            UIDevice::currentDevice(self.mtm()).userInterfaceIdiom() == UIUserInterfaceIdiom::Pad;
+    fn ask_again(&self) {
+        if !self.has_window_buttons() || self.ivars().asks.replace(true) {
+            return;
+        }
 
-        if pad && available!(ios = 26.0) {
+        let edges = self.retain();
+
+        Timer::single_shot(CORNERS_SETTLE, move || {
+            edges.ivars().asks.set(false);
+
+            if edges.sides() != edges.ivars().told.get() {
+                edges.tell();
+            }
+        });
+    }
+
+    fn has_window_buttons(&self) -> bool {
+        available!(ios = 26.0)
+            && UIDevice::currentDevice(self.mtm()).userInterfaceIdiom() == UIUserInterfaceIdiom::Pad
+    }
+
+    fn sides(&self) -> [f64; 4] {
+        let edges = self.insets();
+
+        [edges.top, edges.bottom, edges.left, edges.right]
+    }
+
+    fn insets(&self) -> UIEdgeInsets {
+        if self.has_window_buttons() {
             self.edgeInsetsForLayoutRegion(
                 &UIViewLayoutRegion::safeAreaLayoutRegionWithCornerAdaptation(
                     UIViewLayoutRegionAdaptivityAxis::Vertical,
