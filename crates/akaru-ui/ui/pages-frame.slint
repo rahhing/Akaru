@@ -1,5 +1,6 @@
 import { SideStrip } from "components/side-strip.slint";
 import { ScrollView } from "components/scroll.slint";
+import { FingerRest } from "components/finger.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
@@ -154,10 +155,12 @@ export component PageScroll inherits ScrollView {
 
     public function pan(delta: length) {
         root.moving = false;
+        rest.settle();
         root.content-y = clamp(root.content-y + delta, root.furthest, 0px);
     }
 
     function travel-to(position: length) {
+        rest.settle();
         root.start = root.content-y;
         root.target = clamp(position, root.furthest, 0px);
         root.moving = Motion.on && root.start != root.target;
@@ -167,6 +170,17 @@ export component PageScroll inherits ScrollView {
         } else {
             root.content-y = root.target;
         }
+    }
+
+    rest := FingerRest {
+        width: root.content-width;
+        height: root.content-height;
+        touched: root.touched;
+        view: root.visible-height;
+        place <=> root.content-y;
+        taken => { root.scrolled(); }
+
+        @children
     }
 }
 

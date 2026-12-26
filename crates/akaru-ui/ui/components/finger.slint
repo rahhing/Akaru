@@ -616,3 +616,63 @@ export component FingerPage inherits FingerSurface {
         @children
     }
 }
+
+export component FingerRest inherits SwipeGestureHandler {
+    in property <bool> touched;
+    in property <length> view;
+    in-out property <length> place;
+    callback taken();
+
+    property <int> mover;
+    property <int> presses: Finger.presses;
+    property <length> furthest: root.view > 0px ? min(0px, root.view - root.height) : 0px;
+    property <bool> rested: Finger.way == Way.along && !Finger.scrolls && Finger.holder == 0 && !Finger.spent
+        && root.mover != 0 && Finger.page == root.mover;
+
+    x: 0px;
+    y: 0px;
+    enabled: Form.touch && (root.furthest < 0px || root.place != 0px);
+    handle-swipe-up: late.held;
+    handle-swipe-down: late.held;
+
+    init => { root.mover = Finger.new-mover(); }
+    swiped => { Finger.lift(); }
+
+    function feel() {
+        let left = root.absolute-position.x;
+        let top = root.absolute-position.y - root.place;
+
+        if root.touched && Finger.start-x >= left && Finger.start-x < left + root.width
+            && Finger.start-y >= top && Finger.start-y < top + root.view {
+            Finger.come-onto(root.mover);
+        }
+    }
+
+    changed touched => { root.feel(); }
+    changed presses => {
+        root.settle();
+        root.feel();
+    }
+    changed rested => {
+        if root.rested && root.furthest < 0px && animation-tick() - Finger.began > 480ms {
+            Finger.take(root.mover);
+            late.put(root.place);
+            late.take();
+            root.taken();
+        }
+    }
+
+    public function settle() {
+        if late.moving { late.put(root.place); }
+    }
+
+    late := Glide {
+        upright: true;
+        span: root.view;
+        limit: root.furthest;
+
+        changed offset => { if self.moving || self.place == self.offset { root.place = self.offset; } }
+    }
+
+    @children
+}

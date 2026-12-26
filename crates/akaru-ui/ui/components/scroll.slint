@@ -87,6 +87,7 @@ export component ScrollView {
     in property <length> bar-bottom;
     out property <length> visible-width: surface.width;
     out property <length> visible-height: surface.height;
+    out property <bool> touched: surface.touched;
     in-out property <length> content-width <=> surface.content-width;
     in-out property <length> content-height <=> surface.content-height;
     in-out property <length> content-x <=> surface.content-x;

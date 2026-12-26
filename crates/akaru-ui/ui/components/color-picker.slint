@@ -3,6 +3,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Form } from "../form.slint";
 import { Button, ButtonIntent, ButtonRing } from "buttons.slint";
+import { Finger } from "finger.slint";
 
 component Knob inherits Rectangle {
     in property <color> fill;
@@ -138,6 +139,7 @@ export component ColorPicker inherits Rectangle {
                     mouse-cursor: crosshair;
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down {
+                            Finger.spend();
                             root.saturation = clamp(self.mouse-x / self.width, 0, 1);
                             root.value = 1 - clamp(self.mouse-y / self.height, 0, 1);
                         }

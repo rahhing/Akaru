@@ -435,13 +435,14 @@ export component MyListsPage inherits Rectangle {
         height: parent.height - self.y;
         bottom-inset: ShellLayout.bottom-overlay;
         content-width: self.width;
+        content-height: max(self.visible-height, body.min-height);
         content-y <=> MyListsData.scroll;
         changed content-y => {
             if HoverCard.owner == 1 { HoverCard.open = false; }
             MyListsData.menu-open = false;
         }
 
-        PageBody {
+        body := PageBody {
             width: scroll.width;
 
             top := VerticalLayout {

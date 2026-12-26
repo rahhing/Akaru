@@ -480,9 +480,10 @@ export component StatsPage inherits Rectangle {
         y: ShellLayout.page-top;
         height: parent.height - self.y;
         content-width: self.width;
+        content-height: max(self.visible-height, body.min-height);
         bottom-inset: ShellLayout.bottom-overlay;
 
-        PageBody {
+        body := PageBody {
             width: parent.width;
 
             heading := PageHeading {
