@@ -462,6 +462,16 @@ fn every_look_plays(upright: PhysicalSize, laid: PhysicalSize) {
     live.was_understood_by(Service::Jellyfin);
 }
 
+fn no_button_covers(live: &Live, message: &str) {
+    let words = live.placed_named(message).unwrap();
+
+    for name in ["Play", "Pause", "Back 10 seconds", "Forward 10 seconds"] {
+        if let Some(button) = live.placed_named(name) {
+            assert!(!button.intersects(&words), "{name}");
+        }
+    }
+}
+
 fn goes_on_after_it_broke_off(
     size: PhysicalSize,
     name: &str,
@@ -481,7 +491,9 @@ fn goes_on_after_it_broke_off(
     live.until("the note that the film is fetched again", || {
         video.get_status() == "Reconnecting…"
     });
+    show_controls(&live);
     live.take("live", &format!("{name}-reconnecting"));
+    no_button_covers(&live, "Reconnecting…");
     live.until("the reason", || failure.get_visible());
     live.wait(Duration::from_millis(700));
     live.take("live", &format!("{name}-reason"));

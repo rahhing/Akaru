@@ -246,6 +246,18 @@ final class WatchTests: StageTest {
     XCTAssertEqual(state()?.title, "")
   }
 
+  private func checkThatNoButtonCovers(_ message: String, line: UInt = #line) {
+    guard let words = shown(message).first?.frame else {
+      return XCTFail("\(message) is out of sight", line: line)
+    }
+
+    for sign in ["Play", "Pause", "Back 10 seconds", "Forward 10 seconds"] {
+      for button in shown(sign) {
+        XCTAssertFalse(button.frame.intersects(words), "\(sign) covers \(message)", line: line)
+      }
+    }
+  }
+
   func testAFilmThatBreaksOffGoesOnWhereItWas() {
     breakOff(by: "close/jellyfin", until: "open/jellyfin", saying: "The server didn’t send the film")
   }
@@ -265,6 +277,8 @@ final class WatchTests: StageTest {
     tellStage(leaving)
     seek(to: place)
     wait(for: "Reconnecting…", seconds: 60)
+    showControls()
+    checkThatNoButtonCovers("Reconnecting…")
     keep("film reconnecting")
     wait(for: question, seconds: 40)
     rest(0.7)

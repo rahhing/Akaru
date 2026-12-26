@@ -644,6 +644,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <bool> seen: Motion.seen;
     property <bool> sheeted: controls.mounted;
     property <bool> centred: root.upright ? root.spacious || !VideoData.pip-active : (VideoData.style != PlayerStyle.big-type && VideoData.up-next == "" && !VideoData.episodes-open && VideoData.menu == VideoMenuKind.none);
+    property <float> aside: root.controlled && root.centred ? 1 : 0;
     property <bool> flanked: root.centred && (VideoData.can-seek || (root.upright && VideoData.live));
     property <float> dim: root.upright ? (PlayerStage.liquid ? max(veil.amount * PlayerStage.dim, notice.presence) : 0) : !PlayerStage.clear ? 0 : max(
         VideoData.style == PlayerStyle.big-type ? 0 : veil.amount * PlayerStage.dim,
@@ -673,7 +674,7 @@ export component PhonePlayerPage inherits Rectangle {
 
     changed seen => { PlayerTouch.hold-light(root.seen); }
 
-    animate action-end, shape { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate action-end, shape, aside { duration: Motion.base; easing: Tokens.ease-calm; }
 
     pure function glass(there: bool, piece: GlassPiece) -> VideoFrostRect {
         return there ? PlayerStage.shown(piece) : {};
@@ -767,7 +768,13 @@ export component PhonePlayerPage inherits Rectangle {
             quiet: Form.phone && !root.upright && VideoData.up-next != "";
         }
 
-        status := StatusHint { room: parent.width - 32px; }
+        status := StatusHint {
+            y: (parent.height - self.height) / 2 + root.aside * (root.spacious ? 72px : 51px);
+            height: root.spacious ? 44px : 28px;
+            side: root.spacious ? 20px : 14px;
+            letters: root.spacious ? 15px : 13px;
+            room: parent.width - 32px;
+        }
         PauseFlash { }
         JumpRipple { x: parent.width * 0.2 - self.width / 2; }
         JumpRipple { forward: true; x: parent.width * 0.8 - self.width / 2; }
