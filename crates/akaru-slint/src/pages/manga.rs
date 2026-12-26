@@ -1645,25 +1645,9 @@ impl MangaController {
         );
     }
 
-    fn paint_spotlight(&self) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let data = ui.global::<MangaData>();
-        let Some(index) = self.featured.get() else {
-            data.set_feature(Feature::default());
-            return;
-        };
-        let rows = self.covers.borrow();
-
-        let Some((row, cover_url)) = rows
-            .iter()
-            .find(|(row, _)| !row.heading && row.index == index)
-        else {
-            return;
-        };
+    fn slide(&self, row: &MangaRow, cover_url: &str) -> Slide {
         let items = self.items.borrow();
-        let id = match items.get(index as usize) {
+        let id = match items.get(row.index as usize) {
             Some(Item::Title(id)) => Some(*id),
             _ => None,
         };
@@ -1718,13 +1702,50 @@ impl MangaController {
             }
         }
 
+        if banner.size().width <= banner.size().height {
+            banner = Image::default();
+        }
+
+        Slide {
+            id: row.index,
+            title: name.into(),
+            episodes: detail.into(),
+            synopsis: description.into(),
+            cover,
+            banner,
+            ..Default::default()
+        }
+    }
+
+    fn paint_spotlight(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+        let Some(index) = self.featured.get() else {
+            data.set_feature(Feature::default());
+            return;
+        };
+        let rows = self.covers.borrow();
+        let found = |index: i32| {
+            rows.iter()
+                .find(|(row, _)| !row.heading && row.index == index)
+        };
+
+        let Some((row, cover_url)) = found(index) else {
+            return;
+        };
+
+        let item = self.slide(row, cover_url);
+        let banner = item.banner.clone();
+
         let hover = ui.global::<HoverCard>();
         let mut poster = hover.get_poster();
 
         if hover.get_open()
             && hover.get_owner() == 2
             && poster.id == index
-            && banner.size().width > banner.size().height
+            && banner.size().width > 0
         {
             poster.banner = banner.clone();
             poster.has_banner = true;
@@ -1740,44 +1761,23 @@ impl MangaController {
 
         let neighbor = |step: usize| {
             if count < 2 {
-                return Image::default();
+                return Slide::default();
             }
-
-            let (id, target) = choices[(at + step) % count];
-
-            if let Some(title) = cached
-                .get(&id)
-                .or_else(|| trending.iter().find(|item| item.id == id))
-            {
-                let image = self.ctx.cards.artwork.image(&title.banner, Kind::Banner);
-
-                if image.size().width > image.size().height {
-                    return image;
-                }
-            }
-            rows.iter()
-                .find(|(row, _)| !row.heading && row.index == target)
-                .map(|(row, _)| row.cover.clone())
+            found(choices[(at + step) % count].1)
+                .map(|(row, cover_url)| self.slide(row, cover_url))
                 .unwrap_or_default()
         };
+        let before = neighbor(count.saturating_sub(1));
+        let after = neighbor(1);
 
-        if banner.size().width <= banner.size().height {
-            banner = Image::default();
-        }
         data.set_feature(Feature {
-            item: Slide {
-                id: index,
-                title: name.into(),
-                episodes: detail.into(),
-                synopsis: description.into(),
-                cover,
-                banner: banner.clone(),
-                ..Default::default()
-            },
+            item,
             action: row.action.clone(),
             banner,
-            previous: neighbor(count.saturating_sub(1)),
-            next: neighbor(1),
+            previous: reading::artwork(&before),
+            next: reading::artwork(&after),
+            before,
+            after,
             reading: true,
             section: ui.global::<Ids>().get_manga(),
             index: at as i32,

@@ -101,7 +101,11 @@ impl Asked {
     }
 
     pub(crate) fn slow_part_of(&self, bytes: &Bytes, line: &Arc<Line>) -> Answer {
-        self.sent(bytes, |part| Body::from_stream(trickle(part, line.clone())))
+        let piece = bytes.len().div_ceil(PIECES);
+
+        self.sent(bytes, |part| {
+            Body::from_stream(trickle(part, piece, line.clone()))
+        })
     }
 
     fn sent(&self, bytes: &Bytes, send: impl FnOnce(Bytes) -> Body) -> Answer {
@@ -175,9 +179,11 @@ impl Line {
     }
 }
 
-fn trickle(bytes: Bytes, line: Arc<Line>) -> impl Stream<Item = Result<Bytes, std::io::Error>> {
-    let size = bytes.len().div_ceil(PIECES);
-
+fn trickle(
+    bytes: Bytes,
+    size: usize,
+    line: Arc<Line>,
+) -> impl Stream<Item = Result<Bytes, std::io::Error>> {
     stream::unfold((bytes, line), move |(mut rest, line)| async move {
         if rest.is_empty() {
             return None;

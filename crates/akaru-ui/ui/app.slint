@@ -18,6 +18,7 @@ export { Form, SafeEdges }
 import { Deed } from "phone/deed.slint";
 import { Motion } from "components/motion.slint";
 import { Popout, Presence } from "components/overlay.slint";
+import { FingerScope } from "components/finger.slint";
 import { SelectMenu, SelectPopup } from "components/field.slint";
 export { SelectMenu }
 import { Navigation, NavState } from "navigation/model.slint";
@@ -436,7 +437,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    keys := FocusScope {
+    keys := FingerScope {
         visible: !root.gives-way;
         property <bool> trapped: profile-menu.open || editor.open || token.open || (root.page == PageKind.match-inbox && (MatchInboxData.manage-roots || InboxPreview.changes.length > 0)) || (root.page == PageKind.profiles && ProfilesData.unlocking >= 0) || (root.page == PageKind.settings && SettingsData.license != "") || request.open
             || plex.open || link.open || chat.open || title-menu.open || list-menu.open

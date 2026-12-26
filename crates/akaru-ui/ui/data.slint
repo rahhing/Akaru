@@ -40,6 +40,7 @@ export struct Slide {
     cover: image,
     banner: image,
     has-banner: bool,
+    note: string,
 }
 
 export struct Feature {
@@ -47,8 +48,8 @@ export struct Feature {
     banner: image,
     previous: image,
     next: image,
-    previous-cover: image,
-    next-cover: image,
+    before: Slide,
+    after: Slide,
     action: string,
     note: string,
     count: int,

@@ -15,7 +15,7 @@ use slint::{
     Color, ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, Rgba8Pixel,
     SharedPixelBuffer, VecModel,
     platform::{
-        WindowEvent,
+        Key, WindowEvent,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
     private_unstable_api::re_exports::SlintContext,
@@ -2832,6 +2832,24 @@ pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintC
     put_in_hand(&pump, &ui);
 
     (pump, ui, context)
+}
+
+#[derive(Clone, Copy)]
+enum HistoryStep {
+    Back,
+    Forward,
+}
+
+fn walk_history(ui: &AppWindow, step: HistoryStep) -> bool {
+    let on_a_mac = cfg!(target_os = "macos");
+    let key: slint::SharedString = match (step, on_a_mac) {
+        (HistoryStep::Back, true) => "[".into(),
+        (HistoryStep::Back, false) => Key::LeftArrow.into(),
+        (HistoryStep::Forward, true) => "]".into(),
+        (HistoryStep::Forward, false) => Key::RightArrow.into(),
+    };
+
+    ui.invoke_key(key, false, false, on_a_mac, !on_a_mac, false)
 }
 
 #[test]

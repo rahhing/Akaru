@@ -92,15 +92,18 @@ pub(super) fn episodes() -> Vec<Episode> {
 pub(super) fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
     let home = ui.global::<HomeData>();
     let spotlight = ui.global::<BackdropSpotlightData>();
-    let near = |step: usize| slides[(index + step) % slides.len()].banner.clone();
+    let near = |step: usize| slides[(index + step) % slides.len()].clone();
 
     home.set_play_label(["Resume S1 E4", "Play", "Resume episode 9"][index % 3].into());
     home.set_banner(slides[index].banner.clone());
     spotlight.set_count(slides.len() as i32);
     spotlight.set_index(index as i32);
+
     if slides.len() > 1 {
-        home.set_previous_banner(near(slides.len() - 1));
-        home.set_next_banner(near(1));
+        home.set_previous_banner(near(slides.len() - 1).banner);
+        home.set_next_banner(near(1).banner);
+        home.set_before(near(slides.len() - 1));
+        home.set_after(near(1));
     }
     spotlight.set_item(slides[index].clone());
 }

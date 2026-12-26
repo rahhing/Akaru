@@ -5,11 +5,12 @@ use akaru_app::{
     reading_status,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId};
-use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString};
 
 use super::{home, notice};
 use crate::{
     AppWindow, Feature, Feed, FocusState, HomeData, HomeRail, Notice, NovelsData, ReadingStory,
+    Slide,
     focus::{self, PageFocus},
     keys::Pressed,
     styles::{self, DayRows, Shelf, ShelfState, Stops},
@@ -55,6 +56,14 @@ pub(super) fn failure(subject: &str, error: &ReadingError) -> Notice {
 
 pub(super) fn story(html: &str) -> SharedString {
     text::one_paragraph(&text::strip_markup(html)).into()
+}
+
+pub(super) fn artwork(slide: &Slide) -> Image {
+    if slide.banner.size().width > 0 {
+        slide.banner.clone()
+    } else {
+        slide.cover.clone()
+    }
 }
 
 pub(super) fn follow_story(ui: &AppWindow, measured: impl Fn() + 'static) {

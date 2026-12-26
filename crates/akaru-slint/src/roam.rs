@@ -129,13 +129,24 @@ fn is_switched_off(item: &ItemRc) -> bool {
         .is_some_and(|scope| !scope.as_pin_ref().enabled())
 }
 
+pub(crate) fn stops_presses(item: &ItemRc) -> bool {
+    item.downcast::<TouchArea>().is_some_and(|touch| {
+        let touch = touch.as_pin_ref();
+
+        let only_listens = touch.pointer_event.has_handler()
+            && !touch.clicked.has_handler()
+            && !touch.moved.has_handler()
+            && !touch.scroll_event.has_handler();
+
+        touch.enabled() && !only_listens
+    })
+}
+
 fn covers_the_window(item: &ItemRc, window: Rect) -> bool {
     let rect = window_rect(item);
 
     rect.width * rect.height >= window.width * window.height * COVERS_THE_WINDOW
-        && item
-            .downcast::<TouchArea>()
-            .is_some_and(|touch| touch.as_pin_ref().enabled())
+        && stops_presses(item)
 }
 
 fn root(ui: &AppWindow) -> Option<ItemRc> {

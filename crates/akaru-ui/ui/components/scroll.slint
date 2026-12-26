@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { FingerSurface } from "finger.slint";
 import { Motion } from "motion.slint";
 import { Form } from "../form.slint";
 import { FieldFocus } from "../state.slint";
@@ -99,7 +100,7 @@ export component ScrollView {
     preferred-width: 100%;
     preferred-height: 100%;
 
-    surface := Flickable {
+    surface := FingerSurface {
         mouse-drag-pan-enabled: root.mouse-drag-pan-enabled;
         width: parent.width;
         height: parent.height;

@@ -1,6 +1,7 @@
 import { FocusRing, Icon } from "../components/basics.slint";
 import { RailTouch } from "../components/carousel.slint";
 import { Controls } from "../components/controls.slint";
+import { Finger } from "../components/finger.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { FillPicture, PictureWords, WordsAt } from "../components/picture.slint";
@@ -170,6 +171,8 @@ export component WordTabs inherits Rectangle {
         content-height: self.height;
         interactive: row.preferred-width > root.width;
 
+        flicked => { Finger.follows-a-strip(); }
+
         animate content-x { duration: glide.running ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
         row := HorizontalLayout {
@@ -276,8 +279,10 @@ export component TitleTouch inherits RailTouch {
     in property <int> owner;
     in property <int> title-id;
     in property <string> title;
+    callback felt(PointerEvent, length, length);
 
     input(event, x, y) => {
+        root.felt(event, x, y);
         if event.kind == PointerEventKind.down && event.button == PointerEventButton.right && TitleMenu.quick-enabled {
             TitleMenu.quick(root.owner, root.title-id, root.title, x, y);
         }

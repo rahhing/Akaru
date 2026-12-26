@@ -9,8 +9,9 @@ destination="generic/platform=iOS"
 app="$products/Debug-iphoneos/Akaru.app"
 
 connected_device() {
-    xcrun devicectl list devices --quiet --hide-default-columns --hide-headers \
-        --columns Identifier --filter "State BEGINSWITH 'connected'" | awk 'NF { print $1; exit }'
+    xcrun devicectl list devices --hide-default-columns --hide-headers --columns Identifier \
+        --filter "State BEGINSWITH 'connected' AND hardwareProperties.reality = 'physical'" \
+        2>/dev/null | awk 'NF { print $1; exit }'
 }
 
 if [[ -z "${AKARU_TEAM:-}" ]]; then

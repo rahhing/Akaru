@@ -8,6 +8,7 @@ import { StreamingData } from "../streaming.slint";
 import { WatchOrderData } from "../watch-order.slint";
 import { FocusRing } from "../components/basics.slint";
 import { Button } from "../components/buttons.slint";
+import { FingerPage } from "../components/finger.slint";
 import { ScrollGlide } from "../components/glide.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
@@ -190,7 +191,7 @@ export component TitleForm inherits Rectangle {
         moved(place) => { page.content-y = place; }
     }
 
-    page := Flickable {
+    page := FingerPage {
         width: root.width;
         height: root.height;
         content-y <=> TitleData.scroll;

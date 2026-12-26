@@ -46,8 +46,14 @@ fn the_deck_shows_every_cover_in_its_place_after_each_turn() {
     let spotlight = phone.ui.global::<BackdropSpotlightData>();
 
     home.set_backdrop_enabled(true);
-    home.set_previous_cover(Cover::Previous.picture());
-    home.set_next_cover(Cover::Next.picture());
+    home.set_before(Slide {
+        cover: Cover::Previous.picture(),
+        ..Default::default()
+    });
+    home.set_after(Slide {
+        cover: Cover::Next.picture(),
+        ..Default::default()
+    });
     spotlight.set_item(Slide {
         id: 1,
         title: "Glass Harbor".into(),

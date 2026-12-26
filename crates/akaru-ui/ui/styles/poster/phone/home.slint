@@ -3,7 +3,7 @@ import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
-import { FeatureActions, FeaturePicture, FeaturePlace, FeatureSwipe } from "../../../phone/feature.slint";
+import { FeatureActions, FeaturePicture, FeaturePlace, FeatureSwipe, FeatureWords } from "../../../phone/feature.slint";
 import { PhoneHome, PhoneMasthead, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
 
 component CoverStage inherits FeatureSwipe {
@@ -16,7 +16,7 @@ component CoverStage inherits FeatureSwipe {
         feature: root.feature;
         slot: slot;
         clock-bottom: Form.safe.top;
-        words-top: words.y;
+        words-top: root.height - root.words-bottom - (Form.sideways ? 90px : 150px);
         open(id) => { root.open(id); }
     }
 
@@ -24,16 +24,17 @@ component CoverStage inherits FeatureSwipe {
         background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 20%, Theme.background.with-alpha(0) 44%, Theme.background.with-alpha(0.84) 80%, Theme.background 100%);
     }
 
-    words := VerticalLayout {
-        x: Form.margin + root.shift * 0.4;
+    for slot in root.slots: words := FeatureWords {
+        x: Form.margin + root.shift + self.side * root.width;
         y: root.height - root.words-bottom - self.height;
         width: root.width - 2 * Form.margin;
         height: self.preferred-height;
+        feature: root.feature;
+        slot: slot;
         spacing: 8px;
-        opacity: 1 - min(1, abs(root.turned) * 1.8);
 
         Text {
-            text: root.feature.item.title;
+            text: words.item.title;
             color: Theme.ink;
             font-size: Form.roomy ? 50px : 36px;
             font-weight: Tokens.weight-bold;
@@ -44,8 +45,8 @@ component CoverStage inherits FeatureSwipe {
             max-lines: 3;
         }
 
-        if root.line != "": Text {
-            text: root.line;
+        if words.line != "": Text {
+            text: words.line;
             color: Theme.ink.with-alpha(0.72);
             font-size: 15px;
             horizontal-alignment: center;

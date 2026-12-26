@@ -7,6 +7,7 @@ use slint::{
 };
 
 use super::{
+    super::{HistoryStep, walk_history},
     access,
     session::{in_its_own_process, load, offline_session},
     step,
@@ -250,13 +251,7 @@ fn the_back_shortcut_works_while_tab_walks_the_controls() {
     press(&visiting, Key::Tab);
     press(&visiting, Key::Tab);
 
-    let left: SharedString = Key::LeftArrow.into();
-
-    assert!(
-        visiting
-            .ui
-            .invoke_key(left, false, false, false, true, false)
-    );
+    assert!(walk_history(&visiting.ui, HistoryStep::Back));
 
     visiting.wait(Duration::from_secs(1));
 

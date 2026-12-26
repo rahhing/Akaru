@@ -3,6 +3,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { FocusState, Ids } from "../state.slint";
 import { FocusRing } from "basics.slint";
 import { Controls, Glass } from "buttons.slint";
+import { Finger } from "finger.slint";
 import { HeadingForm, Look, TabForm } from "../styles.slint";
 import { Form } from "../form.slint";
 import { ScrollGlide } from "glide.slint";
@@ -175,6 +176,8 @@ export component WordStrip inherits Rectangle {
         interactive: root.overflows;
         mouse-drag-pan-enabled: root.overflows;
 
+        flicked => { Finger.follows-a-strip(); }
+
         Rectangle {
             x: root.reach;
             y: root.rise;
@@ -275,6 +278,8 @@ export component GenreChips inherits Flickable {
     height: Tokens.chip-height + 32px;
     content-width: max(self.width, chips.preferred-width);
     content-height: self.height;
+
+    flicked => { Finger.follows-a-strip(); }
 
     chips := HorizontalLayout {
         width: root.content-width;
