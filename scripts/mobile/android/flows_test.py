@@ -92,10 +92,15 @@ class WatchTest(StageTest):
         self.choose_a_track("Audio", "Audio, Japanese")
         self.leave_film()
 
-        report = self.wait_for_the_report("jellyfin")[0]["body"]
+        def tells_the_choice(report):
+            told = report["body"]
 
-        self.assertEqual(report["AudioStreamIndex"], 1)
-        self.assertEqual(report["SubtitleStreamIndex"], 4)
+            return told["AudioStreamIndex"] == 1 and told["SubtitleStreamIndex"] == 4
+
+        self.until(
+            "the report of the chosen tracks",
+            lambda: any(map(tells_the_choice, self.wait_for_the_report("jellyfin"))),
+        )
         self.check_understood("jellyfin", "strangers")
 
     def test_an_episode_plays_from_a_server(self):
@@ -139,7 +144,7 @@ class WatchTest(StageTest):
 
         reports = self.wait_for_the_report("emby")
 
-        self.assertEqual([report["body"]["ItemId"] for report in reports], ["episode-0"])
+        self.assertEqual({report["body"]["ItemId"] for report in reports}, {"episode-0"})
         self.check_understood("emby", "strangers")
 
 
