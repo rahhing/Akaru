@@ -26,6 +26,11 @@ final class StylesTests: FingerTest {
     rest(1.2)
   }
 
+  private func goToTheTop() {
+    for _ in 0..<5 { drag(from: at(0.5, 0.35), down: 0.5 * screen.height) }
+    rest(0.4)
+  }
+
   private func pressButton(_ name: String) {
     if let button = find(name, { $0.kind == .button }) { at(spot(of: button)).tap() }
   }
@@ -70,6 +75,7 @@ final class StylesTests: FingerTest {
 
     for name in isLaid ? wide : narrow {
       choose(name)
+      goToTheTop()
       keep("home \(name)")
       tell("home \(name)")
       XCTAssertTrue(says("Glass Harbor") || says("Orbit of Ash"), "\(name) shows no title")
@@ -77,8 +83,7 @@ final class StylesTests: FingerTest {
       drag(from: at(0.5, 0.7), down: -0.4 * screen.height)
       rest(0.6)
       keep("home \(name) scrolled")
-      for _ in 0..<2 { drag(from: at(0.5, 0.35), down: 0.5 * screen.height) }
-      rest(0.4)
+      goToTheTop()
     }
   }
 }
