@@ -83,7 +83,7 @@ fn bare_place(live: &Live) -> LogicalPoint {
 pub(super) fn show_controls(live: &Live) {
     let shown = || live.ui.global::<VideoData>().get_controls_visible();
 
-    if live.lies() && !shown() {
+    if !shown() {
         live.press(bare_place(live));
         live.until("the controls", shown);
     }
@@ -452,7 +452,7 @@ fn every_look_plays(upright: PhysicalSize, laid: PhysicalSize) {
             video.get_episode_title() == EPISODES[3] && video.get_progress() > 0.01
         });
         live.turn(upright);
-        live.press_named("Back");
+        press_control(&live, "Back");
         live.until("the title page again", || {
             live.ui.get_page() == PageKind::Title
         });

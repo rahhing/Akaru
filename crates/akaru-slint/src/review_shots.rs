@@ -55,14 +55,14 @@ mod browse;
 mod carousel;
 #[path = "review_shots/clipped_corners.rs"]
 mod clipped_corners;
-#[path = "review_shots/deck.rs"]
-mod deck;
 #[path = "review_shots/download_rings.rs"]
 mod download_rings;
 #[path = "review_shots/episode_playback.rs"]
 mod episode_playback;
 #[path = "review_shots/find.rs"]
 mod find;
+#[path = "review_shots/full_picture.rs"]
+mod full_picture;
 #[path = "review_shots/home_magazine.rs"]
 mod home_magazine;
 #[path = "review_shots/home_mosaic.rs"]
