@@ -292,14 +292,14 @@ class StageTest(FingerTest):
         self.tap(self.screen.width / 2, self.middle_of_film + 50)
         self.rest(0.6)
 
-    def wait_for_film(self, after=0.01):
+    def wait_for_film(self, after=0.01, limit=30):
         def plays():
             if self.is_bare_film:
                 self.touch_the_picture()
 
             return self.progress > after
 
-        self.until("the film", plays, 30)
+        self.until("the film", plays, limit)
 
     @property
     def film_place(self):

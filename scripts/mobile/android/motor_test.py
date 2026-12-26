@@ -87,7 +87,7 @@ class MotorTest(StageTest):
         before = self.moves
 
         self.play(0)
-        self.until("half of the film", lambda: self.progress > 0.5, 60)
+        self.wait_for_film(after=0.5, limit=100)
         self.assertEqual(self.moves, before)
         self.pause()
 
