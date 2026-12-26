@@ -258,6 +258,9 @@ arrow functions, template literals, `Set`, `Map`, `Object.entries`, `eval`).
   35 s each; 5 s for hook interceptors; set per kind), Boa's runtime limits on loop iterations, recursion and stack, result size caps, and
   isolate recycling after a call budget. A runaway script costs one call, not a hung thread.
   Seanime has no execution timeout on provider calls.
+- On Android Boa stores its values as an enum (`jsvalue-enum`). A 64-bit Arm phone marks memory
+  addresses in their top byte, the packed values Boa uses elsewhere have no room for that, and the
+  isolate ends with a panic. An Arm emulator shows it, an Intel one doesn't.
 - Hooks and UI callbacks are real closures held by the isolate. Seanime serializes callbacks to
   source text and recompiles them, which loses closures.
 - Every call returns a trace next to its result: the console lines and each request the

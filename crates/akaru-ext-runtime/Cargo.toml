@@ -27,6 +27,9 @@ tokio = { version = "1.54.1", features = ["rt", "sync", "time"] }
 tracing.workspace = true
 url = "2.5.9"
 
+[target.'cfg(target_os = "android")'.dependencies]
+boa_engine = { version = "0.22.0", default-features = false, features = ["jsvalue-enum"] }
+
 [dev-dependencies]
 akaru-testkit.workspace = true
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
