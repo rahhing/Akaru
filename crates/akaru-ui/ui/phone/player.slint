@@ -604,6 +604,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <length> picture-height: root.upright
         ? round(min(max(root.width / root.shape, min(root.width * 9 / 16, 220px)), root.height * 0.45) / 1px) * 1px : root.height;
     property <bool> spacious: root.picture-height >= 330px;
+    property <length> line-room: root.width >= 600px ? 54px : 46px;
     property <length> pulled: touch.pulled * 0.5;
     property <Point> page: root.absolute-position;
     property <PictureFrame> frame: {
@@ -631,11 +632,11 @@ export component PhonePlayerPage inherits Rectangle {
     property <length> unlock-height: 48px;
     property <length> unlock-foot: max(24px, Form.safe.bottom);
     property <bool> offers-next: VideoData.up-next != "" && !root.menu-open;
-    property <length> action-foot: root.upright ? (root.controlled ? 50px : 12px) : root.foot + (root.controlled ? root.bar : 0px) + 12px;
+    property <length> action-foot: root.upright ? (root.controlled ? root.line-room + 4px : 12px) : root.foot + (root.controlled ? root.bar : 0px) + 12px;
     property <length> action-end: root.picture-top + root.picture-height - root.action-foot;
     property <length> covered: VideoData.small-window ? 0px : max(
-        !root.controlled ? 0px : root.upright ? 46px : root.foot + root.bar-and-title,
-        root.skippable ? root.action-foot + root.button-height : 0px,
+        !root.controlled ? 0px : root.upright ? root.line-room : root.foot + root.bar-and-title,
+        root.skippable && !(root.upright && root.controlled) ? root.action-foot + root.button-height : 0px,
         root.offers-next && !root.upright ? root.action-foot + root.offer-height : 0px,
         PlayerTouch.locked && PlayerTouch.offers-to-unlock ? root.unlock-foot + root.unlock-height : 0px);
     property <float> lifted: root.covered / max(1px, root.picture-height);

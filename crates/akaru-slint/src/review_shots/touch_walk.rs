@@ -2562,7 +2562,15 @@ fn subtitles_make_room(size: PhysicalSize, upright: PhysicalSize) {
 
         assert!(place.picture.get().contains(skip.center()));
 
-        place.stands_above(skip.min_y(), "the button that skips");
+        if visible {
+            let button = walk.named("Pause").or_else(|| walk.named("Play")).unwrap();
+
+            place.stands_above(line.min_y(), "the line of an upright film");
+
+            assert!(place.end() - LINE >= button.max_y());
+        } else {
+            place.stands_above(skip.min_y(), "the button that skips");
+        }
     }
 
     let lifted = place.lifted.get();
