@@ -419,7 +419,8 @@ What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares
 - **Away**: Akaru Link closes its connection unless a party runs, the watch over the library folders
   rests, looking for new episodes, refreshing AniList and trying to reach a server again wait, and a
   paused film gives back its decoder, its stream and its preview pictures after a minute
-  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. An episode
+  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it; Link also
+  stays while a computer reads aloud. An episode
   that ends after Akaru was left waits: the next one doesn't begin where nobody sees it. On return
   Link connects again and folders and servers are looked at once. Music, Read Aloud, a party and what
   downloads go on.
@@ -578,6 +579,10 @@ voice that can read it, unless somebody picks one for that language too.
   (`tts/haste.rs`: `QOS_CLASS_UTILITY` on iOS, a nice value of 10 on Android), so it may use its
   small cores. Akaru never loads it before somebody opens the buttons of Read Aloud, and while the
   phone saves power not before Play is pressed.
+- A paired computer with Akaru Host turned on reads for a phone with the voices it has (part 2.10).
+  The phone then computes nothing. It fetches a minute of sound in one go, about 3 MB, and asks for
+  more when twenty seconds are left. The connection stays open in between, and iroh sends a small
+  packet over it every five seconds, so the radio doesn't rest completely.
 - To switch the voices of one system off, remove its `offer_voices`. The phone then has Kokoro and
   the two Qwen models, as before.
 
@@ -948,7 +953,8 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_browse` | turns the seasons of a series of Jellyfin and of Plex, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
 | `touch_find` | finds a film as the best match and among everything in the library, opens the filters, and hides spoilers |
 | `touch_ask` | asks Seerr for a season |
-| `touch_pair` | pairs with a computer over Akaru Link, plays from its library, joins its watch party and answers in the chat |
+| `touch_pair` | pairs with a computer over Akaru Link, plays from its library, joins its watch party and answers in the chat, and sends it Pause and Play |
+| `touch_host` | chooses the voice of a paired computer, reads a book with it, and reads on with a voice of the device when the computer is gone |
 | `touch_guard` | opens a profile with its PIN |
 | `touch_rest` | leaves a paused film until it is let go and finds it again at its place, also when it is left twice, comes back sooner and finds it untouched, leaves at the end of an episode and finds the next one only after coming back, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
 | `touch_float` | puts a film into the small window and reads on the page behind it where the film is, upright and turned. The window in it is made up |

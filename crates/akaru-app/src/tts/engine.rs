@@ -32,7 +32,7 @@ pub(super) type Load<'a> = dyn Fn(&'static ModelSpec, &Path, Accelerator) -> Res
     + 'a;
 
 impl Engine {
-    #[cfg(feature = "stand-in")]
+    #[cfg(any(test, feature = "stand-in"))]
     pub(crate) fn around(synthesizer: Box<dyn Synthesizer>) -> Result<Self, TtsServiceError> {
         Ok(Self {
             synthesizer,
@@ -159,6 +159,7 @@ pub(super) fn synthesize(
 
             Ok(engine.render(wanted.haste, render)?)
         }
+
         result => Ok(result?),
     }
 }
@@ -263,6 +264,7 @@ mod tests {
             },
             |engine| {
                 tries += 1;
+
                 if tries == 1 {
                     return Err(TtsError::graphics_card_lost());
                 }

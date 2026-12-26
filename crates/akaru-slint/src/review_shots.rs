@@ -2731,6 +2731,7 @@ fn review_link(shots: &Shots) {
         enabled: true,
         shared_root: Some(id.clone()),
         companion_remote: true,
+        host: true,
     };
     let roots = [LibraryRoot::new(id, "/Media/Anime")];
 

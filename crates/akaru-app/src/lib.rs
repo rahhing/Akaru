@@ -191,7 +191,7 @@ pub use tracking::{
     TrackingError, TrackingProfile, TrackingSettings,
 };
 pub use tts::{
-    SpeechPlayback, SpeechStream, SpeechWav, TtsAdvanced, TtsDevice, TtsModelView,
+    SpeechPlayback, SpeechStream, SpeechWav, TtsAdvanced, TtsDevice, TtsHost, TtsModelView,
     TtsPronunciations, TtsRuntime, TtsServiceError, TtsSettings,
 };
 pub use units::{count_text, size_text};
@@ -241,7 +241,7 @@ pub struct App {
     reading: reading::Reading,
     lookups: title_metadata::Lookups,
     web_videos: web_video::Cache,
-    tts: tts::ReadAloud,
+    tts: Arc<tts::ReadAloud>,
 }
 
 struct Foundation {
@@ -442,7 +442,7 @@ impl App {
             reading: reading::Reading::new(),
             lookups: title_metadata::Lookups::default(),
             web_videos: web_video::Cache::default(),
-            tts: tts::ReadAloud::default(),
+            tts: Arc::default(),
             device,
             scope,
         }
@@ -640,6 +640,7 @@ impl App {
                 Some((_, tab)) => {
                     AutoDownloaderTab::parse(&tab).ok_or(RouteError::AutoDownloaderTab)?
                 }
+
                 None => AutoDownloaderTab::Rules,
             };
 
@@ -709,6 +710,7 @@ impl App {
     ) -> Result<(), ActionUnavailable> {
         match action {
             MediaAction::OpenTitle { .. } => Ok(()),
+
             MediaAction::MarkWatched { .. } | MediaAction::MarkUnwatched { .. } => {
                 if card.kind == TitleKind::Manga {
                     return Err(ActionUnavailable::UnsupportedTitleKind);
@@ -719,6 +721,7 @@ impl App {
                     .map(|_| ())
                     .ok_or(ActionUnavailable::ProfileRequired)
             }
+
             MediaAction::Play { episode, .. }
                 if matches!(card.key, TitleKey::Server { .. })
                     && !card.playable_sources.is_empty() =>
@@ -730,9 +733,11 @@ impl App {
                     _ => Err(ActionUnavailable::NoSource),
                 }
             }
+
             MediaAction::Play { .. } if card.playable_sources.is_empty() => {
                 Err(ActionUnavailable::NoSource)
             }
+
             MediaAction::Download { .. } => {
                 if !matches!(card.key, TitleKey::Server { .. }) && card.playable_sources.is_empty()
                 {
@@ -744,6 +749,7 @@ impl App {
                     .map(|_| ())
                     .ok_or(ActionUnavailable::ProfileRequired)
             }
+
             MediaAction::Request { key } => {
                 if matches!(card.key, TitleKey::Server { .. }) || !card.playable_sources.is_empty()
                 {
@@ -759,6 +765,7 @@ impl App {
                     _ => Err(ActionUnavailable::RequestsNotConnected),
                 }
             }
+
             _ => Err(ActionUnavailable::ServiceUnavailable),
         }
     }

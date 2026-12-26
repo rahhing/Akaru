@@ -35,6 +35,10 @@
   those who turn on "New episodes" in Settings.
 - Let Read Aloud speak with the voices of the phone, which are ready at once and easy on the
   battery.
+- Added Akaru Host: a computer reads novels aloud for the devices paired with it, with the voices
+  installed there, while Akaru is open on it. It is off until it is turned on in Settings under
+  Akaru Link. When the computer can't be reached, the device reads on with its own voice. This was
+  tested between two copies of Akaru on one computer, not yet with a real phone.
 - Moved the pop-ups and small menus of a phone to the thumb, where a pull downwards closes them.
 - Began the libraries and albums of a phone with their titles, and kept the choices of a search in
   one row.

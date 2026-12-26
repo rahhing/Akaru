@@ -27,6 +27,7 @@ pub struct Power {
     backend: Option<platform::Inhibitor>,
     player: Cell<Option<Mode>>,
     music: Cell<bool>,
+    host: Cell<bool>,
     downloads: Cell<bool>,
     carried: Cell<bool>,
     voices: Cell<bool>,
@@ -39,6 +40,7 @@ impl Power {
             backend: (!offline && !cfg!(test)).then(|| platform::Inhibitor::new(runtime)),
             player: Cell::new(None),
             music: Cell::new(false),
+            host: Cell::new(false),
             downloads: Cell::new(false),
             carried: Cell::new(false),
             voices: Cell::new(false),
@@ -54,6 +56,11 @@ impl Power {
 
     pub fn music(&self, playing: bool) {
         self.music.set(playing);
+        self.sync();
+    }
+
+    pub fn host(&self, reads: bool) {
+        self.host.set(reads);
         self.sync();
     }
 
@@ -78,12 +85,31 @@ impl Power {
         let download = (downloads || self.voices.get()).then_some(Mode::Video);
         let mode = download
             .or(self.player.get())
-            .or_else(|| self.music.get().then_some(Mode::Audio));
+            .or_else(|| (self.music.get() || self.host.get()).then_some(Mode::Audio));
 
         if self.requested.replace(mode) != mode
             && let Some(backend) = &self.backend
         {
             backend.set(mode);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mode, Power};
+
+    #[test]
+    fn a_computer_stays_awake_while_it_reads_for_a_device() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let power = Power::new(runtime.handle(), true);
+
+        power.host(true);
+
+        assert!(power.requested.get() == Some(Mode::Audio));
+
+        power.host(false);
+
+        assert!(power.requested.get().is_none());
     }
 }

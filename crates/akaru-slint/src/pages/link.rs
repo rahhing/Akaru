@@ -174,7 +174,10 @@ impl LinkUi {
     }
 
     fn rests(&self) -> bool {
-        self.ctx.app.device().condition().away && !self.is_needed() && !self.plays_from_a_peer()
+        self.ctx.app.device().condition().away
+            && !self.is_needed()
+            && !self.plays_from_a_peer()
+            && !super::read_aloud::listens_to_a_computer(&self.ctx)
     }
 
     fn plays_from_a_peer(&self) -> bool {
@@ -228,6 +231,7 @@ impl LinkUi {
     fn watch(&self, enabled: bool) {
         if !enabled {
             self.timer.stop();
+            self.ctx.power.host(false);
             return;
         }
 
@@ -468,6 +472,8 @@ impl LinkUi {
         if !self.connected() {
             self.sync();
         }
+
+        self.ctx.power.host(self.ctx.app.reads_for_a_device());
 
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;

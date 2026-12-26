@@ -7,7 +7,7 @@ use super::{
     SettingsHub, button, choice,
     table::{Described, Setting, find, named_width, rows},
 };
-use crate::{AppWindow, SettingRow, SettingsData};
+use crate::{AppWindow, SettingRow, SettingsData, form::BUILT_FOR_TOUCH};
 
 const TRACKERS: &str = "anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login log out password token sync profile account";
 
@@ -64,7 +64,18 @@ const LINK: &[Link] = &[
     .detail("Allow paired devices you approve to play and pause this device.")
     .belongs_to("link.enabled")
     .words("companion remote control phone"),
+    Link::switch(
+        "link.host",
+        "Akaru Host",
+        |link| link.host,
+        |link, on| link.host = on,
+    )
+    .detail("Read novels aloud for your paired devices, with the voices on this computer. Works while Akaru is open here.")
+    .belongs_to("link.enabled")
+    .words("read aloud voices listen novels phone tts speech"),
 ];
+const NO_VOICE_TO_SHARE: &str =
+    "There is no voice on this computer yet. Download one under Reading, Read aloud.";
 
 impl SettingsHub {
     pub(super) fn change_sharing(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
@@ -72,6 +83,7 @@ impl SettingsHub {
             if id == "discord" {
                 self.fold(ui, id, value == "true");
             }
+
             self.set_presence(ui, |preferences| {
                 setting.write(preferences, value);
             });
@@ -139,23 +151,31 @@ impl SettingsHub {
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
         let toggled = id == "link.enabled";
+        let starts_hosting = id == "link.host" && preferences.host;
 
         self.working(ui, true, "");
         self.ctx.spawn(
-            async move { app.set_link_preferences(profile.id, preferences).await },
-            move |result| {
+            async move {
+                let result = app.set_link_preferences(profile.id, preferences).await;
+                let has_no_voice = starts_hosting && !app.has_voices_to_share().await;
+
+                (result, has_no_voice)
+            },
+            move |(result, has_no_voice)| {
                 let Some(hub) = weak.upgrade() else {
                     return;
                 };
                 let Some(ui) = hub.ctx.ui.upgrade() else {
                     return;
                 };
-                let message = result
-                    .err()
-                    .map(|error| error.to_string())
-                    .unwrap_or_default();
+                let message = match result {
+                    Err(error) => error.to_string(),
+                    Ok(()) if has_no_voice => NO_VOICE_TO_SHARE.to_owned(),
+                    Ok(()) => String::new(),
+                };
 
                 hub.working(&ui, false, &message);
+
                 if toggled {
                     let enabled = hub
                         .ctx
@@ -165,6 +185,7 @@ impl SettingsHub {
 
                     hub.fold(&ui, "link.enabled", enabled);
                 }
+
                 hub.render(&ui);
             },
         );
@@ -239,6 +260,10 @@ fn shared_folder_row(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Se
 
 pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Vec<SettingRow> {
     let mut link = rows(LINK, preferences);
+
+    if BUILT_FOR_TOUCH {
+        link.retain(|row| row.id != "link.host");
+    }
 
     if !preferences.enabled {
         link.truncate(1);

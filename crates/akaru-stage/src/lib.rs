@@ -206,6 +206,17 @@ impl Stage {
     }
 
     #[cfg(feature = "link")]
+    pub async fn at_the_computer<T>(
+        &self,
+        work: impl AsyncFnOnce(&akaru_app::App) -> T,
+    ) -> Option<T> {
+        match self.hall.computer.lock().await.as_ref() {
+            Some(computer) => Some(work(&computer.app).await),
+            None => None,
+        }
+    }
+
+    #[cfg(feature = "link")]
     pub async fn invite(&self) -> Option<Result<Invite, PeerError>> {
         self.hall.invite().await
     }

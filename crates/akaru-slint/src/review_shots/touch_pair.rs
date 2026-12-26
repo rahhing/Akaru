@@ -1,4 +1,9 @@
-use akaru_app::{SettingsTab, link::PartySnapshot};
+use std::cell::Cell;
+
+use akaru_app::{
+    SettingsTab,
+    link::{PartySnapshot, RemoteCommand},
+};
 use akaru_stage::words::GREETING;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
@@ -9,7 +14,7 @@ const ALONE: &str = "pair";
 const ANSWER: &str = "Pass the tea";
 const TOGETHER: usize = 2;
 
-fn pair_with_a_computer(live: &Live) {
+pub(super) fn pair_with_a_computer(live: &Live) {
     let data = live.ui.global::<LinkData>();
 
     live.session
@@ -70,6 +75,52 @@ fn plays_from_a_paired_computer(size: PhysicalSize) {
     live.take("live", "link-player");
     press_control(&live, "Back");
     live.until("the page before", || live.ui.get_page() != PageKind::Player);
+}
+
+fn pauses_and_plays_on_a_computer(size: PhysicalSize) {
+    let live = Live::new(size);
+
+    pair_with_a_computer(&live);
+
+    assert!(live.named("Pause").is_none());
+
+    live.session
+        .runtime
+        .block_on(live.stage.at_the_computer(async |computer| {
+            let link = computer.active_link().unwrap();
+
+            link.set_remote_enabled(true);
+            link.set_peer_remote(link.devices()[0].id(), true).unwrap();
+        }))
+        .unwrap();
+
+    for (button, command) in [
+        ("Pause", RemoteCommand::Pause),
+        ("Play", RemoteCommand::Play),
+    ] {
+        let heard = Cell::new(None);
+
+        live.until("the buttons", || live.named(button).is_some());
+        live.wait(super::MOVEMENT);
+        live.take("live", "link-remote");
+        live.press_named(button);
+        live.until("the computer to hear it", || {
+            let request = live
+                .session
+                .runtime
+                .block_on(live.stage.at_the_computer(async |computer| {
+                    computer.active_link().unwrap().next_remote()
+                }))
+                .flatten();
+
+            if let Some(request) = request {
+                heard.set(Some(request.command));
+                request.complete(true);
+            }
+
+            heard.get() == Some(command)
+        });
+    }
 }
 
 fn party(live: &Live) -> PartySnapshot {
@@ -153,6 +204,13 @@ fn a_paired_computer_shares_its_library_with_a_laid_tablet() {
         "a_paired_computer_shares_its_library_with_a_laid_tablet",
     ) {
         plays_from_a_paired_computer(LAID_TABLET);
+    }
+}
+
+#[test]
+fn a_phone_pauses_and_plays_on_a_paired_computer() {
+    if runs_alone(ALONE, "a_phone_pauses_and_plays_on_a_paired_computer") {
+        pauses_and_plays_on_a_computer(PHONE);
     }
 }
 

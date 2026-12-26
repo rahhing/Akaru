@@ -276,6 +276,7 @@ discord.reading |  | Share what I read | Friends see the title and your progress
 link.enabled | Akaru Link | Use Akaru Link | Adds Akaru Link to the menu. | Toggle | true |  | 0 | 0 |  |  |  | pair phone devices share watch together
 link.library |  | Shared folder | Paired devices can browse and play files from this folder. | Choice | false | None | 0 | 0 | None, films | link.enabled |  | share files folder
 link.remote |  | Allow remote control | Allow paired devices you approve to play and pause this device. | Toggle | false |  | 0 | 0 |  | link.enabled |  | companion remote control phone
+link.host |  | Akaru Host | Read novels aloud for your paired devices, with the voices on this computer. Works while Akaru is open here. | Toggle | false |  | 0 | 0 |  | link.enabled |  | read aloud voices listen novels phone tts speech
 link.open |  | Paired devices | See your devices and what they may do. | Button | false |  | 0 | 0 |  | link.enabled | Open Akaru Link | pair phone devices
 
 ## Shortcuts and backup
@@ -638,6 +639,7 @@ discord.reading |  | Share what I read | Friends see the title and your progress
 link.enabled | Akaru Link | Use Akaru Link | Adds Akaru Link to the menu. | Toggle | true |  | 0 | 0 |  |  |  | pair phone devices share watch together
 link.library |  | Shared folder | Paired devices can browse and play files from this folder. | Choice | false | films | 1 | 0 | None, films | link.enabled |  | share files folder
 link.remote |  | Allow remote control | Allow paired devices you approve to play and pause this device. | Toggle | true |  | 0 | 0 |  | link.enabled |  | companion remote control phone
+link.host |  | Akaru Host | Read novels aloud for your paired devices, with the voices on this computer. Works while Akaru is open here. | Toggle | true |  | 0 | 0 |  | link.enabled |  | read aloud voices listen novels phone tts speech
 link.open |  | Paired devices | See your devices and what they may do. | Button | false |  | 0 | 0 |  | link.enabled | Open Akaru Link | pair phone devices
 
 ## Shortcuts and backup

@@ -40,6 +40,8 @@ pub enum LinkError {
     Version(u16),
     #[error("the other device sent something Akaru doesn’t understand")]
     Unexpected,
+    #[error("{name} is too old for this. Update Akaru there")]
+    TooOld { name: String },
     #[error("the other device said no")]
     Refused(#[from] Refusal),
     #[error("this invite doesn’t work. Create a new one")]
@@ -92,4 +94,12 @@ pub enum Refusal {
     ChatLength,
     #[error("the other device is busy. Try again")]
     Busy,
+    #[error("Akaru Host is off on the other device")]
+    HostDisabled,
+    #[error("this voice isn’t on the other device")]
+    VoiceUnavailable,
+    #[error("the other device can’t read a line this long")]
+    Line,
+    #[error("the other device couldn’t read this line")]
+    Speech,
 }

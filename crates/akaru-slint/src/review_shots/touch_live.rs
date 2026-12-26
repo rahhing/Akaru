@@ -44,6 +44,8 @@ mod float;
 mod guard;
 #[path = "touch_hear.rs"]
 mod hear;
+#[path = "touch_host.rs"]
+mod host;
 #[path = "touch_links.rs"]
 mod links;
 #[path = "touch_listen.rs"]

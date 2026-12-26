@@ -571,6 +571,13 @@ link.remote = "abc": nothing; shows false
 link.remote = "101": nothing; shows false
 link.remote = "999": nothing; shows false
 link.remote = "-1": nothing; shows false
+link.host = "true": link.host false → true; shows true; says There is no voice on this computer yet. Download one under Reading, Read aloud.
+link.host = "false": nothing; shows false
+link.host = "": nothing; shows false
+link.host = "abc": nothing; shows false
+link.host = "101": nothing; shows false
+link.host = "999": nothing; shows false
+link.host = "-1": nothing; shows false
 
 # Names kept from earlier versions
 
@@ -1200,6 +1207,13 @@ link.remote = "abc": link.companion_remote true → false; shows false
 link.remote = "101": link.companion_remote true → false; shows false
 link.remote = "999": link.companion_remote true → false; shows false
 link.remote = "-1": link.companion_remote true → false; shows false
+link.host = "true": nothing; shows true; says There is no voice on this computer yet. Download one under Reading, Read aloud.
+link.host = "false": link.host true → false; shows false
+link.host = "": link.host true → false; shows false
+link.host = "abc": link.host true → false; shows false
+link.host = "101": link.host true → false; shows false
+link.host = "999": link.host true → false; shows false
+link.host = "-1": link.host true → false; shows false
 
 # Buttons and pickers
 

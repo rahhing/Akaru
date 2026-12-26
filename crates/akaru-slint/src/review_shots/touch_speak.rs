@@ -22,10 +22,10 @@ const SMALL_PHONE: PhysicalSize = PhysicalSize {
 };
 const RATE: u32 = 22_050;
 const LETTER: usize = 2_000;
-const READ: Duration = Duration::from_millis(900);
+pub(super) const READ: Duration = Duration::from_millis(900);
 
 #[derive(Default)]
-struct MadeUpVoices {
+pub(super) struct MadeUpVoices {
     has_no_engine: bool,
     refusing: &'static [&'static str],
 }

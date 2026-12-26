@@ -8,6 +8,7 @@ pub(crate) mod view;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
+    iter,
     ops::ControlFlow,
     rc::Rc,
     sync::Arc,
@@ -40,6 +41,7 @@ use crate::{
     form::{BUILT_FOR_TOUCH, MACHINE},
     pages::Context,
     presence::ReadingContext,
+    text::{explain, sentence},
 };
 
 const REST_AFTER: Duration = Duration::from_secs(30);
@@ -88,6 +90,7 @@ pub(super) struct State {
     hardware: RefCell<HardwareProfile>,
     downloads: RefCell<BTreeMap<ModelId, Download>>,
     failed: Cell<Option<ModelId>>,
+    told_who_reads: Cell<bool>,
     cursor: Cell<Option<Cursor>>,
     playback: RefCell<Option<Playback>>,
     rest: RefCell<Option<Rest>>,
@@ -104,11 +107,39 @@ pub(super) struct State {
 
 impl State {
     fn active(&self) -> Option<usize> {
-        let wanted = self.settings.borrow().model;
+        let settings = self.settings.borrow();
 
         self.models.borrow().iter().position(|model| {
-            Some(model.spec.id) == wanted && model.state == InstallState::Installed
+            Some(model.spec.id) == settings.model
+                && model.host.as_ref().map(|host| host.id) == settings.host
+                && model.state == InstallState::Installed
         })
+    }
+
+    fn renew_models(&self, models: Vec<TtsModelView>) {
+        let (mut models, chosen) = models
+            .into_iter()
+            .partition::<Vec<_>, _>(|model| model.host.is_none());
+        let computers = self
+            .models
+            .take()
+            .into_iter()
+            .filter(|model| model.host.is_some())
+            .collect::<Vec<_>>();
+
+        models.extend(if computers.is_empty() {
+            chosen
+        } else {
+            computers
+        });
+        self.models.replace(models);
+    }
+
+    fn put_the_computers(&self, computers: Vec<TtsModelView>) {
+        let mut models = self.models.borrow_mut();
+
+        models.retain(|model| model.host.is_none());
+        models.extend(computers);
     }
 
     fn voice_of(&self, model: &TtsModelView, language: Option<&str>) -> Option<usize> {
@@ -139,12 +170,33 @@ impl State {
             .unwrap_or_default()
     }
 
+    fn voices_of_the_device(&self) -> Vec<String> {
+        let models = self.models.borrow();
+        let language = self.language.borrow();
+        let tried = self.tried.borrow();
+        let Some(device) = models.iter().find(|model| model.is_of_device()) else {
+            return Vec::new();
+        };
+
+        akaru_tts::choose(&device.voices, "", language.as_deref(), &tried)
+            .map(|index| &device.voices[index].id)
+            .into_iter()
+            .flat_map(|voice| {
+                iter::once(voice.clone()).chain(akaru_tts::stand_ins(&device.voices, voice, &tried))
+            })
+            .collect()
+    }
+
     fn language_of_the_reader(&self, data: &TtsData<'_>) -> Option<String> {
         self.language.borrow().clone().filter(|_| data.get_reader())
     }
 
     fn speaks_through_the_device(&self) -> bool {
         self.settings.borrow().model == Some(ModelId::Device)
+    }
+
+    fn speaks_through_a_computer(&self) -> bool {
+        self.settings.borrow().host.is_some()
     }
 
     fn take_the_voices_of_the_device(&self) -> bool {
@@ -162,6 +214,7 @@ impl State {
 
         settings.model = Some(ModelId::Device);
         settings.voice.clear();
+        settings.host = None;
         true
     }
 }
@@ -336,6 +389,7 @@ pub(super) fn open_novel(ctx: &Rc<Context>, ui: &AppWindow, novel: &str) {
 
     state.novel.replace(Some(novel.to_owned()));
     show_corrections(state, &ui.global::<TtsData>());
+
     if state.listened.get() && *state.owner.borrow() == profile && is_light_work {
         warm(ctx, ui);
     }
@@ -370,7 +424,10 @@ fn warm(ctx: &Rc<Context>, ui: &AppWindow) {
             data.set_runtime(
                 runtime
                     .ok()
-                    .filter(|_| !ctx.read_aloud.speaks_through_the_device())
+                    .filter(|_| {
+                        !ctx.read_aloud.speaks_through_the_device()
+                            && !ctx.read_aloud.speaks_through_a_computer()
+                    })
                     .map_or("", |runtime| view::runtime(&runtime))
                     .into(),
             );
@@ -400,15 +457,21 @@ fn render(state: &State, data: &TtsData<'_>) {
             };
             let mut row = view::model_row(model, &state.hardware.borrow(), shown);
 
+            if model.host.is_some() {
+                return row;
+            }
+
             if on_a_phone && !model.is_of_device() {
                 view::warn_of_the_battery(&mut row, model);
             }
+
             if index == recommended {
                 row.fit = slint::format!("Recommended for this {MACHINE}");
             }
 
             if let Some(download) = downloads.get(&model.spec.id) {
                 view::progress(&mut row, download.done, download.total, true);
+
                 if download.cancelling {
                     row.status = "Cancelling…".into();
                 }
@@ -493,6 +556,7 @@ where
         let success = work(app, profile).await.is_ok();
 
         result.send_replace(Some(success));
+
         if !success {
             let _notice = weak.upgrade_in_event_loop(|ui| {
                 ui.global::<TtsData>()
@@ -525,6 +589,7 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
         ctx.toast("Choose a profile first, then start Read aloud.");
         return;
     }
+
     if *state.owner.borrow() != profile
         || state
             .writing
@@ -541,11 +606,18 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
             return;
         };
 
+        if *state.owner.borrow() != profile {
+            state.models.take();
+        }
+
         state.settings.replace(settings);
         state.pronunciations.replace(pronunciations);
         state.owner.replace(profile);
         state.writing.take();
     }
+
+    state.told_who_reads.set(false);
+    ctx.app.ask_tts_host_again();
     data.set_reader(reader);
     data.set_message("".into());
     data.set_advanced(false);
@@ -560,6 +632,7 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
     let language = state.language_of_the_reader(&data);
 
     state.opening.set(generation);
+
     if BUILT_FOR_TOUCH {
         say_when_it_takes_long(ctx);
     }
@@ -581,23 +654,27 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
             if generation != state.opening.get() {
                 return;
             }
+
             state.slow.stop();
 
             let data = ui.global::<TtsData>();
 
             state.hardware.replace(hardware);
-            state.models.replace(models);
+            state.renew_models(models);
 
             let is_the_first_time = state.take_the_voices_of_the_device();
 
             render(state, &data);
+
             if is_the_first_time {
                 save(&ctx, &ui);
             }
+
             data.set_selected(match data.get_active() {
                 active if active >= 0 => active,
                 _ => view::recommended(&state.models.borrow()) as i32,
             });
+
             if !reader {
                 data.set_panel(TtsPanel::Settings);
             } else if data.get_active() < 0 || !data.get_model().issue.is_empty() {
@@ -610,16 +687,45 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
                     .invoke_action("narrate".into());
             } else {
                 let is_worth_the_power = state.speaks_through_the_device()
+                    || state.speaks_through_a_computer()
                     || !ctx.app.device().condition().spares_power();
 
                 state.listened.set(true);
                 data.set_controls(true);
+
                 if is_worth_the_power {
                     warm(&ctx, &ui);
                 }
             }
+
+            show_the_computers(&ctx, generation);
         },
     );
+}
+
+fn show_the_computers(ctx: &Rc<Context>, generation: u64) {
+    let app = ctx.app.clone();
+    let weak = Rc::downgrade(ctx);
+
+    ctx.spawn(async move { app.tts_hosts().await }, move |computers| {
+        let Some(ctx) = weak.upgrade() else { return };
+        let Some(ui) = ctx.ui.upgrade() else { return };
+        let state = &ctx.read_aloud;
+
+        if generation != state.opening.get() {
+            return;
+        }
+
+        state.put_the_computers(computers);
+
+        let lost_its_computer = state.take_the_voices_of_the_device();
+
+        render(state, &ui.global::<TtsData>());
+
+        if lost_its_computer {
+            save(&ctx, &ui);
+        }
+    });
 }
 
 fn choose_voice(ctx: &Rc<Context>, ui: &AppWindow, model: i32, index: i32) {
@@ -627,6 +733,7 @@ fn choose_voice(ctx: &Rc<Context>, ui: &AppWindow, model: i32, index: i32) {
     let data = ui.global::<TtsData>();
 
     data.set_selected(model);
+
     if !data.get_model().issue.is_empty() {
         data.set_panel(TtsPanel::Models);
         return;
@@ -648,7 +755,10 @@ fn choose_voice(ctx: &Rc<Context>, ui: &AppWindow, model: i32, index: i32) {
 
     settings.model = Some(view.spec.id);
     settings.voice = voice.id.clone();
+    settings.host = view.host.as_ref().map(|host| host.id);
     drop(settings);
+    state.told_who_reads.set(false);
+    ctx.app.ask_tts_host_again();
     save(ctx, ui);
     state.listened.set(true);
     warm(ctx, ui);
@@ -662,8 +772,10 @@ fn change(settings: &mut TtsSettings, command: &str, step: i32, threads: u32) {
         "speed" => {
             settings.speed = ((settings.speed * 10.).round() + step as f32).clamp(5., 20.) / 10.
         }
+
         "follow" => settings.follow_text = !settings.follow_text,
         "highlight" => settings.highlight = !settings.highlight,
+
         "device" => {
             let devices = [
                 TtsDevice::Automatic,
@@ -677,6 +789,7 @@ fn change(settings: &mut TtsSettings, command: &str, step: i32, threads: u32) {
 
             advanced.device = devices[(index as i32 + step).rem_euclid(3) as usize];
         }
+
         "threads" => {
             let count = advanced
                 .threads
@@ -686,12 +799,15 @@ fn change(settings: &mut TtsSettings, command: &str, step: i32, threads: u32) {
 
             advanced.threads = (count > 0).then_some(count);
         }
+
         "sentence" => advanced.sentence_pause_ms = adjust(advanced.sentence_pause_ms),
         "paragraph" => advanced.paragraph_pause_ms = adjust(advanced.paragraph_pause_ms),
+
         "ahead" => {
             advanced.lookahead_sentences =
                 (i32::from(advanced.lookahead_sentences) + step).clamp(1, 8) as u8
         }
+
         _ => {}
     }
 }
@@ -704,28 +820,35 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
     match command {
         "open" | "manage" | "continue" => open(ctx, ui, command),
         "stop" => leave(ctx),
+
         "close" | "start" => {
             if data.get_preview() >= 0 {
                 stop(state, &data);
             }
+
             data.set_panel(TtsPanel::Closed);
+
             if data.get_reader() && data.get_ready() {
                 data.set_controls(true);
             }
+
             if command == "start" {
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
             }
         }
+
         "settings" | "models" | "voices" => {
             stop(state, &data);
             data.set_deleting(-1);
             match command {
                 "settings" => data.set_panel(TtsPanel::Settings),
+
                 "models" => {
                     data.set_selected(index.max(0));
                     data.set_panel(TtsPanel::Models);
                 }
+
                 _ if index == data.get_active()
                     && data.get_voice() >= 0
                     && state.speaks_through_the_device() =>
@@ -733,6 +856,7 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                     data.set_selected(index);
                     data.set_panel(TtsPanel::Voices);
                 }
+
                 _ => choose_voice(
                     ctx,
                     ui,
@@ -745,6 +869,7 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 ),
             }
         }
+
         "preview" | "voice" => {
             let stop_preview = data.get_preview() == index;
 
@@ -759,11 +884,14 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 run(ctx, ui, None);
             }
         }
+
         "every-voice" => {
             state.every_voice.set(true);
             render(state, &data);
         }
+
         "download" | "cancel" | "delete" => manage_model(ctx, ui, command, index),
+
         "play" => {
             if let Some(player) = state.playback.borrow().as_ref() {
                 let paused = data.get_playing();
@@ -774,9 +902,11 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 lock_screen::show(ctx, ui);
                 return;
             }
+
             ui.global::<BookReaderData>()
                 .invoke_action("narrate".into());
         }
+
         "skip" => {
             ui.global::<BookReaderData>().invoke_action(
                 if index < 0 {
@@ -787,6 +917,7 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 .into(),
             );
         }
+
         _ => {
             let restart = data.get_playing() && data.get_panel() == TtsPanel::Closed;
 
@@ -798,9 +929,11 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 view::threads_to_give(&state.hardware.borrow()),
             );
             save(ctx, ui);
+
             if matches!(command, "device" | "threads") && data.get_active() >= 0 {
                 warm(ctx, ui);
             }
+
             if restart {
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
@@ -818,7 +951,13 @@ fn waits_for_wifi(ctx: &Context) -> bool {
 fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
     let state = &ctx.read_aloud;
     let data = ui.global::<TtsData>();
-    let Some(view) = state.models.borrow().get(index as usize).cloned() else {
+    let Some(view) = state
+        .models
+        .borrow()
+        .get(index as usize)
+        .filter(|model| model.host.is_none())
+        .cloned()
+    else {
         return;
     };
     let id = view.spec.id;
@@ -832,17 +971,21 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
         if let Some(download) = state.downloads.borrow_mut().get_mut(&id) {
             download.cancelling = true;
         }
+
         app.cancel_tts_download(id);
         render(state, &data);
         return;
     }
+
     if state.downloads.borrow().contains_key(&id) {
         return;
     }
+
     if command == "delete" {
         if data.get_deleting() != index {
             return;
         }
+
         data.set_deleting(-1);
         ctx.spawn(
             async move {
@@ -858,13 +1001,17 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 let state = &ctx.read_aloud;
 
                 state.hardware.replace(hardware);
-                state.models.replace(models);
+                state.renew_models(models);
+
                 if state.failed.get() == Some(id) {
                     state.failed.set(None);
                 }
+
                 if result.is_err() {
                     data.set_message("Couldn’t delete the model. Try again.".into());
-                } else if state.settings.borrow().model == Some(id) {
+                } else if state.settings.borrow().model == Some(id)
+                    && !state.speaks_through_a_computer()
+                {
                     state.settings.borrow_mut().model = None;
                     state.settings.borrow_mut().voice.clear();
                     state.take_the_voices_of_the_device();
@@ -874,11 +1021,13 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                     data.set_controls(false);
                     save(&ctx, &ui);
                 }
+
                 render(state, &data);
             },
         );
         return;
     }
+
     if waits_for_wifi(ctx) {
         data.set_message(
             "You’re not on Wi‑Fi. Try later, or allow downloads over mobile data in Settings, under Streaming and downloads."
@@ -886,6 +1035,7 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
         );
         return;
     }
+
     state.failed.set(None);
 
     let done = match view.state {
@@ -922,6 +1072,7 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
             (download.done, download.total) = *rx.borrow_and_update();
 
             let rows = ui.global::<TtsData>().get_models();
+
             if let Some(mut row) = rows.row_data(index as usize) {
                 view::progress(&mut row, download.done, download.total, true);
                 rows.set_row_data(index as usize, row);
@@ -953,28 +1104,35 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
 
             ctx.power.voices(!state.downloads.borrow().is_empty());
             state.hardware.replace(hardware);
-            state.models.replace(models);
+            state.renew_models(models);
+
             if result.is_err() && !cancelled {
                 state.failed.set(Some(id));
+
                 if data.get_selected() == index {
                     let message = match result {
                         Err(TtsServiceError::Unavailable) => {
                             "This model doesn’t work in this version of Akaru."
                         }
+
                         Err(
                             TtsServiceError::InsufficientSpace { .. }
                             | TtsServiceError::DiskFull(_),
                         ) => "There isn’t enough free space. Free some up, then try again.",
+
                         Err(TtsServiceError::Speech(TtsError::Checksum { .. })) => {
                             "The download was damaged. Try again."
                         }
+
                         _ => "Download failed. Check your connection and try again.",
                     };
 
                     data.set_message(message.into());
                 }
             }
+
             render(state, &data);
+
             if result.is_ok()
                 && opening == state.opening.get()
                 && data.get_selected() == index
@@ -994,6 +1152,7 @@ fn stop(state: &State, data: &TtsData<'_>) {
     data.set_playing(false);
     data.set_preparing(false);
     data.set_preview(-1);
+
     if !data.get_queued() {
         data.set_paragraph(-1);
         data.set_end(0);
@@ -1006,6 +1165,7 @@ pub(super) fn leave(ctx: &Context) {
     state.opening.set(state.opening.get().wrapping_add(1));
     state.slow.stop();
     state.cursor.set(None);
+
     if let Some(ui) = ctx.ui.upgrade() {
         let data = ui.global::<TtsData>();
 
@@ -1017,6 +1177,7 @@ pub(super) fn leave(ctx: &Context) {
         state.novel.take();
         #[cfg(mobile)]
         state.spoken.take();
+
         if BUILT_FOR_TOUCH {
             rest_soon(ctx);
         }
@@ -1181,9 +1342,11 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
         .cloned();
     let source = match (source, &voice) {
         (Some((book, cursor)), _) => Source::Book(book, cursor),
+
         (None, Some(voice)) if state.speaks_through_the_device() => {
             Source::Sample(sample::line_for(&voice.tag))
         }
+
         (None, Some(_)) => Source::Sample(sample::ENGLISH),
         (None, None) => return,
     };
@@ -1193,11 +1356,19 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
         && voice
             .as_ref()
             .is_some_and(|voice| voice.id != settings.voice);
-    let stand_ins = voice
-        .as_ref()
-        .filter(|_| was_chosen_by_akaru)
-        .map(|voice| state.stand_ins(model, voice))
-        .unwrap_or_default();
+    let stand_ins = if state.speaks_through_a_computer() && !preview {
+        state.voices_of_the_device()
+    } else {
+        voice
+            .as_ref()
+            .filter(|_| was_chosen_by_akaru)
+            .map(|voice| state.stand_ins(model, voice))
+            .unwrap_or_default()
+    };
+
+    if preview {
+        ctx.app.ask_tts_host_again();
+    }
 
     if let Some(voice) = voice {
         settings.voice = voice.id;
@@ -1245,11 +1416,14 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
             if ctx.read_aloud.generation.get() != generation {
                 return;
             }
+
             if !preview && let Some(ui) = ctx.ui.upgrade() {
                 #[cfg(mobile)]
                 lock_screen::follow(&ctx, &ui, mark.cursor);
                 ctx.read_aloud.cursor.set(Some(mark.cursor));
                 mark_word(&ui, mark);
+                say_who_reads(&ctx);
+
                 if let Some(chosen) = chosen.take()
                     && ctx.read_aloud.tried.borrow().refused(&chosen)
                 {
@@ -1279,11 +1453,19 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                         .invoke_action("speech-complete".into());
                 }
             }
+
             error => {
+                let away;
                 let message = match error {
+                    Ok(Err(playback::Error::Service(TtsServiceError::Host(error)))) => {
+                        away = explain(&error);
+                        away.as_str()
+                    }
+
                     Ok(Err(playback::Error::Save)) => {
                         "Couldn’t save the listening settings. Try again."
                     }
+
                     Ok(Err(playback::Error::Service(
                         TtsServiceError::Unavailable
                         | TtsServiceError::Speech(TtsError::Unavailable(_)),
@@ -1313,13 +1495,36 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                 if was_chosen_by_akaru {
                     render(state, &data);
                 }
+
                 data.set_message(message.into());
+
                 if !preview {
                     data.set_panel(TtsPanel::Settings);
                 }
             }
         }
     });
+}
+
+fn say_who_reads(ctx: &Context) {
+    let state = &ctx.read_aloud;
+    let trouble = ctx
+        .app
+        .tts_host_trouble()
+        .filter(|_| state.speaks_through_a_computer());
+
+    let was_told = state.told_who_reads.replace(trouble.is_some());
+
+    if let Some(trouble) = trouble.filter(|_| !was_told) {
+        ctx.toast(&format!(
+            "{} This {MACHINE} reads on with its own voice.",
+            sentence(&trouble)
+        ));
+    }
+}
+
+pub(super) fn listens_to_a_computer(ctx: &Context) -> bool {
+    ctx.read_aloud.playback.borrow().is_some() && ctx.read_aloud.speaks_through_a_computer()
 }
 
 fn mark_word(ui: &AppWindow, mark: Mark) {
@@ -1338,6 +1543,7 @@ fn mark_word(ui: &AppWindow, mark: Mark) {
 
     data.set_start(word.start as i32);
     data.set_end(word.end as i32);
+
     if changed && data.get_follow() {
         ui.global::<BookReaderData>()
             .invoke_action("follow-speech".into());
@@ -1346,10 +1552,55 @@ fn mark_word(ui: &AppWindow, mark: Mark) {
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{App, BookFormat, BookItem, BookSource, TtsDevice, TtsSettings};
-    use akaru_tts::ModelId;
+    use akaru_app::{
+        App, BookFormat, BookItem, BookSource, TtsDevice, TtsHost, TtsModelView, TtsSettings,
+    };
+    use akaru_tts::{HardwareProfile, InstallState, ModelId, Voice, model};
 
-    use super::{beside, change};
+    use super::{State, beside, change, view};
+
+    #[test]
+    fn a_computers_voice_is_told_apart_from_the_same_model_on_this_machine() {
+        let state = State::default();
+        let spec = model(ModelId::Kokoro82m);
+        let own = |state| TtsModelView::downloadable(spec, state, &HardwareProfile::default());
+        let host = TtsHost {
+            id: "ae58ff8833241ac82d6ff7611046ed67b5072d142c588d0063e942d9a75502b6"
+                .parse()
+                .unwrap(),
+            name: "Study".to_owned(),
+        };
+        let voices = spec.voices.iter().map(Voice::from).collect();
+
+        let computer = TtsModelView::of_host(host.clone(), spec, voices);
+        let row = view::model_row(
+            &computer,
+            &HardwareProfile::default(),
+            view::Shown::Familiar,
+        );
+
+        assert_eq!(row.name, "Study");
+        assert!(row.installed && row.built_in);
+        assert_eq!(slint::Model::row_count(&row.voices), spec.voices.len());
+
+        state.settings.borrow_mut().model = Some(spec.id);
+        state.renew_models(vec![own(InstallState::Installed), computer.clone()]);
+
+        assert_eq!(state.active(), Some(0));
+
+        state.settings.borrow_mut().host = Some(host.id);
+
+        assert_eq!(state.active(), Some(1));
+
+        state.renew_models(vec![own(InstallState::Missing)]);
+
+        assert_eq!(state.active(), Some(1));
+        assert_eq!(view::recommended(&state.models.borrow()), 0);
+
+        state.put_the_computers(Vec::new());
+
+        assert_eq!(state.active(), None);
+    }
 
     #[test]
     fn provider_chapters_follow_reading_order_without_crossing_sources() {
@@ -1397,6 +1648,7 @@ mod tests {
         ] {
             change(&mut settings, key, 1, 8);
         }
+
         app.set_tts_settings(profile.id, settings.clone())
             .await
             .unwrap();

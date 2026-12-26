@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     error::Error,
     io::SeekFrom,
-    net::SocketAddr,
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -13,21 +13,22 @@ use std::{
 use akaru_secrets::{SecretId, SecretStore, SecretValue};
 use iroh::{
     Endpoint, SecretKey,
-    endpoint::{Connection, RecvStream, SendStream, presets},
+    endpoint::{BindOpts, Connection, ReadExactError, RecvStream, SendStream, presets},
 };
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use tokio::{
     io::{AsyncReadExt, AsyncSeekExt},
-    sync::{mpsc, oneshot},
+    sync::{Semaphore, mpsc, oneshot},
     task::{JoinHandle, JoinSet},
-    time::timeout,
+    time::{interval, timeout},
 };
 use zeroize::Zeroizing;
 
 use crate::{
     ByteRange, EndpointAddr, EndpointId, LibraryPage, LinkError, PairInvite, Pairing,
-    PartySnapshot, PlaybackSample, Refusal, RelayMode, SharedFile, SharedLibrary,
+    PartySnapshot, PlaybackSample, Refusal, RelayMode, SharedFile, SharedLibrary, SharedVoices,
+    SpeechOrder, SpokenPart, VoiceOffer,
     pairing::{self, IncomingPair, PendingInvite},
     party::Party,
     protocol::{self, ALPN, Request, Response},
@@ -35,8 +36,16 @@ use crate::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 const PAIR_TIMEOUT: Duration = Duration::from_secs(120);
+const FIRST_SOUND_TIMEOUT: Duration = Duration::from_secs(5);
+const LONGEST_SPEECH: Duration = Duration::from_secs(120);
+const SIGN_OF_LIFE: Duration = Duration::from_secs(2);
 const MAX_CONNECTIONS: usize = 64;
 const MAX_STREAMS: usize = 12;
+const MAX_SPEECHES: usize = 4;
+const MAX_SAMPLES: usize = 32 * 1024;
+const MAX_ADDRESSES: usize = 64;
+const FIRST_FREE_PORT: u16 = 49_152;
+const FREE_PORTS: u16 = 16_384;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PairedDevice {
@@ -119,6 +128,8 @@ pub(crate) struct State {
     devices: RwLock<Vec<PairedDevice>>,
     store: Arc<dyn DeviceStore>,
     library: Arc<dyn SharedLibrary>,
+    voices: Arc<dyn SharedVoices>,
+    speeches: Semaphore,
     party: Mutex<Option<Party>>,
     remote_enabled: AtomicBool,
     remote: mpsc::Sender<RemoteRequest>,
@@ -132,8 +143,10 @@ impl Link {
         identity: &SecretId,
         store: Arc<dyn DeviceStore>,
         library: Arc<dyn SharedLibrary>,
+        voices: Arc<dyn SharedVoices>,
     ) -> Result<Self, LinkError> {
         let key = load_identity(secrets, identity)?;
+        let port = own_port(key.public());
         let devices = store.load().map_err(LinkError::DeviceStore)?;
         let mut builder = if options.discovery {
             Endpoint::builder(presets::N0)
@@ -144,10 +157,13 @@ impl Link {
         builder = builder
             .secret_key(key)
             .alpns(vec![ALPN.to_vec()])
-            .relay_mode(options.relay);
+            .relay_mode(options.relay)
+            .clear_ip_transports();
 
-        if let Some(address) = options.bind {
-            builder = builder.clear_ip_transports().bind_addr(address)?;
+        for address in own_addresses(options.bind, port) {
+            let opts = BindOpts::default().set_is_required(address.is_ipv4());
+
+            builder = builder.bind_addr_with_opts(address, opts)?;
         }
 
         let endpoint = builder.bind().await?;
@@ -160,6 +176,8 @@ impl Link {
             devices: RwLock::new(devices),
             store,
             library,
+            voices,
+            speeches: Semaphore::new(MAX_SPEECHES),
             party: Mutex::new(None),
             remote_enabled: AtomicBool::new(false),
             remote,
@@ -264,6 +282,7 @@ impl Link {
         if let Some(connection) = self.state.connections.lock().remove(&id) {
             connection.close(0u32.into(), b"revoked");
         }
+
         if let Some(party) = self.state.party.lock().as_mut() {
             party.revoke(id);
         }
@@ -411,6 +430,28 @@ impl State {
         })
     }
 
+    fn learn_address(&self, id: EndpointId, address: EndpointAddr) -> Result<(), LinkError> {
+        let Some(known) = self.device(id).map(|device| device.address) else {
+            return Ok(());
+        };
+        let loses_the_relay =
+            known.relay_urls().next().is_some() && address.relay_urls().next().is_none();
+
+        if address.id != id
+            || address == known
+            || loses_the_relay
+            || !(1..=MAX_ADDRESSES).contains(&address.addrs.len())
+        {
+            return Ok(());
+        }
+
+        self.edit_devices(|devices| {
+            if let Some(device) = devices.iter_mut().find(|device| device.id() == id) {
+                device.address = address;
+            }
+        })
+    }
+
     async fn connect(&self, address: EndpointAddr) -> Result<Connection, LinkError> {
         self.endpoint
             .connect(address, ALPN)
@@ -443,6 +484,7 @@ impl State {
         if !self.remote_enabled.load(Ordering::Acquire) {
             return Err(Refusal::RemoteDisabled);
         }
+
         if !peer.remote {
             return Err(Refusal::RemotePermission);
         }
@@ -462,19 +504,51 @@ impl Peer {
         self.id
     }
 
+    fn unanswered(&self, error: LinkError) -> LinkError {
+        match error {
+            LinkError::Read(ReadExactError::FinishedEarly(0)) => LinkError::TooOld {
+                name: self
+                    .state
+                    .device(self.id)
+                    .map_or_else(|| device_name(""), |device| device.name),
+            },
+            error => error,
+        }
+    }
+
+    async fn ask(&self, request: Request) -> Result<(Response, RecvStream), LinkError> {
+        let connection = self.state.peer_connection(self.id).await?;
+        let (mut send, mut recv) = connection.open_bi().await?;
+
+        protocol::write(&mut send, request).await?;
+        protocol::finish(&mut send)?;
+
+        let response = protocol::read(&mut recv)
+            .await
+            .map_err(|error| self.unanswered(error))?;
+
+        Ok((protocol::response(response)?, recv))
+    }
+
+    async fn within<T>(
+        &self,
+        limit: Duration,
+        work: impl Future<Output = Result<T, LinkError>>,
+    ) -> Result<T, LinkError> {
+        timeout(limit, work).await.unwrap_or_else(|_| {
+            self.state.connections.lock().remove(&self.id);
+
+            Err(LinkError::Timeout)
+        })
+    }
+
     async fn request(
         &self,
         request: Request,
         read_bytes: Option<u32>,
     ) -> Result<(Response, Vec<u8>), LinkError> {
-        timeout(REQUEST_TIMEOUT, async {
-            let connection = self.state.peer_connection(self.id).await?;
-            let (mut send, mut recv) = connection.open_bi().await?;
-
-            protocol::write(&mut send, request).await?;
-            protocol::finish(&mut send)?;
-
-            let response = protocol::response(protocol::read(&mut recv).await?)?;
+        self.within(REQUEST_TIMEOUT, async {
+            let (response, mut recv) = self.ask(request).await?;
             let mut bytes = Vec::new();
 
             if let (Response::Range(length), Some(maximum)) = (&response, read_bytes) {
@@ -489,13 +563,88 @@ impl Peer {
             Ok((response, bytes))
         })
         .await
-        .map_err(|_| LinkError::Timeout)?
     }
 
     pub async fn ping(&self) -> Result<bool, LinkError> {
         match self.request(Request::Ping, None).await?.0 {
-            Response::Pong { remote } => Ok(remote),
+            Response::Pong { remote, address } => {
+                if let Some(address) = address {
+                    self.state.learn_address(self.id, address)?;
+                }
+
+                Ok(remote)
+            }
+
             _ => Err(LinkError::Unexpected),
+        }
+    }
+
+    pub async fn voices(&self) -> Result<VoiceOffer, LinkError> {
+        match self.request(Request::Voices, None).await?.0 {
+            Response::Voices(offer) => Ok(offer),
+            _ => Err(LinkError::Unexpected),
+        }
+    }
+
+    pub async fn speak(
+        &self,
+        order: SpeechOrder,
+        heard: impl FnMut(SpokenPart),
+    ) -> Result<(), LinkError> {
+        self.within(LONGEST_SPEECH, self.listen(order, heard)).await
+    }
+
+    async fn listen(
+        &self,
+        order: SpeechOrder,
+        mut heard: impl FnMut(SpokenPart),
+    ) -> Result<(), LinkError> {
+        let (mut response, mut recv) = self
+            .within(FIRST_SOUND_TIMEOUT, self.ask(Request::Speak(order)))
+            .await?;
+
+        loop {
+            let Response::Speech {
+                rate,
+                samples,
+                words,
+                done,
+            } = response
+            else {
+                return Err(LinkError::Unexpected);
+            };
+
+            if samples as usize > MAX_SAMPLES {
+                return Err(LinkError::Unexpected);
+            }
+
+            let mut bytes = vec![0; samples as usize * size_of::<i16>()];
+
+            self.within(REQUEST_TIMEOUT, async {
+                Ok(recv.read_exact(&mut bytes).await?)
+            })
+            .await?;
+
+            heard(SpokenPart {
+                rate,
+                sound: bytes
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|sample| i16::from_le_bytes(*sample))
+                    .collect(),
+                words,
+            });
+
+            if done {
+                return Ok(());
+            }
+
+            response = self
+                .within(REQUEST_TIMEOUT, async {
+                    protocol::response(protocol::read(&mut recv).await?)
+                })
+                .await?;
         }
     }
 
@@ -632,6 +781,25 @@ async fn serve_stream(
         .await;
     }
 
+    if let Request::Speak(order) = request {
+        let told = tokio::select! {
+            _ = send.stopped() => return Ok(()),
+            told = timeout(LONGEST_SPEECH, speak(&state, peer, order, &mut send)) => {
+                told.unwrap_or(Err(Refusal::Speech.into()))
+            }
+        };
+
+        match told {
+            Err(LinkError::Refused(refusal)) => {
+                protocol::write(&mut send, Response::Refused(refusal)).await?;
+            }
+
+            told => told?,
+        }
+
+        return protocol::finish(&mut send);
+    }
+
     timeout(REQUEST_TIMEOUT, async {
         let result = respond(&state, peer, request).await;
         let (response, bytes) = match result {
@@ -648,6 +816,76 @@ async fn serve_stream(
     .map_err(|_| LinkError::Timeout)?
 }
 
+async fn speak(
+    state: &State,
+    peer: EndpointId,
+    order: SpeechOrder,
+    send: &mut SendStream,
+) -> Result<(), LinkError> {
+    state.device(peer).ok_or(Refusal::Unpaired)?;
+    order.validate()?;
+
+    let _place = state.speeches.try_acquire().map_err(|_| Refusal::Busy)?;
+    let (parts, mut ready) = mpsc::unbounded_channel();
+    let mut speaking = state.voices.speak(order, parts);
+    let mut sign_of_life = interval(SIGN_OF_LIFE);
+
+    loop {
+        tokio::select! {
+            biased;
+            Some(part) = ready.recv() => send_part(send, part).await?,
+            spoken = &mut speaking => {
+                spoken?;
+
+                while let Ok(part) = ready.try_recv() {
+                    send_part(send, part).await?;
+                }
+
+                return send_sound(send, &SpokenPart::default(), &[], true).await;
+            }
+            _ = sign_of_life.tick() => send_part(send, SpokenPart::default()).await?,
+        }
+    }
+}
+
+async fn send_part(send: &mut SendStream, part: SpokenPart) -> Result<(), LinkError> {
+    let last = part.sound.len().saturating_sub(1) / MAX_SAMPLES * MAX_SAMPLES;
+    let (before, rest) = part.sound.split_at(last);
+    let without_words = SpokenPart {
+        rate: part.rate,
+        ..SpokenPart::default()
+    };
+
+    for sound in before.chunks(MAX_SAMPLES) {
+        send_sound(send, &without_words, sound, false).await?;
+    }
+
+    send_sound(send, &part, rest, false).await
+}
+
+async fn send_sound(
+    send: &mut SendStream,
+    part: &SpokenPart,
+    sound: &[i16],
+    done: bool,
+) -> Result<(), LinkError> {
+    let bytes: Vec<u8> = sound
+        .iter()
+        .flat_map(|sample| sample.to_le_bytes())
+        .collect();
+    let response = Response::Speech {
+        rate: part.rate,
+        samples: sound.len() as u32,
+        words: part.words.clone(),
+        done,
+    };
+
+    protocol::write(send, response).await?;
+    send.write_all(&bytes).await?;
+
+    Ok(())
+}
+
 async fn respond(
     state: &State,
     peer: EndpointId,
@@ -655,10 +893,22 @@ async fn respond(
 ) -> Result<(Response, Vec<u8>), LinkError> {
     let device = state.device(peer).ok_or(Refusal::Unpaired)?;
     let response = match request {
-        Request::Pair { .. } => return Err(LinkError::Unexpected),
+        Request::Pair { .. } | Request::Speak(_) => return Err(LinkError::Unexpected),
         Request::Ping => Response::Pong {
             remote: state.remote_allowed(peer).is_ok(),
+            address: Some(state.address()),
         },
+
+        Request::Voices => {
+            let voices = state.voices.clone();
+            let models = tokio::task::spawn_blocking(move || voices.offer()).await??;
+
+            Response::Voices(VoiceOffer {
+                computer: state.name.clone(),
+                models,
+            })
+        }
+
         Request::List { start } => {
             let library = state.library.clone();
             let page = tokio::task::spawn_blocking(move || library.list(start))
@@ -669,6 +919,7 @@ async fn respond(
 
             Response::Library(page)
         }
+
         Request::Read { file, range } => {
             let bytes = read_range(state.library.clone(), file, range).await?;
 
@@ -676,6 +927,7 @@ async fn respond(
 
             return Ok((Response::Range(bytes.len() as u32), bytes));
         }
+
         Request::Remote(command) => {
             state.remote_allowed(peer)?;
 
@@ -696,6 +948,7 @@ async fn respond(
 
             Response::Ok
         }
+
         Request::Party => Response::Party(
             state
                 .party
@@ -711,6 +964,7 @@ async fn respond(
                 .ok_or(Refusal::PartyUnavailable)?
                 .join(peer)?,
         )),
+
         Request::LeaveParty => {
             if let Some(party) = state.party.lock().as_mut() {
                 party.leave(peer);
@@ -718,6 +972,7 @@ async fn respond(
 
             Response::Ok
         }
+
         Request::Chat(text) => {
             state
                 .party
@@ -771,6 +1026,34 @@ fn load_identity(secrets: &dyn SecretStore, id: &SecretId) -> Result<SecretKey, 
     secrets.set(id, &SecretValue::new(bytes.to_vec()))?;
 
     Ok(key)
+}
+
+fn own_port(id: EndpointId) -> u16 {
+    let [first, second, ..] = *id.as_bytes();
+
+    FIRST_FREE_PORT + u16::from_be_bytes([first, second]) % FREE_PORTS
+}
+
+fn own_addresses(bind: Option<SocketAddr>, port: u16) -> Vec<SocketAddr> {
+    let mut addresses = bind.map_or_else(
+        || {
+            vec![
+                (Ipv4Addr::UNSPECIFIED, 0).into(),
+                (Ipv6Addr::UNSPECIFIED, 0).into(),
+            ]
+        },
+        |address| vec![address],
+    );
+
+    for address in &mut addresses {
+        let steady = SocketAddr::new(address.ip(), port);
+
+        if address.port() == 0 && UdpSocket::bind(steady).is_ok() {
+            *address = steady;
+        }
+    }
+
+    addresses
 }
 
 fn device_name(name: &str) -> String {

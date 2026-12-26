@@ -4,6 +4,7 @@ mod pairing;
 mod party;
 mod protocol;
 mod service;
+mod voices;
 
 pub use akaru_secrets::SecretStore;
 pub use iroh::{EndpointAddr, EndpointId, RelayMode};
@@ -19,4 +20,8 @@ pub use crate::{
         ChatMessage, DriftCorrection, PARTY_TICK, PartySnapshot, PlaybackSample, correct_drift,
     },
     service::{DeviceStore, Link, LinkOptions, PairedDevice, Peer, RemoteCommand, RemoteRequest},
+    voices::{
+        MAX_LINE, OfferedModel, OfferedVoice, Pronunciation, SharedVoices, Speaking, SpeechOrder,
+        SpokenPart, SpokenWord, VoiceOffer,
+    },
 };

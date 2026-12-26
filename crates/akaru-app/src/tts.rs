@@ -1,6 +1,7 @@
 mod download;
 mod engine;
 mod haste;
+mod host;
 mod playback;
 mod pronunciation;
 
@@ -11,12 +12,14 @@ use std::{
         Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
+    time::Instant,
 };
 
 use akaru_downloads::{DiskSpaceProbe, StatvfsProbe, StorageError};
+use akaru_link::EndpointId;
 use akaru_net::FetchError;
 use akaru_player::PlayerError;
-use akaru_store::{Record, TableSpec};
+use akaru_store::{Record, RecordError, TableSpec};
 use akaru_tts::{
     Accelerator, Cast, DeviceError, DeviceVoices, Fit, HardwareProfile, InstallState, Language,
     ModelFamily, ModelId, ModelSpec, ModelStore, RequirementCheck, Speaker, SpeechChunk,
@@ -24,14 +27,17 @@ use akaru_tts::{
 };
 #[cfg(feature = "stand-in")]
 pub(crate) use engine::Engine;
+pub use host::TtsHost;
+pub(crate) use host::offer;
 use parking_lot::Mutex;
 pub use playback::{SpeechPlayback, SpeechStream, SpeechWav};
 pub use pronunciation::TtsPronunciations;
 use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
 
 use crate::{
     App, DataDirectoryError, ProfileId, ProfilePreferenceError, context::ProfilePreference,
-    data_directory,
+    data_directory, link::LinkAppError,
 };
 
 #[derive(Default)]
@@ -40,6 +46,12 @@ pub(crate) struct ReadAloud {
     pub(crate) engine: Arc<Mutex<Option<engine::Engine>>>,
     device: OnceLock<Arc<dyn DeviceVoices>>,
     tried: Arc<TriedVoices>,
+    own: watch::Sender<usize>,
+    own_model: Mutex<Option<(ModelId, Instant)>>,
+    used: Mutex<Option<Instant>>,
+    asked: Mutex<Option<Instant>>,
+    is_watched: AtomicBool,
+    trouble: Mutex<Option<host::Trouble>>,
 }
 
 pub(crate) fn models_folder() -> Result<PathBuf, DataDirectoryError> {
@@ -77,6 +89,19 @@ pub struct TtsSettings {
     pub highlight_color: Option<u32>,
     pub follow_text: bool,
     pub advanced: TtsAdvanced,
+    pub host: Option<EndpointId>,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct TtsSettingsV1 {
+    model: Option<ModelId>,
+    voice: String,
+    speed: f32,
+    highlight: bool,
+    highlight_color: Option<u32>,
+    follow_text: bool,
+    advanced: TtsAdvanced,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -110,11 +135,36 @@ impl Default for TtsSettings {
             highlight_color: None,
             follow_text: true,
             advanced: TtsAdvanced::default(),
+            host: None,
         }
     }
 }
 
-impl Record for TtsSettings {}
+impl Record for TtsSettings {
+    const VERSION: u16 = 2;
+
+    fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version != 1 {
+            return Err(RecordError::UnsupportedVersion {
+                found: version,
+                current: Self::VERSION,
+            });
+        }
+
+        let old = RecordError::decode::<TtsSettingsV1>(payload)?;
+
+        Ok(Self {
+            model: old.model,
+            voice: old.voice,
+            speed: old.speed,
+            highlight: old.highlight,
+            highlight_color: old.highlight_color,
+            follow_text: old.follow_text,
+            advanced: old.advanced,
+            host: None,
+        })
+    }
+}
 
 impl ProfilePreference for TtsSettings {
     const TABLE: TableSpec<&'static str, Self> = TableSpec::new("tts_settings");
@@ -130,6 +180,7 @@ pub struct TtsModelView {
     pub familiar: usize,
     pub trouble: Option<DeviceError>,
     pub more_voices: &'static str,
+    pub host: Option<TtsHost>,
 }
 
 impl TtsModelView {
@@ -149,6 +200,7 @@ impl TtsModelView {
             familiar: spec.voices.len(),
             trouble: None,
             more_voices: "",
+            host: None,
         }
     }
 
@@ -177,6 +229,7 @@ impl TtsModelView {
             voices: cast.voices,
             trouble,
             more_voices: device.more_voices(),
+            host: None,
         }
     }
 
@@ -242,6 +295,8 @@ pub enum TtsServiceError {
     WavePath,
     #[error(transparent)]
     Player(#[from] PlayerError),
+    #[error(transparent)]
+    Host(#[from] LinkAppError),
 }
 
 impl From<io::Error> for TtsServiceError {
@@ -309,8 +364,14 @@ impl App {
         };
         let downloadable = |spec| TtsModelView::downloadable(spec, state(spec), hardware);
 
+        let host = self.chosen_host();
+
         let Some(device) = self.tts.device.get().cloned() else {
-            return akaru_tts::catalog().iter().map(downloadable).collect();
+            return akaru_tts::catalog()
+                .iter()
+                .map(downloadable)
+                .chain(host)
+                .collect();
         };
 
         tokio::task::spawn_blocking(move || {
@@ -319,6 +380,7 @@ impl App {
         .await
         .into_iter()
         .chain([downloadable(akaru_tts::model(ModelId::Kokoro82m))])
+        .chain(host)
         .collect()
     }
 
@@ -359,37 +421,77 @@ impl App {
     pub async fn speak_with_progress(
         &self,
         request: SpeechRequest,
+        prefix: impl FnMut(&SpeechChunk) + Send + 'static,
+    ) -> Result<SpeechChunk, TtsServiceError> {
+        let settings = self.tts_settings()?;
+
+        match settings.host {
+            Some(host) => {
+                self.speak_through_the_host(host, settings, request, prefix)
+                    .await
+            }
+
+            None => {
+                let model = settings.model.ok_or(TtsServiceError::NoModel)?;
+
+                self.speak_here(model, settings.advanced, request, prefix)
+                    .await
+            }
+        }
+    }
+
+    async fn speak_here(
+        &self,
+        model: ModelId,
+        advanced: TtsAdvanced,
+        request: SpeechRequest,
         mut prefix: impl FnMut(&SpeechChunk) + Send + 'static,
     ) -> Result<SpeechChunk, TtsServiceError> {
         let guard = CancelOnDrop::default();
         let cancelled = guard.0.clone();
+        let _turn = self.tts.takes_the_first_turn(model);
 
-        self.with_engine(move |slot, wanted, load| {
-            if cancelled.load(Ordering::Relaxed) {
-                return Err(TtsError::Cancelled.into());
-            }
-            engine::synthesize(
-                slot,
-                engine::Wanted {
-                    haste: haste::Haste::of(request.unhurried),
-                    ..wanted
-                },
-                |synth| synth.synthesize_with_progress(&request, &cancelled, &mut prefix),
-                load,
-            )
-        })
-        .await
+        self.tts
+            .with_engine(model, &advanced, move |slot, wanted, load| {
+                if cancelled.load(Ordering::Relaxed) {
+                    return Err(TtsError::Cancelled.into());
+                }
+                engine::synthesize(
+                    slot,
+                    engine::Wanted {
+                        haste: haste::Haste::of(request.unhurried),
+                        ..wanted
+                    },
+                    |synth| synth.synthesize_with_progress(&request, &cancelled, &mut prefix),
+                    load,
+                )
+            })
+            .await
     }
 
     pub async fn prepare_tts(&self) -> Result<TtsRuntime, TtsServiceError> {
-        self.with_engine(|slot, wanted, load| {
-            let engine = engine::ready(slot, wanted, load)?;
+        let settings = self.tts_settings()?;
 
-            Ok(TtsRuntime {
-                graphics_card: engine.graphics_card(),
+        if let Some(host) = settings.host {
+            self.prepare_the_host(host, &settings).await;
+
+            return Ok(TtsRuntime {
+                graphics_card: None,
+            });
+        }
+
+        let model = settings.model.ok_or(TtsServiceError::NoModel)?;
+        let _turn = self.tts.takes_the_first_turn(model);
+
+        self.tts
+            .with_engine(model, &settings.advanced, |slot, wanted, load| {
+                let engine = engine::ready(slot, wanted, load)?;
+
+                Ok(TtsRuntime {
+                    graphics_card: engine.graphics_card(),
+                })
             })
-        })
-        .await
+            .await
     }
 
     pub async fn rest_tts(&self) -> Result<(), TtsServiceError> {
@@ -398,15 +500,20 @@ impl App {
 
         Ok(tokio::task::spawn_blocking(move || {
             *engine.lock() = None;
+
             if let Some(device) = device {
                 device.rest();
             }
         })
         .await?)
     }
+}
 
+impl ReadAloud {
     async fn with_engine<T: Send + 'static>(
         &self,
+        id: ModelId,
+        advanced: &TtsAdvanced,
         work: impl FnOnce(
             &mut Option<engine::Engine>,
             engine::Wanted,
@@ -415,12 +522,14 @@ impl App {
         + Send
         + 'static,
     ) -> Result<T, TtsServiceError> {
-        let settings = self.tts_settings()?;
-        let id = settings.model.ok_or(TtsServiceError::NoModel)?;
-        let engine = Arc::clone(&self.tts.engine);
+        let threads = advanced.threads;
+        let accelerator = advanced.device.into();
+        let engine = Arc::clone(&self.engine);
         let store = store()?;
-        let device = self.tts.device.get().cloned();
-        let tried = Arc::clone(&self.tts.tried);
+        let device = self.device.get().cloned();
+        let tried = Arc::clone(&self.tried);
+
+        *self.used.lock() = Some(Instant::now());
 
         tokio::task::spawn_blocking(move || {
             let spec = akaru_tts::model(id);
@@ -436,14 +545,11 @@ impl App {
                 engine::Wanted {
                     spec,
                     directory: store.directory(id),
-                    threads: settings
-                        .advanced
-                        .threads
-                        .filter(|count| *count > 0 && !by_device),
+                    threads: threads.filter(|count| *count > 0 && !by_device),
                     accelerator: if by_device {
                         Accelerator::Automatic
                     } else {
-                        settings.advanced.device.into()
+                        accelerator
                     },
                     haste: haste::Haste::SomebodyWaits,
                 },
@@ -451,10 +557,45 @@ impl App {
                     Some(device) if spec.family == ModelFamily::Device => {
                         Ok(Box::new(Speaker::new(device.clone(), tried.clone())?))
                     }
+
                     _ => akaru_tts::load_synthesizer(spec, directory, accelerator),
                 },
             )
         })
         .await?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_store::Record;
+    use akaru_tts::ModelId;
+
+    use super::{TtsAdvanced, TtsSettings, TtsSettingsV1};
+
+    #[test]
+    fn listening_settings_from_before_akaru_host_are_kept() {
+        let old = TtsSettingsV1 {
+            model: Some(ModelId::Kokoro82m),
+            voice: "af_heart".to_owned(),
+            speed: 1.3,
+            highlight: false,
+            highlight_color: Some(0x00ff_aa00),
+            follow_text: false,
+            advanced: TtsAdvanced {
+                threads: Some(4),
+                ..TtsAdvanced::default()
+            },
+        };
+        let settings = TtsSettings::upgrade(1, &postcard::to_allocvec(&old).unwrap()).unwrap();
+
+        assert_eq!(settings.model, old.model);
+        assert_eq!(settings.voice, old.voice);
+        assert_eq!(settings.speed, old.speed);
+        assert_eq!(settings.highlight_color, old.highlight_color);
+        assert_eq!(settings.advanced, old.advanced);
+        assert!(!settings.highlight && !settings.follow_text);
+        assert_eq!(settings.host, None);
+        assert!(TtsSettings::upgrade(3, &[]).is_err());
     }
 }

@@ -6,6 +6,7 @@ use crate::{
     library::{ByteRange, LibraryPage},
     party::PartySnapshot,
     service::RemoteCommand,
+    voices::{SpeechOrder, SpokenWord, VoiceOffer},
 };
 
 pub(crate) const ALPN: &[u8] = b"akaru/link/1";
@@ -34,6 +35,8 @@ pub(crate) enum Request {
     JoinParty,
     LeaveParty,
     Chat(String),
+    Voices,
+    Speak(SpeechOrder),
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -46,10 +49,19 @@ pub(crate) enum Response {
     },
     Pong {
         remote: bool,
+        #[serde(default)]
+        address: Option<EndpointAddr>,
     },
     Library(LibraryPage),
     Range(u32),
     Party(Option<PartySnapshot>),
+    Voices(VoiceOffer),
+    Speech {
+        rate: u32,
+        samples: u32,
+        words: Vec<SpokenWord>,
+        done: bool,
+    },
     Ok,
 }
 
