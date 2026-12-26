@@ -1498,6 +1498,7 @@ impl Shell {
             cover: self.image(title.id, Kind::Cover),
             banner: self.image(title.id, Kind::Banner),
             has_banner: title.banner.is_some(),
+            note: SharedString::default(),
         }
     }
 
