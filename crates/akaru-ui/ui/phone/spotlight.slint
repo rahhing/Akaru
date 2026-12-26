@@ -1,3 +1,4 @@
+import { FingerRail } from "../components/finger.slint";
 import { FillPicture, WordsAt } from "../components/picture.slint";
 import { Motion } from "../components/motion.slint";
 import { SlideFacts } from "../components/hero.slint";
@@ -7,64 +8,25 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { WideAction } from "parts.slint";
 
-export component PhoneSpotlight inherits Rectangle {
-    in property <[Slide]> slides;
-    in-out property <int> index;
-    callback open(int);
-    callback preview(int);
+component SpotlightSlide inherits Rectangle {
+    in property <Slide> slide;
+    in property <length> words-bottom;
 
-    property <Slide> slide: root.slides.length > 0 ? root.slides[clamp(root.index, 0, root.slides.length - 1)] : {};
     property <string> facts: SlideFacts.line(root.slide);
-    property <length> pull;
-    property <bool> settling;
-    property <float> seen: 1 - min(1, abs(root.pull / 1px) / (root.width / 1px) * 1.6);
-
-    clip: true;
-
-    animate pull { duration: root.settling ? Motion.base : 0ms; easing: Tokens.ease-calm; }
-
-    function let-go(distance: length) {
-        root.settling = true;
-        if abs(distance) > min(90px, root.width * 0.2) && root.slides.length > 1 {
-            root.index = Math.mod(root.index + (distance < 0px ? 1 : -1), root.slides.length);
-        }
-        root.pull = 0px;
-    }
 
     FillPicture {
-        width: root.width;
-        height: root.height;
         source: root.slide.cover.width > 0 && !Form.sideways ? root.slide.cover : root.slide.banner;
         words: WordsAt.foot(0.45);
-        strength: 0.35 + 0.65 * root.seen;
     }
 
     Rectangle {
         background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.82) 26%, Theme.background.with-alpha(0) 66%);
     }
 
-    swipe := SwipeGestureHandler {
-        handle-swipe-left: root.slides.length > 1;
-        handle-swipe-right: root.slides.length > 1;
-        moved => {
-            root.settling = false;
-            root.pull = self.current-position.x - self.pressed-position.x;
-        }
-        swiped => { root.let-go(self.current-position.x - self.pressed-position.x); }
-        cancelled => { root.let-go(0px); }
-
-        TouchArea {
-            clicked => {
-                if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= Form.tap-room { root.open(root.slide.id); }
-            }
-        }
-    }
-
     VerticalLayout {
-        x: Form.margin + root.pull * 0.35;
+        x: Form.margin;
         width: root.width - 2 * Form.margin;
-        height: root.height;
-        opacity: root.seen;
+        height: root.height - root.words-bottom;
         alignment: end;
         spacing: 8px;
 
@@ -85,6 +47,58 @@ export component PhoneSpotlight inherits Rectangle {
             font-size: 15px;
             overflow: elide;
         }
+    }
+}
+
+export component PhoneSpotlight inherits Rectangle {
+    in property <[Slide]> slides;
+    in-out property <int> index;
+    callback open(int);
+    callback preview(int);
+
+    property <int> count: root.slides.length;
+    property <int> current: clamp(root.index, 0, max(0, root.count - 1));
+    property <Slide> slide: root.slide-at(0);
+
+    clip: true;
+
+    pure function slide-at(side: int) -> Slide {
+        return root.count > 0 ? root.slides[mod(root.current + side + root.count, root.count)] : {};
+    }
+
+    for slot in root.count > 1 ? 3 : 1: SpotlightSlide {
+        property <int> side: root.count > 1 ? mod(slot - root.current + 1, 3) - 1 : 0;
+
+        x: rail.offset + self.side * root.width;
+        width: root.width;
+        slide: root.slide-at(self.side);
+        words-bottom: foot.height;
+    }
+
+    rail := FingerRail {
+        ready: root.count > 1;
+        paged: true;
+        pitch: root.width;
+        span: root.width;
+        turned(step) => { root.index = mod(root.current + step + root.count, root.count); }
+
+        TouchArea {
+            pointer-event(event) => {
+                rail.mouse(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+            clicked => {
+                if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= Form.tap-room { root.open(root.slide.id); }
+            }
+        }
+    }
+
+    foot := VerticalLayout {
+        x: Form.margin;
+        y: root.height - self.height;
+        width: root.width - 2 * Form.margin;
+        height: self.preferred-height;
+        spacing: 8px;
+        padding-top: 8px;
 
         HorizontalLayout {
             padding-top: 8px;
@@ -107,14 +121,14 @@ export component PhoneSpotlight inherits Rectangle {
             spacing: 7px;
             padding-top: 8px;
 
-            if root.slides.length > 1: HorizontalLayout {
+            if root.count > 1: HorizontalLayout {
                 spacing: 7px;
 
-                for _[place] in min(root.slides.length, 12): Rectangle {
+                for _[place] in min(root.count, 12): Rectangle {
                     width: 6px;
                     height: 6px;
                     border-radius: 3px;
-                    background: Theme.ink.with-alpha(place == root.index ? 1 : 0.3);
+                    background: Theme.ink.with-alpha(place == root.current ? 1 : 0.3);
                     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 }
             }

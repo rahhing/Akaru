@@ -2,7 +2,7 @@ import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
-import { FeatureActions, FeaturePicture, FeaturePlace, FeatureSwipe, StoryText } from "../../../phone/feature.slint";
+import { FeatureActions, FeaturePicture, FeaturePlace, FeatureSwipe, FeatureWords, StoryText } from "../../../phone/feature.slint";
 import { PhoneHome, PhoneMasthead, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
 
 component Screen inherits FeatureSwipe {
@@ -21,7 +21,7 @@ component Screen inherits FeatureSwipe {
             feature: root.feature;
             slot: slot;
             clock-bottom: Form.safe.top;
-            words-top: words.y;
+            words-top: root.height - root.words-bottom - (Form.sideways ? 110px : 250px);
             open(id) => { root.open(id); }
         }
 
@@ -32,16 +32,17 @@ component Screen inherits FeatureSwipe {
         Rectangle { background: Theme.background.with-alpha(root.covered * 0.84); }
     }
 
-    words := VerticalLayout {
-        x: Form.margin + 4px + root.shift * 0.4;
+    for slot in root.slots: words := FeatureWords {
+        x: Form.margin + 4px + root.shift + self.side * root.width;
         y: root.height - root.words-bottom - self.height;
         width: min(root.width - 2 * Form.margin - 8px, 620px);
         height: self.preferred-height;
+        feature: root.feature;
+        slot: slot;
         spacing: 10px;
-        opacity: 1 - min(1, abs(root.turned) * 1.8);
 
         Text {
-            text: root.feature.item.title;
+            text: words.item.title;
             color: Theme.ink;
             font-size: Form.sideways ? 34px : Form.roomy ? 64px : 44px;
             font-weight: Tokens.weight-bold;
@@ -51,16 +52,16 @@ component Screen inherits FeatureSwipe {
             max-lines: Form.sideways ? 2 : 4;
         }
 
-        if root.line != "": Text {
-            text: root.line;
+        if words.line != "": Text {
+            text: words.line;
             color: Theme.ink.with-alpha(0.9);
             font-size: 15px;
             font-weight: Tokens.weight-semibold;
             overflow: elide;
         }
 
-        if root.feature.item.synopsis != "" && !Form.sideways: StoryText {
-            text: root.feature.item.synopsis;
+        if words.item.synopsis != "" && !Form.sideways: StoryText {
+            text: words.item.synopsis;
             max-lines: 4;
         }
     }

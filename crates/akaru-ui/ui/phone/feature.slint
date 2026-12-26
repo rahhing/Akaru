@@ -1,7 +1,8 @@
+import { FingerRail } from "../components/finger.slint";
 import { SlideFacts } from "../components/hero.slint";
 import { KeptPicture } from "../components/kept.slint";
 import { Motion } from "../components/motion.slint";
-import { Feature } from "../data.slint";
+import { Feature, Slide } from "../data.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -14,6 +15,9 @@ export component FeaturePicture inherits UprightPicture {
     in property <Feature> feature;
     in property <int> slot;
     out property <int> side: mod(root.slot - max(0, root.feature.index) + 1, 3) - 1;
+    out property <Slide> item: root.side < 0 ? root.feature.before : root.side > 0 ? root.feature.after : root.feature.item;
+    out property <string> line: root.item.note != "" ? root.item.note
+        : root.side == 0 && root.feature.note != "" ? root.feature.note : SlideFacts.line(root.item);
     callback open(int);
 
     cover: kept-cover.picture;
@@ -21,7 +25,7 @@ export component FeaturePicture inherits UprightPicture {
     reading: Feed.reading;
 
     kept-cover := KeptPicture {
-        exact: root.side < 0 ? root.feature.previous-cover : root.side > 0 ? root.feature.next-cover : root.feature.item.cover;
+        exact: root.item.cover;
     }
 
     kept-banner := KeptPicture {
@@ -39,70 +43,42 @@ export component FeaturePicture inherits UprightPicture {
 export component FeatureSwipe inherits Rectangle {
     in property <Feature> feature;
     in property <length> pitch: root.width;
-    out property <length> shift: root.pull;
+    out property <length> shift: rail.offset;
     out property <bool> several: root.feature.count > 1;
     out property <int> slots: root.several ? 3 : 1;
     out property <float> turned: root.shift / max(1px, root.pitch);
-    out property <string> line: root.feature.note != "" ? root.feature.note : SlideFacts.line(root.feature.item);
     callback open(int);
     callback choose(int);
-
-    property <length> pull;
-    property <bool> settling;
-    property <int> turning;
 
     accessible-role: groupbox;
     accessible-label: "Featured titles";
 
-    animate shift { duration: root.settling ? Motion.base : 0ms; easing: Tokens.ease-calm; }
-
-    function let-go(distance: length) {
-        root.settling = true;
-        if root.several && abs(distance) > root.pitch * 0.18 {
-            root.turning = distance < 0px ? 1 : -1;
-            root.pull = distance < 0px ? -root.pitch : root.pitch;
-        } else {
-            root.turning = 0;
-            root.pull = 0px;
-        }
-        settle.running = true;
-    }
-
-    function finish() {
-        settle.running = false;
-        root.settling = false;
-        root.pull = 0px;
-        if root.turning != 0 {
-            root.choose(mod(max(0, root.feature.index) + root.turning + root.feature.count, root.feature.count));
-            root.turning = 0;
-        }
-    }
-
-    settle := Timer {
-        interval: max(1ms, Motion.base);
-        running: false;
-        triggered => { root.finish(); }
-    }
-
     @children
 
-    swipe := SwipeGestureHandler {
-        handle-swipe-left: root.several;
-        handle-swipe-right: root.several;
-        moved => {
-            root.settling = false;
-            root.pull = self.current-position.x - self.pressed-position.x;
-        }
-        swiped => { root.let-go(self.current-position.x - self.pressed-position.x); }
-        cancelled => { root.let-go(0px); }
+    rail := FingerRail {
+        ready: root.several;
+        paged: true;
+        pitch: root.pitch;
+        span: root.width;
+        turned(step) => { root.choose(mod(max(0, root.feature.index) + step + root.feature.count, root.feature.count)); }
 
         TitleTouch {
             owner: Feed.owner;
             title-id: root.feature.item.id;
             title: root.feature.item.title;
+            felt(event, x, y) => { rail.mouse(event, x, y); }
             activate => { root.open(root.feature.item.id); }
         }
     }
+}
+
+export component FeatureWords inherits VerticalLayout {
+    in property <Feature> feature;
+    in property <int> slot;
+    out property <int> side: mod(root.slot - max(0, root.feature.index) + 1, 3) - 1;
+    out property <Slide> item: root.side < 0 ? root.feature.before : root.side > 0 ? root.feature.after : root.feature.item;
+    out property <string> line: root.item.note != "" ? root.item.note
+        : root.side == 0 && root.feature.note != "" ? root.feature.note : SlideFacts.line(root.item);
 }
 
 export component FeatureActions inherits HorizontalLayout {

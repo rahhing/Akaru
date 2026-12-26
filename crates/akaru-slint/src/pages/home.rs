@@ -671,14 +671,20 @@ impl HomeController {
 
     fn spotlight_subject(&self, url: &str) -> crate::Slide {
         let (episode, poster) = self.spotlight_source(url);
+        let note = episode.as_ref().map(episode_note).unwrap_or_default();
 
-        if let Some(poster) = poster {
-            return super::backdrop::poster_subject(&self.ctx, &poster);
+        let slide = if let Some(poster) = poster {
+            super::backdrop::poster_subject(&self.ctx, &poster)
+        } else if let Some(episode) = episode {
+            self.backdrop.episode_subject(&self.ctx, &episode)
+        } else {
+            crate::Slide::default()
+        };
+
+        crate::Slide {
+            note: note.into(),
+            ..slide
         }
-        if let Some(episode) = episode {
-            return self.backdrop.episode_subject(&self.ctx, &episode);
-        }
-        crate::Slide::default()
     }
 
     fn add_source(self: &Rc<Self>, kind: i32) {

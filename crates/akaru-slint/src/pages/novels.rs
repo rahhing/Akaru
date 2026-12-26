@@ -1274,48 +1274,63 @@ impl NovelsController {
             .iter()
             .position(|choice| *choice == id)
             .unwrap_or_default();
+        let slide = |id: i32, card: &Card, cover: Image, banner: Image| Slide {
+            id,
+            title: card.title.as_str().into(),
+            episodes: card.detail.as_str().into(),
+            synopsis: card.description.as_str().into(),
+            cover,
+            banner: if banner.size().width > banner.size().height {
+                banner
+            } else {
+                Image::default()
+            },
+            ..Default::default()
+        };
+
         let neighbor = |step: usize| {
             if count < 2 {
-                return Image::default();
+                return Slide::default();
             }
-            self.card(choices[(at + step) % count], |card| {
-                self.request_image(card.banner.clone(), Kind::Banner);
 
-                let image = self.cached(&card.banner);
-                if image.size().width > image.size().height {
-                    image
-                } else {
-                    self.cached(&card.cover)
-                }
+            let id = choices[(at + step) % count];
+
+            self.card(id, |card| {
+                self.request_image(card.cover.clone(), Kind::Cover);
+                self.request_image(card.banner.clone(), Kind::Banner);
+                slide(
+                    id,
+                    card,
+                    self.cached(&card.cover),
+                    self.cached(&card.banner),
+                )
             })
             .unwrap_or_default()
         };
-        let mut banner = data.get_banner();
+        let before = neighbor(count.saturating_sub(1));
+        let after = neighbor(1);
+        let shown = self.card(id, |card| {
+            (
+                slide(id, card, data.get_cover(), data.get_banner()),
+                card.progress.action.as_str().into(),
+            )
+        });
 
-        if banner.size().width <= banner.size().height {
-            banner = Image::default();
-        }
-        if let Some(feature) = self.card(id, |card| Feature {
-            item: Slide {
-                id,
-                title: card.title.as_str().into(),
-                episodes: card.detail.as_str().into(),
-                synopsis: card.description.as_str().into(),
-                cover: data.get_cover(),
-                banner: banner.clone(),
+        if let Some((item, action)) = shown {
+            data.set_feature(Feature {
+                banner: item.banner.clone(),
+                item,
+                action,
+                reading: true,
+                section: ui.global::<Ids>().get_novels(),
+                previous: reading::artwork(&before),
+                next: reading::artwork(&after),
+                before,
+                after,
+                count: count as i32,
+                index: at as i32,
                 ..Default::default()
-            },
-            action: card.progress.action.as_str().into(),
-            reading: true,
-            section: ui.global::<Ids>().get_novels(),
-            previous: neighbor(count.saturating_sub(1)),
-            next: neighbor(1),
-            banner,
-            count: count as i32,
-            index: at as i32,
-            ..Default::default()
-        }) {
-            data.set_feature(feature);
+            });
         }
     }
 
