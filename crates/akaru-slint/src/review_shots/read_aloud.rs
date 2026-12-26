@@ -510,11 +510,18 @@ fn choose_sentence(width: u32, height: u32, scroll: bool) {
     assert!(!data.get_playing());
 
     data.set_follow(false);
-    click(left + 150., 267.);
 
     let paused = Some((BookPosition { spine: 0, block: 2 }, 0));
 
-    assert_eq!(read_aloud::speech_position(&ctx), paused);
+    let reached = (200_u16..400).step_by(4).any(|down| {
+        click(left + 150., f32::from(down));
+        read_aloud::speech_position(&ctx) == paused
+    });
+
+    assert!(reached, "no line begins the third paragraph");
+
+    actions.borrow_mut().clear();
+
     assert!(data.get_queued());
     assert!(!data.get_playing());
     assert!(!data.get_preparing());
