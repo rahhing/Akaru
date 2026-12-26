@@ -277,9 +277,8 @@ export component OwnSheet inherits Rectangle {
                         VerticalLayout {
                             Line {
                                 item: root.link;
-                                detail: !LinkData.enabled ? "Control your computer"
-                                    : LinkData.connected == 1 ? "1 device connected"
-                                    : LinkData.connected > 1 ? LinkData.connected + " devices connected" : "Control your computer";
+                                detail: LinkData.connected == 1 ? "1 device connected"
+                                    : LinkData.connected > 1 ? LinkData.connected + " devices connected" : "Remote control";
                                 clicked => { root.chosen(34); }
                             }
                             Rule { }

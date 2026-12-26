@@ -338,6 +338,8 @@ impl LinkUi {
         self.sync();
 
         if !data.get_enabled() {
+            self.ctx
+                .open(Page::Settings(akaru_app::SettingsTab::AkaruLink));
             return;
         }
 
