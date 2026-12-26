@@ -91,72 +91,6 @@ pub fn slint_theme() -> String {
     out
 }
 
-pub fn swift_tokens() -> String {
-    let theme = Theme::resolve(ThemeInput::DEFAULT);
-    let mut out = String::new();
-
-    writeln!(out, "import CoreGraphics").ok();
-    writeln!(out).ok();
-    writeln!(out, "public enum AkaruTokens {{").ok();
-
-    for token in TOKENS {
-        let name = camel_case(token.name);
-
-        match token.value {
-            TokenValue::Length(value) | TokenValue::Number(value) => {
-                writeln!(out, "    public static let {name}: CGFloat = {value}").ok();
-            }
-            TokenValue::Weight(value) => {
-                writeln!(out, "    public static let {name}: Int = {value}").ok();
-            }
-            TokenValue::DurationMs(milliseconds) => {
-                writeln!(
-                    out,
-                    "    public static let {name}: Double = {}",
-                    f64::from(milliseconds) / 1000.0
-                )
-                .ok();
-            }
-            TokenValue::Easing(curve) => {
-                writeln!(
-                    out,
-                    "    public static let {name}: (CGFloat, CGFloat, CGFloat, CGFloat) = ({}, {}, {}, {})",
-                    curve.x1, curve.y1, curve.x2, curve.y2
-                )
-                .ok();
-            }
-            TokenValue::Spring(spring) => {
-                writeln!(
-                    out,
-                    "    public static let {name}: (mass: Double, stiffness: Double, damping: Double) = ({}, {}, {})",
-                    spring.mass, spring.stiffness, spring.damping
-                )
-                .ok();
-            }
-        }
-    }
-
-    writeln!(out, "}}").ok();
-    writeln!(out).ok();
-    writeln!(out, "public enum AkaruDefaultTheme {{").ok();
-
-    for (name, color) in theme_colors(&theme) {
-        writeln!(
-            out,
-            "    public static let {}: (red: UInt8, green: UInt8, blue: UInt8, alpha: Double) = ({}, {}, {}, {})",
-            camel_case(&name),
-            color.rgb.r,
-            color.rgb.g,
-            color.rgb.b,
-            color.alpha
-        )
-        .ok();
-    }
-
-    writeln!(out, "}}").ok();
-    out
-}
-
 pub fn theme_colors(theme: &Theme) -> Vec<(String, Rgba)> {
     let mut colors = vec![
         ("background".to_owned(), theme.background.opaque()),
@@ -231,26 +165,4 @@ pub fn spring_durations() -> Vec<(&'static str, u32)> {
             _ => None,
         })
         .collect()
-}
-
-fn camel_case(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    let mut upper_next = false;
-
-    for character in name.chars() {
-        if character == '-' {
-            upper_next = true;
-        } else if upper_next {
-            out.extend(character.to_uppercase());
-            upper_next = false;
-        } else {
-            out.push(character);
-        }
-    }
-
-    if out.starts_with(|character: char| character.is_ascii_digit()) {
-        out.insert(0, '_');
-    }
-
-    out
 }
