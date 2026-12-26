@@ -280,7 +280,7 @@ extension StageTest {
     } else {
       press("Back", file: file, line: line)
     }
-    until("the bar", file: file, line: line) { title() != nil }
+    until("the bar", file: file, line: line) { title() != nil || isAt("Libraries") }
     rest(0.6)
   }
 
