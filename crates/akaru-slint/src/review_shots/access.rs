@@ -796,7 +796,7 @@ const EXCEPTIONS: [Exception; 37] = [
     },
     Exception {
         fault: Fault::NoRole,
-        control: "TouchArea < AppWindow::keys",
+        control: "TouchArea < ScaleRotateGestureHandler < FingerScope::finger < FingerScope::root",
         reason: Reason::EscapeClosesIt,
     },
     Exception {
