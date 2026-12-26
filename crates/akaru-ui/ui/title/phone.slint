@@ -1,5 +1,6 @@
 import { IconButton } from "../components/buttons.slint";
 import { DownloadButton } from "../components/download-button.slint";
+import { Finger } from "../components/finger.slint";
 import { DiscordData, IncognitoButton } from "../components/incognito.slint";
 import { KeptCard, KeptNumber, Slots } from "../components/kept.slint";
 import { Reveal } from "../components/motion.slint";
@@ -248,6 +249,8 @@ export component PhoneForm inherits TitleForm {
         height: root.tabs-height;
         content-width: max(self.width, tabs.x + tabs.preferred-width);
         content-height: self.height;
+
+        flicked => { Finger.follows-a-strip(); }
 
         tabs := TitleTabs {
             x: root.gutter;

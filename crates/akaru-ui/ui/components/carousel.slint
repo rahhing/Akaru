@@ -1,8 +1,9 @@
 import { Motor } from "../motor.slint";
 import { FillPicture } from "picture.slint";
 import { QuietHeading } from "quiet.slint";
-import { BrowseMemory, FieldFocus, FocusState, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
+import { BrowseMemory, FieldFocus, FocusState, HoverCard, PageBackdrop, PagePlace, TitleMenu } from "../state.slint";
 import { Icon } from "basics.slint";
+import { Finger, FingerPage, FingerRail } from "finger.slint";
 import { HeadingLink } from "heading-link.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
@@ -20,35 +21,18 @@ global RailPointer {
     out property <length> threshold: Form.tap-room;
     in-out property <int> serial;
     in-out property <int> hovered;
-    in-out property <bool> holding;
 }
 
-export component RailPage inherits Flickable {
-    interactive: !RailPointer.holding;
+export component RailPage inherits FingerPage {
     mouse-drag-pan-enabled: RailPointer.hovered == 0;
     init => {
         RailPointer.hovered = 0;
-        RailPointer.holding = false;
         root.furthest-before = root.furthest;
         PagePlace.moved(self.content-y);
     }
     changed content-y => { PagePlace.moved(self.content-y); }
     flicked => { if Form.touch { FieldFocus.editing = false; } }
 
-    Timer {
-        interval: 600ms;
-        running: RailPointer.holding;
-        triggered => { RailPointer.holding = false; }
-    }
-
-    if RailPointer.holding: TouchArea {
-        x: -root.content-x;
-        y: -root.content-y;
-        width: root.width;
-        height: root.height;
-    }
-
-    property <length> furthest: root.height > 0px ? min(0px, root.height - root.content-height) : 0px;
     property <length> furthest-before;
     changed furthest => {
         let was-reachable = root.gliding || root.content-y > root.furthest-before - 1px;
@@ -79,6 +63,7 @@ export component RailPage inherits Flickable {
 
     public function glide-to(target: length) {
         let end = clamp(target, root.furthest, 0px);
+        root.settle();
         if !Motion.on {
             root.content-y = end;
             return;
@@ -133,6 +118,7 @@ export component RailTouch inherits TouchArea {
             Motor.holding = true;
             root.input({ button: PointerEventButton.right, kind: PointerEventKind.down }, root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
             Motor.holding = false;
+            if TitleMenu.open { Finger.spend(); }
         }
     }
 
@@ -278,20 +264,20 @@ export component RailViewport inherits Rectangle {
     property <length> trail: Form.phone ? root.bleed : 0px;
     out property <bool> hovered: surface.has-hover;
     property <bool> scrollable: root.width > 0px && root.limit < 0px;
-    property <bool> dragging: root.axis != Axis.undecided;
+    property <bool> dragging: rail.held || root.axis != Axis.undecided;
     out property <RailState> interaction: {
         attached: true,
         scrollable: root.scrollable,
         dragging: root.dragging,
-        moving: root.dragging || root.offset != root.destination || settle.running,
+        moving: root.dragging || rail.moving || root.offset != root.destination || settle.running,
     };
-    out property <length> content-x: clamp(root.offset, root.limit, 0px);
+    out property <length> content-x: Form.touch ? rail.offset : clamp(root.offset, root.limit, 0px);
     callback pan-page(length);
     callback scrolled(int, length);
 
     property <length> limit: min(0px, root.width - root.content-width);
     property <length> destination;
-    property <length> place: clamp(root.destination, root.limit, 0px);
+    property <length> place: Form.touch ? rail.place : clamp(root.destination, root.limit, 0px);
     property <duration> travel-time;
     property <length> offset: root.destination;
     animate offset { duration: root.travel-time; easing: root.coasting ? ease-out-quad : Tokens.ease-calm; }
@@ -308,6 +294,10 @@ export component RailViewport inherits Rectangle {
     property <bool> reduced: ShellLayout.reduced-motion;
 
     function move-to(target: length, duration: duration) {
+        if Form.touch {
+            if duration > 0ms { rail.glide-to(target); } else { rail.put(target); }
+            return;
+        }
         root.coasting = false;
         root.travel-time = duration;
         root.destination = clamp(target, root.limit, 0px);
@@ -342,14 +332,16 @@ export component RailViewport inherits Rectangle {
     init => { root.restore(); }
     changed history-revision => { root.restore(); }
     changed scrollable => { root.restore(); }
-    changed limit => { if root.destination < root.limit { root.scroll-to(root.limit); } }
+    changed limit => { if (Form.touch ? rail.place : root.destination) < root.limit { root.scroll-to(root.limit); } }
     changed focused-index => { root.reveal(root.focused-index); }
-    changed reduced => { if root.reduced { root.scroll-to(root.destination); } }
+    changed reduced => { if root.reduced { root.scroll-to(root.place); } }
     changed content-x => {
+        let seen = clamp(root.content-x, root.limit, 0px);
+
         if root.scrollable && root.section-id >= 0 {
-            BrowseMemory.remember(root.section-id, root.row-id, root.content-x);
+            BrowseMemory.remember(root.section-id, root.row-id, Form.touch && !rail.held ? rail.place : seen);
         }
-        root.scrolled(root.row-id, root.content-x);
+        root.scrolled(root.row-id, seen);
     }
 
     function dismiss() {
@@ -364,7 +356,6 @@ export component RailViewport inherits Rectangle {
         if root.axis == Axis.undecided {
             if max(abs(dx), abs(dy)) <= RailPointer.threshold { return; }
             root.axis = abs(dx) > abs(dy) ? Axis.horizontal : Axis.vertical;
-            RailPointer.holding = Form.touch && root.axis == Axis.horizontal;
             root.last-x += dx > 0px ? RailPointer.threshold : -RailPointer.threshold;
             root.last-y += dy > 0px ? RailPointer.threshold : -RailPointer.threshold;
             root.dismiss();
@@ -394,7 +385,6 @@ export component RailViewport inherits Rectangle {
     }
 
     function lose() {
-        if root.axis == Axis.horizontal { RailPointer.holding = false; }
         root.grip = Grip.none;
         root.axis = Axis.undecided;
     }
@@ -406,6 +396,10 @@ export component RailViewport inherits Rectangle {
     }
 
     public function input(event: PointerEvent, x: length, y: length) {
+        if Form.touch {
+            rail.mouse(event, x, y);
+            return;
+        }
         if event.kind == PointerEventKind.cancel {
             root.lose();
             return;
@@ -448,37 +442,45 @@ export component RailViewport inherits Rectangle {
         width: root.width + root.bleed + root.trail;
         clip: true;
 
-        surface := RailTouch {
-            rail: root.interaction;
-            input(event, x, y) => { root.input(event, x, y); }
-            changed has-hover => {
-                if self.has-hover {
-                    RailPointer.serial += 1;
-                    root.hover-id = RailPointer.serial;
-                    RailPointer.hovered = root.hover-id;
-                } else {
-                    if RailPointer.hovered == root.hover-id { RailPointer.hovered = 0; }
-                    if root.grip == Grip.lifted { root.grip = Grip.none; }
-                    if root.grip == Grip.felt && root.axis != Axis.horizontal { root.lose(); }
-                }
-            }
-            scroll-event(event) => {
-                let horizontal = abs(event.delta-x) > abs(event.delta-y);
-                if !horizontal && !event.modifiers.shift { return EventResult.reject; }
-                if !root.scrollable { return EventResult.reject; }
-                root.dismiss();
-                settle.running = false;
-                settle.running = true;
-                root.move-to(root.place + (horizontal ? event.delta-x : event.delta-y), Motion.quick);
-                return EventResult.accept;
-            }
+        rail := FingerRail {
+            ready: root.scrollable;
+            limit: root.limit;
+            pitch: root.pitch;
+            span: parent.width;
+            taken => { root.dismiss(); }
 
-            Rectangle {
-                x: root.bleed + root.content-x;
-                y: 0px;
-                width: root.content-width;
-                height: root.height;
-                @children
+            surface := RailTouch {
+                rail: root.interaction;
+                input(event, x, y) => { root.input(event, x, y); }
+                changed has-hover => {
+                    if self.has-hover {
+                        RailPointer.serial += 1;
+                        root.hover-id = RailPointer.serial;
+                        RailPointer.hovered = root.hover-id;
+                    } else {
+                        if RailPointer.hovered == root.hover-id { RailPointer.hovered = 0; }
+                        if root.grip == Grip.lifted { root.grip = Grip.none; }
+                        if root.grip == Grip.felt && root.axis != Axis.horizontal { root.lose(); }
+                    }
+                }
+                scroll-event(event) => {
+                    let horizontal = abs(event.delta-x) > abs(event.delta-y);
+                    if !horizontal && !event.modifiers.shift { return EventResult.reject; }
+                    if !root.scrollable { return EventResult.reject; }
+                    root.dismiss();
+                    settle.running = false;
+                    settle.running = true;
+                    root.move-to(root.place + (horizontal ? event.delta-x : event.delta-y), Motion.quick);
+                    return EventResult.accept;
+                }
+
+                Rectangle {
+                    x: root.bleed + root.content-x;
+                    y: 0px;
+                    width: root.content-width;
+                    height: root.height;
+                    @children
+                }
             }
         }
     }
