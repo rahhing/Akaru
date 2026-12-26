@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use akaru_web_video::{Event, Request, Step, WebLink, WebVideoError};
+use akaru_web_video::{Event, Request, WebLink, WebVideoError};
 
 fn send(request: &Request) -> Event {
     let mut child = Command::new(env!("CARGO_BIN_EXE_akaru-ytdlp"))
@@ -267,6 +267,8 @@ fn a_film_paused_again_and_again_holds_each_piece_once() {
 #[test]
 fn an_abandoned_helper_ends_its_ffmpeg() {
     use std::{os::unix::fs::PermissionsExt, time::Instant};
+
+    use akaru_web_video::Step;
 
     let directory =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("joining-{}", std::process::id()));
