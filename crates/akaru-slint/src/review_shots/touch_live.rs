@@ -307,7 +307,11 @@ impl Live {
         self.wait(SHORT_MOVEMENT);
         self.press(self.field(name).unwrap());
         self.show_keyboard(self.keyboard());
+        self.write_on(text);
+        self.show_keyboard(0.0);
+    }
 
+    fn write_on(&self, text: &str) {
         for letter in text.chars() {
             let text = slint::SharedString::from(letter);
 
@@ -319,7 +323,6 @@ impl Live {
             }
             step(&self.pump, FRAME);
         }
-        self.show_keyboard(0.0);
     }
 
     fn starting(&self, start: &str) -> String {

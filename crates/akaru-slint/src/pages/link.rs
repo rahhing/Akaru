@@ -384,6 +384,10 @@ impl LinkUi {
         data.set_status("".into());
     }
 
+    pub fn is_written_to(&self, ui: &AppWindow) -> bool {
+        ui.global::<LinkData>().get_chat_open() && ui.global::<FieldFocus>().get_editing()
+    }
+
     pub fn close(&self) -> bool {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;

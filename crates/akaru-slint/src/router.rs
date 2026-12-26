@@ -648,7 +648,9 @@ impl Router {
         }
 
         ui.global::<HoverCard>().set_open(false);
-        ui.invoke_reclaim_keys();
+        if *page != self.current() || !self.link.is_written_to(&ui) {
+            ui.invoke_reclaim_keys();
+        }
 
         let page_state = saved.as_ref().map(|s| s.page);
 

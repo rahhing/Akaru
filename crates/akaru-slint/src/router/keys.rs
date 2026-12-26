@@ -262,13 +262,11 @@ impl Router {
     }
 
     fn link_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
-        let link = ui.global::<LinkData>();
-
-        if link.get_open() {
+        if ui.global::<LinkData>().get_open() {
             return Some(closes(pressed) && self.link.close());
         }
 
-        (link.get_chat_open() && ui.global::<FieldFocus>().get_editing()).then_some(false)
+        self.link.is_written_to(ui).then_some(false)
     }
 
     fn metadata_key(&self, _: &AppWindow, pressed: &Pressed) -> Option<bool> {

@@ -127,18 +127,11 @@ fn party(live: &Live) -> PartySnapshot {
     live.session.runtime.block_on(live.stage.party()).unwrap()
 }
 
-fn joins_a_party(size: PhysicalSize) {
-    let live = Live::new(size);
+fn join_a_party(live: &Live) {
     let data = live.ui.global::<LinkData>();
     let video = live.ui.global::<VideoData>();
-    let blurs_the_film_under = |panel: &VideoFrostRect| {
-        video
-            .get_frost_regions()
-            .iter()
-            .any(|region| region == *panel)
-    };
 
-    pair_with_a_computer(&live);
+    pair_with_a_computer(live);
     live.session
         .runtime
         .block_on(live.stage.host_a_party())
@@ -155,6 +148,20 @@ fn joins_a_party(size: PhysicalSize) {
     live.until("the shared picture", || video.get_progress() > 0.0);
     live.wait(super::MOVEMENT);
     live.take("live", "party");
+}
+
+fn joins_a_party(size: PhysicalSize) {
+    let live = Live::new(size);
+    let data = live.ui.global::<LinkData>();
+    let video = live.ui.global::<VideoData>();
+    let blurs_the_film_under = |panel: &VideoFrostRect| {
+        video
+            .get_frost_regions()
+            .iter()
+            .any(|region| region == *panel)
+    };
+
+    join_a_party(&live);
     live.write("Write a message", ANSWER);
     live.press_named("Send");
     live.until("the answer at the computer", || {
@@ -181,6 +188,31 @@ fn joins_a_party(size: PhysicalSize) {
     live.until("the computer alone", || {
         party(&live).participant_count < TOGETHER
     });
+}
+
+fn writes_on_while_the_film_starts_over(size: PhysicalSize) {
+    let live = Live::new(size);
+    let router = &live.session.router;
+    let (beginning, end) = ANSWER.split_at(ANSWER.len() / 2);
+
+    join_a_party(&live);
+    live.write("Write a message", beginning);
+    router.start(router.current());
+
+    assert!(router.loading());
+
+    live.until("the film once more", || !router.loading());
+    live.wait(super::MOVEMENT);
+    live.write_on(end);
+
+    assert_eq!(live.ui.global::<LinkData>().get_chat_input(), ANSWER);
+}
+
+#[test]
+fn a_message_is_written_on_while_the_film_starts_over() {
+    if runs_alone(ALONE, "a_message_is_written_on_while_the_film_starts_over") {
+        writes_on_while_the_film_starts_over(PHONE);
+    }
 }
 
 #[test]
