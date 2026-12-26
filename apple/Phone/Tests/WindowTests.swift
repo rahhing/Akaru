@@ -102,6 +102,20 @@ final class WindowTests: FingerTest {
     }
   }
 
+  func testTheFirstFilmInASmallWindowKeepsClearOfItsButtons() throws {
+    let film = Bundle(for: WindowTests.self).path(forResource: "two-minutes", ofType: "mkv")
+    let clip = try XCTUnwrap(film)
+
+    start()
+    wait(for: "Glass Harbor", seconds: 40)
+    pull(to: CGSize(width: 400, height: 720)) { $0.width < 500 && $0.height >= 600 }
+    start("--clip", clip)
+    wait(for: "Resume episode 2", seconds: 40)
+    press("Resume episode 2")
+    wait(for: "Pause", seconds: 20)
+    look(at: "window film")
+  }
+
   func testTheSmallestWindowKeepsClearOfItsButtons() {
     walk(through: "smallest window", of: CGSize(width: 200, height: 300)) { size in
       size.width < 400 && (size.width..<500).contains(size.height)
