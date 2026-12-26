@@ -181,7 +181,7 @@ final class PlayerTests: FingerTest {
     let from = placeNow()
     let began = Date()
 
-    at(0.5).press(forDuration: 5)
+    besideTheButtons(0.5).press(forDuration: 5)
 
     let speed = (placeNow() - from) / Date().timeIntervalSince(began)
 
