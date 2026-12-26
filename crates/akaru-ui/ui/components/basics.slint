@@ -47,6 +47,7 @@ export component PageTitle inherits HorizontalLayout {
     property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
     spacing: 12px;
+    padding-right: ShellLayout.beside-titles;
     alignment: start;
     init => { PageHead.place(root.reached); }
     changed reached => { PageHead.place(root.reached); }
@@ -62,7 +63,7 @@ export component PageTitle inherits HorizontalLayout {
         overflow: elide;
     }
 
-    if root.count != "": VerticalLayout {
+    if root.count != "" && ShellLayout.beside-titles == 0px: VerticalLayout {
         padding-bottom: Look.heading == HeadingForm.giant ? round(PageLayout.heading-size * 0.18 / 1px) * 1px : 0px;
 
         Text {

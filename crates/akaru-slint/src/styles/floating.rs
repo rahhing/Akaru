@@ -31,7 +31,7 @@ const FULL_PICTURE: Style = Style {
     ],
     look: Look {
         heading: HeadingForm::Masthead,
-        title_form: TitleForm::Card,
+        title_form: TitleForm::Cover,
         ..Look::FLOATING
     },
     navigation: Some(THUMB),

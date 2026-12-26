@@ -13,6 +13,7 @@ export component NavigationFrame inherits Rectangle {
     in property <bool> tools-in-menu;
     in property <bool> starts-title;
     in property <bool> titles-pages;
+    in property <length> beside-titles;
     in property <float> menu-presence;
     callback open(int);
     callback drag();
@@ -21,6 +22,7 @@ export component NavigationFrame inherits Rectangle {
     function give-room() {
         ShellLayout.room = root.room;
         ShellLayout.titles-pages = root.titles-pages;
+        ShellLayout.beside-titles = root.beside-titles;
         Navigation.fit = root.fit;
         Navigation.own-menu = root.own-menu;
         Navigation.aside-from = root.aside-from;
@@ -38,6 +40,7 @@ export component NavigationFrame inherits Rectangle {
     changed own-menu => { root.give-room(); }
     changed aside-from => { root.give-room(); }
     changed tools-in-menu => { root.give-room(); }
+    changed beside-titles => { root.give-room(); }
     changed bar-x => { root.give-room(); }
     changed bar-y => { root.give-room(); }
     changed bar-width => { root.give-room(); }

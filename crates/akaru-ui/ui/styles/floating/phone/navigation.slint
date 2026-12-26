@@ -124,8 +124,8 @@ export component StyleNavigation inherits NavigationFrame {
     property <length> gap: 8px;
     property <length> row-width: min(root.width - 2 * max(16px, Form.safe.left, Form.safe.right), Form.sideways ? 520px : 440px);
     property <bool> untitled: Feed.page == PageKind.discover || Feed.reading;
-    property <length> head: root.on-home ? 0px : Form.roomy || root.untitled ? 58px : 0px;
-    property <length> head-top: Form.safe.top + (Form.sideways || root.on-home ? 4px : root.head > 0px ? 10px : 19px);
+    property <length> head: root.on-home ? 0px : Form.roomy || root.untitled ? 58px : Form.sideways ? 0px : -9px;
+    property <length> head-top: Form.safe.top + (Form.sideways ? 4px : 10px);
     property <bool> acting: Deed.offered && Deed.label != "";
     property <bool> on-home: Feed.page == PageKind.home || Feed.page == PageKind.manga || Feed.novel;
     property <bool> headed: !Form.back-shown && Feed.page != PageKind.search && PagePlace.at-top;
@@ -145,6 +145,7 @@ export component StyleNavigation inherits NavigationFrame {
     tools-in-menu: false;
     starts-title: true;
     titles-pages: true;
+    beside-titles: root.head > 0px || root.on-home || Form.back-shown ? 0px : 92px;
 
     function go(key: int) {
         NavState.more-open = false;
