@@ -189,6 +189,7 @@ class RemindersTest(StageTest):
         self.wait(REFUSAL)
         self.keep("refused")
         self.assertEqual(self.alarms, [])
+        self.wait_until_gone(REFUSAL)
 
         self.go_to("Settings")
         self.press("Accounts and sharing")
