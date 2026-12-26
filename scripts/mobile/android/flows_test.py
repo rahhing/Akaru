@@ -301,19 +301,22 @@ class ListenTest(StageTest):
             lambda: next((thing for thing in self.things if thing.says(LINES[1])), None),
         )
 
+        last, moves = self.look(second.frame), 0
+
         self.tap(second.frame.x + 40, second.frame.y + 14)
         self.rest(0.5)
         if self.says("Play"):
             self.press("Play")
 
-        moves = 0
-
         def words_moved():
-            nonlocal moves
+            nonlocal last, moves
 
-            before = self.look(second.frame)
-            self.rest(0.8)
-            moves += self.difference(before, self.look(second.frame)) > 1
+            self.rest(0.3)
+
+            now = self.look(second.frame)
+
+            moves += self.difference(last, now) > 1
+            last = now
 
             return moves >= 3 and self.shown("Pause")
 
