@@ -7,9 +7,10 @@ import { FillPicture } from "../components/picture.slint";
 import { DownloadPhase, DownloadStatus, TitlePersonRow } from "../data.slint";
 import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
-import { PlayerChapter, PlayerEpisode, TrackRow, VideoData } from "../pages.slint";
+import { PlayerChapter, PlayerEpisode, PlayerStyle, TrackRow, VideoData } from "../pages.slint";
 import { CastFace } from "../player/details.slint";
 import { GlyphButton } from "../player/parts.slint";
+import { PlayerStage } from "../player/stage.slint";
 import { Look } from "../styles.slint";
 
 global WatchingForm {
@@ -211,6 +212,8 @@ component About inherits KeptDrawing {
     property <bool> expanded;
     property <bool> lengthy: whole.preferred-height > short.preferred-height;
     property <string> told: VideoData.about-story;
+    property <string> place: PlayerStage.origin + (PlayerStage.origin != "" && VideoData.about-line != "" ? " · " : "") + VideoData.about-line;
+    property <bool> loud: VideoData.style == PlayerStyle.big-type;
 
     changed told => { root.expanded = false; }
 
@@ -222,13 +225,30 @@ component About inherits KeptDrawing {
         height: self.preferred-height;
         spacing: 8px;
 
-        if VideoData.about-line != "": Text {
-            text: VideoData.about-line;
-            color: WatchingForm.quiet;
-            font-size: 14.5px;
-            wrap: word-wrap;
-            overflow: elide;
-            max-lines: 2;
+        VerticalLayout {
+            spacing: 4px;
+            padding-bottom: 2px;
+
+            Text {
+                text: VideoData.episode-title;
+                color: Overlay.light;
+                font-size: root.loud ? 34px : 26px;
+                font-weight: root.loud ? 800 : Tokens.weight-bold;
+                letter-spacing: -0.025 * self.font-size;
+                wrap: word-wrap;
+                overflow: elide;
+                max-lines: 3;
+            }
+
+            if root.place != "": Text {
+                text: root.place;
+                color: WatchingForm.quiet;
+                font-size: 15px;
+                font-weight: Tokens.weight-medium;
+                wrap: word-wrap;
+                overflow: elide;
+                max-lines: 2;
+            }
         }
 
         if VideoData.about-story != "": Rectangle {
@@ -249,6 +269,15 @@ component About inherits KeptDrawing {
                 enabled: root.lengthy;
                 clicked => { root.expanded = !root.expanded; }
             }
+        }
+
+        if VideoData.about-facts != "": Text {
+            text: VideoData.about-facts;
+            color: WatchingForm.quiet;
+            font-size: 14px;
+            wrap: word-wrap;
+            overflow: elide;
+            max-lines: 2;
         }
 
         if VideoData.about-list != "": HorizontalLayout {
@@ -893,12 +922,12 @@ export component WatchingPage inherits Rectangle {
             y: 0px;
             width: page.width;
             height: self.preferred-height;
-            padding-top: 14px;
-            padding-bottom: 28px;
+            padding-top: 18px;
+            padding-bottom: 28px + Form.safe.bottom;
             spacing: 26px;
             alignment: start;
 
-            if VideoData.about-line != "" || VideoData.about-story != "" || VideoData.about-list != "": About { }
+            About { }
 
             if VideoData.episodes.length > 0: Episodes {
                 pan-page(delta) => { page.pan(delta); }
