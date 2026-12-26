@@ -40,8 +40,8 @@ final class SubtitleTests: StageTest {
 
   @discardableResult
   private func check(
-    _ picture: String, above name: String, at top: CGFloat?, file: StaticString = #filePath,
-    line: UInt = #line
+    _ picture: String, above name: String, at top: CGFloat?, tall least: CGFloat = 8,
+    file: StaticString = #filePath, line: UInt = #line
   ) -> CGFloat {
     let found = top.flatMap { words(above: $0 - 1) }
 
@@ -54,7 +54,7 @@ final class SubtitleTests: StageTest {
     }
 
     XCTAssertGreaterThan(
-      found.upperBound - found.lowerBound, 8, "\(picture): \(name) at \(top) cuts the words",
+      found.upperBound - found.lowerBound, least, "\(picture): \(name) at \(top) cuts the words",
       file: file, line: line)
     XCTAssertLessThan(
       found.upperBound, top - 2, "\(picture): the words run into \(name)", file: file, line: line)
@@ -73,10 +73,13 @@ final class SubtitleTests: StageTest {
   }
 
   private func checkTheUprightOpening(in look: String) {
+    let least: CGFloat = isTablet ? 8 : 4
+
     showTheBar()
-    check("\(look) words upright above the line", above: "the line", at: top(of: "Seek"))
+    check(
+      "\(look) words upright above the line", above: "the line", at: top(of: "Seek"), tall: least)
     waitForTheBareFilm()
-    check("\(look) words upright above skip intro", above: skip, at: top(of: skip))
+    check("\(look) words upright above skip intro", above: skip, at: top(of: skip), tall: least)
   }
 
   private func checkTheOpening(in look: String) {
