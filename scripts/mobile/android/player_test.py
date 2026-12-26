@@ -24,6 +24,12 @@ class PlayerTest(StageTest):
     def on_the_film(self, across):
         return self.screen.width * across, self.film_place.middle[1]
 
+    def beside_the_buttons(self, across):
+        x, y = self.on_the_film(across)
+        aside = self.film_place.height * 0.4
+
+        return x, y - aside if self.screen.width > self.screen.height else y + aside
+
     def tap_twice(self, across):
         for _ in range(2):
             self.tap(*self.on_the_film(across))
@@ -51,7 +57,7 @@ class PlayerTest(StageTest):
 
         before = self.place
 
-        self.drag(self.on_the_film(0.3), across=self.screen.width * 0.4)
+        self.drag(self.beside_the_buttons(0.3), across=self.screen.width * 0.4)
         self.until("the drag", lambda: self.place > before + 12)
         self.keep("a drag across")
         self.go_on()
@@ -59,7 +65,8 @@ class PlayerTest(StageTest):
 
         before, since = self.place, time.monotonic()
 
-        self.device.touch([[0, *self.on_the_film(0.5)], [5000, *self.on_the_film(0.5)]])
+        still = self.beside_the_buttons(0.5)
+        self.device.touch([[0, *still], [5000, *still]])
 
         speed = (self.place - before) / (time.monotonic() - since)
 
