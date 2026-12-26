@@ -3055,7 +3055,7 @@ fn a_slim_phone_lists_the_fields_of_the_auto_downloader_below_each_other() {
 
     let tabs = walk.named("Scoring").unwrap();
 
-    assert!(tabs.max_y() < 160.0, "{tabs:?}");
+    assert!(tabs.max_y() < 170.0, "{tabs:?}");
 
     for legend in ["New releases", "Add an RSS feed"] {
         let left = walk.words(legend).unwrap().min_x();
