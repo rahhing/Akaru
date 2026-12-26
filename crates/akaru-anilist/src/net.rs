@@ -338,6 +338,9 @@ impl Transport {
         headers: Vec<(String, String)>,
         body: Vec<u8>,
     ) -> Result<FetchResponse, RequestError> {
+        #[cfg(test)]
+        let _clock = tests::clock_at_rest();
+
         Ok(self
             .http
             .fetch(FetchRequest {
@@ -691,12 +694,26 @@ fn rate_limit_reset(response: &FetchResponse) -> Option<RetryAfter> {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::Arc, time::Duration};
+    use std::{
+        sync::{Arc, mpsc},
+        time::Duration,
+    };
 
     use akaru_net::FetchResponse;
-    use tokio::time::{Instant, advance};
+    use tokio::{
+        task::spawn_blocking,
+        time::{Instant, advance},
+    };
 
     use super::{Availability, FALLBACK_COOLDOWN, Gate, NetworkEvent, inline_spreads, retry_delay};
+
+    pub(super) fn clock_at_rest() -> mpsc::Sender<()> {
+        let (clock, end) = mpsc::channel();
+
+        spawn_blocking(move || end.recv());
+
+        clock
+    }
 
     fn limited(headers: &[(&str, &str)]) -> FetchResponse {
         FetchResponse {
