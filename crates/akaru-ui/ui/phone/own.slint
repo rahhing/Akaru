@@ -185,7 +185,7 @@ export component OwnSheet inherits Rectangle {
     }
 
     pull := SheetPull {
-        enabled: NavState.more-open;
+        enabled: NavState.more-open && pane.content-y > -1px;
         x: (root.width - self.width) / 2;
         y: root.height - self.height + self.lowered + (1 - root.presence) * self.height;
         width: root.side;
@@ -200,7 +200,7 @@ export component OwnSheet inherits Rectangle {
 
             TouchArea { }
 
-            Flickable {
+            pane := Flickable {
                 content-width: self.width;
                 content-height: content.preferred-height;
                 interactive: content.preferred-height > self.height;
