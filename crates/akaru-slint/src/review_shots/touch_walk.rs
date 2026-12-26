@@ -327,7 +327,7 @@ impl Walk {
         self.settle();
     }
 
-    fn drag(&self, from: LogicalPoint, across: f32, down: f32) {
+    fn pull_and_hold(&self, from: LogicalPoint, across: f32, down: f32) -> LogicalPoint {
         let at = |step: u8| {
             let share = f32::from(step) / f32::from(SLIDE_STEPS);
 
@@ -338,9 +338,21 @@ impl Walk {
         for step in 1..=SLIDE_STEPS {
             self.touch(at(step), TouchPhase::Moved);
         }
+
         self.wait(Duration::from_millis(120));
-        self.touch(at(SLIDE_STEPS), TouchPhase::Ended);
+
+        at(SLIDE_STEPS)
+    }
+
+    fn let_go(&self, at: LogicalPoint) {
+        self.touch(at, TouchPhase::Ended);
         self.wait(Duration::from_millis(400));
+    }
+
+    fn drag(&self, from: LogicalPoint, across: f32, down: f32) {
+        let finger = self.pull_and_hold(from, across, down);
+
+        self.let_go(finger);
     }
 
     fn flick(&self, from: LogicalPoint, down: f32) {
@@ -1664,13 +1676,14 @@ fn shelves_follow(size: PhysicalSize) {
             continue;
         };
         let before = walk.place_of(&card.name, card.at).unwrap();
-
-        walk.drag(card.at, -120.0, 6.0);
+        let finger = walk.pull_and_hold(card.at, -120.0, 6.0);
 
         let expected = LogicalPoint::new(before.x - 120.0, before.y);
         let after = walk.place_of(&card.name, expected).unwrap();
 
         walk.take(style.key, "shelf");
+        walk.let_go(finger);
+
         if before.x - after.x < 60.0 {
             missing.push(format!(
                 "{}: {} went {}",
