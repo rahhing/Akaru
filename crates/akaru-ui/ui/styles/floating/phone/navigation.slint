@@ -75,6 +75,7 @@ component BarButton inherits BarPlate {
         source: root.icon;
         size: 23px;
         tint: Theme.ink.with-alpha(root.lit || touch.pressed ? 1 : 0.86);
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     touch := TouchArea { clicked => { root.clicked(); } }

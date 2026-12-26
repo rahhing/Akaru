@@ -146,6 +146,7 @@ component ChangeHome inherits Rectangle {
                 size: 16px;
                 tint: Theme.ink.with-alpha(touch.pressed ? 1 : 0.62);
                 cross-axis-self-alignment: center;
+                animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
 
             Text {

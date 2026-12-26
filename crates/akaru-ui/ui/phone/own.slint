@@ -30,6 +30,8 @@ component Tile inherits Rectangle {
         border-radius: 18px;
         background: Theme.ink.with-alpha(root.item.key == Navigation.current ? 0.2 : 0.08);
 
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
         GlowIcon {
             source: root.item.icon;
             size: 24px;
@@ -67,6 +69,8 @@ component Line inherits Rectangle {
     accessible-label: root.item.label;
     accessible-description: root.detail != "" ? root.detail : root.item.badge;
     accessible-action-default => { root.clicked(); }
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     GlowIcon {
         x: 18px;

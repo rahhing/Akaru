@@ -56,6 +56,8 @@ component WholeList inherits TouchArea {
         spacing: 3px;
         opacity: root.pressed ? 0.6 : 1;
 
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+
         Text {
             text: "All";
             color: WatchingForm.quiet;
@@ -101,6 +103,8 @@ export component Chip inherits Rectangle {
         border-radius: self.height / 2;
         background: root.chosen ? Overlay.light : Overlay.light.with-alpha(0.12);
 
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
         words := HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;
@@ -113,6 +117,7 @@ export component Chip inherits Rectangle {
                 font-weight: Tokens.weight-semibold;
                 overflow: elide;
                 vertical-alignment: center;
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
 
             if root.detail != "": Text {
@@ -121,6 +126,7 @@ export component Chip inherits Rectangle {
                 font-size: 13px;
                 overflow: elide;
                 vertical-alignment: center;
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
         }
     }
@@ -410,6 +416,7 @@ component SaveSign inherits TouchArea {
             : root.rests ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/downloads.svg");
         size: root.runs || root.rests ? 12px : 18px;
         tint: Overlay.light.with-alpha(root.pressed ? 1 : root.done ? 0.9 : 0.62);
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     if root.waits || root.runs || root.rests: Rectangle {
@@ -612,6 +619,7 @@ component ChapterCard inherits Rectangle {
         if !root.pictured: Rectangle {
             border-radius: WatchingForm.corner;
             background: root.current ? Overlay.light : WatchingForm.plate;
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         VerticalLayout {
@@ -624,10 +632,12 @@ component ChapterCard inherits Rectangle {
             Line {
                 text: root.chapter.name;
                 color: root.current && !root.pictured ? Overlay.dark : Overlay.light;
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
             if root.chapter.time != "": Below {
                 text: root.chapter.time;
                 color: root.current && !root.pictured ? Overlay.dark.with-alpha(0.6) : WatchingForm.quiet;
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
         }
     }
