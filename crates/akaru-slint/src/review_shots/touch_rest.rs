@@ -268,7 +268,7 @@ fn leaves_the_radio_alone_while_playing(size: PhysicalSize) {
         "{heard:#?}"
     );
 
-    live.press_named("Pause");
+    press_control(&live, "Pause");
     live.until("the pause on the server", || {
         requests()
             .iter()
