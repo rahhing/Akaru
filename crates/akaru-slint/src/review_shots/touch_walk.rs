@@ -2000,8 +2000,8 @@ fn return_and_scrolling_put_the_keyboard_away() {
 }
 
 #[test]
-fn home_opens_on_the_first_shelf_with_something() {
-    if !runs_alone("home_opens_on_the_first_shelf_with_something") {
+fn an_empty_shelf_of_home_says_so_above_the_next_one() {
+    if !runs_alone("an_empty_shelf_of_home_says_so_above_the_next_one") {
         return;
     }
 
@@ -2020,16 +2020,14 @@ fn home_opens_on_the_first_shelf_with_something() {
         shelf("Next up", numbered_posters()),
     ])));
     walk.wait(Duration::from_millis(600));
-
+    walk.drag(LogicalPoint::new(180.0, 400.0), 0.0, -300.0);
     walk.take("small", "home");
 
-    assert!(walk.words("Nothing in Continue watching").is_none());
-    assert!(walk.words(&numbered(0)).is_some());
+    let empty = walk.words("Nothing in Continue watching").unwrap();
+    let next = walk.words("Next up").unwrap();
 
-    walk.drag(LogicalPoint::new(180.0, 400.0), 0.0, -200.0);
-    walk.tap(walk.named("Continue watching").unwrap().center());
-
-    assert!(walk.words("Nothing in Continue watching").is_some());
+    assert!(empty.max_y() < next.min_y(), "{empty:?} and {next:?}");
+    assert!(walk.words(&numbered(0)).unwrap().min_y() > next.max_y());
 }
 
 #[test]
