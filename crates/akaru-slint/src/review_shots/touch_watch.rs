@@ -13,8 +13,8 @@ use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, SharedString};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{
-    PageKind, PlaybackFailure, PlayerStyle, SignInData, SignInStep, VideoData, VideoMenuKind,
-    navigation::Page,
+    PageKind, PlaybackFailure, PlayerStyle, PlayerTouch, SignInData, SignInStep, VideoData,
+    VideoMenuKind, navigation::Page,
 };
 
 const ALONE: &str = "watch";
@@ -356,6 +356,7 @@ fn watches_an_episode(size: PhysicalSize) {
 fn keeps_the_page_when_the_player_starts_over(size: PhysicalSize) {
     let live = Live::new(size);
     let router = &live.session.router;
+    let touch = live.ui.global::<PlayerTouch>();
     let video = live.ui.global::<VideoData>();
     let is_told = || {
         video.get_episodes().row_count() == EPISODES.len() && !video.get_about_story().is_empty()
@@ -363,14 +364,19 @@ fn keeps_the_page_when_the_player_starts_over(size: PhysicalSize) {
 
     sign_in(&live, Service::Jellyfin);
     open_series(&live);
-    play(&live, 0);
+    play(&live, EPISODES.len() - 1);
     live.until("the page below the film", is_told);
+    video.invoke_seek_to(0.98);
+    live.until("the end", || video.get_paused());
+
+    let before = touch.get_opened();
 
     video.set_about_story(SharedString::new());
     video.set_episodes(ModelRc::default());
     router.start(router.current());
+    live.until("the film once more", || touch.get_opened() != before);
     live.until("the page below the same film", is_told);
-    live.until("the film", || video.get_progress() > 0.01);
+    live.until("the moving film", || !video.get_paused());
     live.take("live", "started-over");
 }
 

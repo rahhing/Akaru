@@ -8,7 +8,7 @@ use akaru_stage::words::GREETING;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, watch::press_control};
-use crate::{LinkData, PageKind, VideoData, VideoFrostRect, navigation::Page};
+use crate::{LinkData, PageKind, PlayerTouch, VideoData, VideoFrostRect, navigation::Page};
 
 const ALONE: &str = "pair";
 const ANSWER: &str = "Pass the tea";
@@ -193,15 +193,16 @@ fn joins_a_party(size: PhysicalSize) {
 fn writes_on_while_the_film_starts_over(size: PhysicalSize) {
     let live = Live::new(size);
     let router = &live.session.router;
+    let touch = live.ui.global::<PlayerTouch>();
     let (beginning, end) = ANSWER.split_at(ANSWER.len() / 2);
 
     join_a_party(&live);
     live.write("Write a message", beginning);
+
+    let before = touch.get_opened();
+
     router.start(router.current());
-
-    assert!(router.loading());
-
-    live.until("the film once more", || !router.loading());
+    live.until("the film once more", || touch.get_opened() != before);
     live.wait(super::MOVEMENT);
     live.write_on(end);
 
