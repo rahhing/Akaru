@@ -40,7 +40,7 @@ The first command builds the helper that plays and saves links pasted into Spotl
 Everything else works without it.
 
 `--touch --size 390x844` shows Akaru the way a phone does, in a window of the desktop. A Mac runs it
-in the simulators of an iPhone and an iPad, and Linux in the emulator of Android. See
+in the simulators of an iPhone and an iPad and in the emulator of Android, Linux in the emulator. See
 [Phones and tablets](docs/akaru-next/8-phones-and-tablets.md).
 
 ### Check

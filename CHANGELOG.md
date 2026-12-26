@@ -3,12 +3,19 @@
 ## Unreleased
 
 - Added a version of the whole interface for phones and tablets, made for a finger. Seven of
-  the nine styles have their own Home and bar on a phone, Deck is the one it starts with, and
-  a tablet on its side keeps all nine. Pages, readers and the player follow the finger, a held
+  the nine styles have their own Home and bar on a phone, Full picture is the one it starts with,
+  and a tablet on its side keeps all nine. Pages, readers and the player follow the finger, a held
   title opens its menu, and nothing hides under the keyboard. It runs in the simulators of an
   iPhone and an iPad, in the emulator of Android phones and tablets, in tests that use every
   large part of it with a simulated finger against made-up services, and in a window on the
-  desktop with `--touch`. It has not run on a real phone yet.
+  desktop with `--touch`. It has been tried on one iPhone so far, and on no Android phone.
+- Gave the phone a new Home: one picture up to the edges, rows below it, and a bar with Home,
+  Discover, Schedule, Libraries and the search. Everything else is behind the picture of the
+  profile, also Akaru Link, which pauses and plays a film on a computer.
+- Let the large pictures of Home follow the finger, sideways and up and down.
+- Filled the page below an upright film with its story, the next episodes, its scenes and what goes
+  with it, and put the buttons of the player on the film.
+- Drew the buttons of the player in the Liquid Glass of iOS 26 and later.
 - Added Akaru for Android 9 and later. The graphics chip shows the films, sound and downloads
   go on when Akaru is left, with their buttons on the lock screen, and the Files app shows
   Akaru's own folder.

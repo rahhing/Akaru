@@ -33,12 +33,12 @@ and size such a window lie over its upper left corner; `Form.safe` begins below 
 ## 8.2 Styles
 
 Seven of the nine styles have a phone form. Stage and Magazine need a wide window: they are left
-out on phones, and a profile that uses one of them gets Deck there. The stored choice stays, so the
-desktop app keeps it.
+out on phones, and a profile that uses one of them gets Full picture there. The stored choice stays,
+so the desktop app keeps it.
 
 | Style | On a phone |
 |---|---|
-| Floating | **Deck**, the default: one large card in the middle and its neighbours at the edges, the name of the page at the thumb |
+| Floating | **Full picture**, the default: one picture up to the edges of the screen, rows below it, and a bar with four places and the search |
 | Poster | **Cover**: one cover fills the screen |
 | Cinema | the picture bleeds under the words, a row of words as the bar |
 | Compact | **List**: dense rows, sections at the foot |
@@ -49,15 +49,26 @@ desktop app keeps it.
 A phone form is a folder: `styles/<key>/phone/home.slint` and `styles/<key>/phone/navigation.slint`,
 plus `phone: Some(&Style { … })` in `crates/akaru-slint/src/styles/<key>.rs`. The build finds the
 folder and mounts it. Removing the folder and the entry removes the form, and the style falls back
-to Deck.
+to Full picture.
 
 Shared pieces are in `crates/akaru-ui/ui/phone/`: the scrolling page, shelves, lines, the sheet with
 every place, the button bar of a title, and the thumb signs. They hold no style of their own.
 
+Full picture keeps the places that are used most in its bar: Home, Discover, Schedule and Libraries,
+with the search as a round button beside them. Everything else is behind the picture of the profile
+at the top right (`OwnPicture` and `OwnSheet` in `phone/own.slint`): the profiles, Manga, Novels,
+Music and My lists as tiles, then Akaru Link, which is also the remote control of a computer,
+Downloads, Live TV, Stats, the match inbox, Extensions and Settings. A place that is turned off is
+not in the list. While Akaru Link is off, its line opens the section of Settings that turns it on.
+A page that was opened from another one has a round Back button beside the bar, and on the page of a
+title the bar holds what can be done with it (`DeedBar`). The bell and the picture fade when a page
+is scrolled. `NavigationFrame.titles-pages` tells the pages that this look has no name of the page
+in its bar, so each page begins with its own title.
+
 A window can be much smaller than a phone: an iPad lets one shrink to 375 by 486 points, and two apps
 share the screen of an Android phone. The sheet with every place then puts its words into two columns,
 or into three with smaller words, and scrolls from its foot where even that is too tall. The first
-card of Home ends above the bar, and the card of Deck stays wide enough for the words of its buttons.
+card of Home ends above the bar.
 The sign of a missing picture stands above the words, and is left out where there is no room for it.
 
 ## 8.3 Touch
@@ -68,6 +79,11 @@ The sign of a missing picture stands above the words, and is left out where ther
 - A tap opens a card, holding it for 450 ms opens its menu. The big picture or word of Home answers
   the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
   a pull and opens nothing.
+- The large pictures of Home follow the finger in the direction in which it moves, in every style.
+  `Finger` in `components/finger.slint` decides once per touch whether it goes sideways or up and
+  down, and holds the page while a row or a picture is pulled. The picture turns when it was thrown
+  or pulled more than half of the way, and springs back otherwise. Three pictures are there at most,
+  the one in the middle and its neighbours.
 - The menu of a held episode also marks this one episode as watched or unwatched, if it lies on
   Plex, Jellyfin or Emby. Only the server hears of it: the episodes before it and the trackers stay
   as they are. The menu of the desktop has no such row.
@@ -150,15 +166,28 @@ The sign of a missing picture stands above the words, and is left out where ther
 - The lock among the buttons of the player on its side puts them away until "Unlock the controls" is
   tapped, which shows for three seconds after a tap or after Back. While it is locked a finger
   changes nothing.
+- Upright the film stands at the top of a page. Its buttons lie on the film and go by themselves, as
+  they do on its side. Below it one page scrolls: the title and its story, the next episodes or the
+  titles that go with a film, the scenes, and what the film is made of (`phone/player.slint`,
+  `phone/watching.slint`). Previous and next are on the film only where there is no list of
+  episodes. A channel has them in the middle, where a film has the jumps of ten seconds.
+- On iOS 26 and later the buttons of the player are made of the Liquid Glass of the system, in the
+  same places and with the same meaning (`akaru-present/src/glass.rs`). The glass is a view between
+  the film and what Slint draws, so it bends the film and nothing else. The interface tells where a
+  piece lies through `PlayerStage.put`, and seven pieces are enough for every look of the player.
+  While the controls show, the film is a little darker (`PlayerStage.dim`), so that white words can
+  be read on a white film. Older systems, Android and "Reduce Transparency" get the blurred or plain
+  controls of before. `--frosted` starts an app for tests without the glass.
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.
 - The subtitles stand above everything Akaru shows at the foot of the film, and lower again when it
   goes: the bar of the controls, the large title of "Big type", "Skip intro", the card "Up next" and
   "Unlock the controls". The page tells which share of the film is covered
-  (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the controls and
-  the card lie below the film, so only "Skip intro" lifts the subtitles there. In the small window of
-  the system nothing covers the film, and on a PC the subtitles stay where they are.
+  (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the card lies at
+  the foot of the page, so only the line with the time and "Skip intro" lift the subtitles there. In
+  the small window of the system nothing covers the film, and on a PC the subtitles stay where they
+  are.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
 - Turning the device keeps what is open, the page of a manga, the paragraph of a book and the titles
@@ -495,13 +524,13 @@ desktop looks and works as it did:
   buttons, tabs and the sign of a pull are plain on a phone; the bar and sheets keep their blur, they
   stand still.
 - **`opacity` belongs on a single picture or text.** On anything with parts Slint draws the parts
-  into a layer as large as the window first. The alpha goes into the colours instead, as in the
-  cards beside the Deck and in a sign that leads nowhere (`spent` of `ThumbSign`), or the dimmed
+  into a layer as large as the window first. The alpha goes into the colours instead, as in a sign
+  that leads nowhere (`spent` of `ThumbSign`), or the dimmed
   part lies inside a `KeptDrawing`, as a past episode in Today does. A cover that comes in fades
   through `strength` of `FillPicture`, which belongs to the picture itself; `opacity` on the whole
   `FillPicture` costs a layer for every cover that arrives.
 - **What is scaled has one clip.** A round clip around another clip makes Skia draw a mask on the
-  processor and upload it for each step, 1.6 million points for the big card of the Deck. The round
+  processor and upload it for each step, 1.6 million points for a big card of Home. The round
   corner belongs to the picture itself (`corner` of `FillPicture`), and the words on such a card are
   a `KeptDrawing`, because every new size draws their letters again.
 - **A sign that lights up changes its opacity, not its colour.** Every new colour of an `Icon` draws
@@ -515,8 +544,8 @@ desktop looks and works as it did:
   180 ms.
 - **Long lists keep their places.** A row that leaves at the top is used for the one that comes at
   the bottom (`Slots`), and what depends on the scroll is a whole number that only changes when a
-  row does (`KeptNumber`), so nothing is shaped or uploaded twice. The cards of the Deck, Poster and
-  Cinema do the same: a turn moves three cards on, and only the new one gets a new cover
+  row does (`KeptNumber`), so nothing is shaped or uploaded twice. The big pictures of Home
+  do the same: a turn moves three cards on, and only the new one gets a new cover
   (`FeaturePicture`, `KeptPicture`).
 - **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away. The
   paragraphs of a novel that are more than half a screen from the page are invisible, so Slint skips
@@ -619,7 +648,8 @@ Without `AKARU_TEAM` the script for a real device only builds the app and leaves
 proves that it compiles and links for one.
 
 The app has run on an iPhone 18 Pro and an iPad Pro 11-inch (M5) with iOS 27.2 in the Simulator of
-Xcode 27.3. It builds for a real iPhone and iPad and has not run on one yet, which needs it signed.
+Xcode 27.3. It builds for a real iPhone and iPad. Signed, it was put on one iPhone and tried there by
+hand; none of the tests below has run on a real device.
 
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
@@ -937,7 +967,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 |---|---|
 | `touch_begin` | goes through the first start: a name, a style, a media server, Home |
 | `touch_visit` | opens every place and both kinds of novels with all services there, and nothing asked stays without an answer; pulls a page down to refresh it |
-| `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes the subtitles, finds them kept in the next one, plays it faster; every look of the player on its side, and its controls come, stay and go as they should |
+| `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes the subtitles, finds them kept in the next one, plays it faster; every look of the player on its side, and its controls come, stay and go as they should; loses the server in the middle of an episode, reads why, and goes on at the same place with "Try again" |
 | `touch_own` | finds a film somebody put into Akaru's folder, gives it its AniList number, and plays it from the library |
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
 | `touch_mark` | holds an episode and marks it as watched and back, once each on Jellyfin, Emby and Plex, on a phone only; no other episode changes |
@@ -956,7 +986,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_pair` | pairs with a computer over Akaru Link, plays from its library, joins its watch party and answers in the chat, and sends it Pause and Play |
 | `touch_host` | chooses the voice of a paired computer, reads a book with it, and reads on with a voice of the device when the computer is gone |
 | `touch_guard` | opens a profile with its PIN |
-| `touch_rest` | leaves a paused film until it is let go and finds it again at its place, also when it is left twice, comes back sooner and finds it untouched, leaves at the end of an episode and finds the next one only after coming back, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
+| `touch_rest` | leaves a paused film until it is let go and finds it again at its place, also when it is left twice or the server is away on return, comes back sooner and finds it untouched, leaves at the end of an episode and finds the next one only after coming back, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
 | `touch_float` | puts a film into the small window and reads on the page behind it where the film is, upright and turned. The window in it is made up |
 | `touch_links` | opens `akaru://` links over whatever is open, meets a profile with a PIN, and gets an invite filled in and nothing more |
 | `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
@@ -1079,7 +1109,7 @@ apart.
 | Tests | What the finger does |
 |---|---|
 | `BeginTests` | goes through the first start with a name, a style and Jellyfin, to Home, once more with Reduce Motion |
-| `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones |
+| `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones; loses the server in the middle of an episode and goes on with "Try again" |
 | `SubtitleTests` | plays an episode with the device turned, in two looks of the player, and sees in the picture of the screen that the subtitles end above the bar, the large title, "Skip intro", "Up next" and "Unlock the controls", and sink again when they go |
 | `FloatTests` | leaves the app on an iPad while a film plays, presses every sign of Apple's small window, comes back, closes it, opens it over Akaru, and lets the last episode end in it |
 | `PlexTests` | signs in to Plex on its page inside of Akaru and plays an episode |
@@ -1190,7 +1220,7 @@ doesn't say what its motor did. From Android 12 on the system opens the small wi
 | `flows_test.WatchTest` | plays an episode from Jellyfin and sees that its picture moves, pauses, seeks, turns the device, leaves and returns; switches subtitles and sound and looks whether Jellyfin hears of both; signs in to Emby, plays an episode from there and looks whether Emby hears which one it was |
 | `flows_test.SpoilerTest` | switches "Hide spoilers" on, finds neither names nor pictures of the episodes on the page of a series, and reveals a single one |
 | `player_test` | jumps with two taps, seeks with a drag, hurries with a held finger, pulls the picture down, fills the screen and locks the controls, and plays with each look of the controls |
-| `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one |
+| `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one; loses the server, which refuses the film or gives no answer at all, and goes on with "Try again" |
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga; saves a chapter, watches its ring and reads it with the source gone |

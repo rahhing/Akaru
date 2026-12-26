@@ -274,8 +274,8 @@ the context menu. An upright tablet uses the phone form with wider margins and l
 
 ### 6.3.3 Phone
 
-Phones get their own Home and navigation in every style that suits an upright screen, with Deck as
-the default. Stage and Magazine are left out there. The layout, the gestures and what a phone
+Phones get their own Home and navigation in every style that suits an upright screen, with Full
+picture as the default. Stage and Magazine are left out there. The layout, the gestures and what a phone
 leaves out are in [part 8](8-phones-and-tablets.md).
 
 ### 6.3.4 TV
@@ -3167,7 +3167,7 @@ Each preset is a background and accent pair.
 | # | Decision | Recommendation | Alternatives |
 |---|---|---|---|
 | D14 | Shell on phones and tablets | **Decided:** the same interface everywhere, laid out again for a finger. Each style brings its own phone form, or is left out on phones ([part 8](8-phones-and-tablets.md)) | Seanime’s layout with a bottom bar on phones; native chrome on every Apple device |
-| D15 | Phone navigation | **Decided:** each phone style draws its own navigation at the thumb. Deck shows the name of the page and opens every place from it ([part 8](8-phones-and-tablets.md)) | One bottom bar with five slots for every style; a hamburger with a drawer |
+| D15 | Phone navigation | **Decided:** each phone style draws its own navigation at the thumb. Full picture has a bar with four places and the search, and opens the rest from the picture of the profile ([part 8](8-phones-and-tablets.md)) | One bottom bar with five slots for every style; a hamburger with a drawer |
 | D16 | Themes | **Decided:** dark and light schemes, chosen per profile in Settings → Appearance and applied live. The scheme is a theme parameter and components use semantic tokens ([6.4.2](#642-themes)) | Dark only; hard-code dark |
 | D17 | Trailers without a web view | **Decided:** never YouTube's embedded player. <ul><li>Server trailers first.</li><li>YouTube trailers come from a resolver script that Akaru maintains. It runs on the extension runtime (Boa) and updates through the marketplace without an app release.</li><li>Banner and card previews play muted in one low-resolution mpv instance shared by every banner and popup. The Trailer button plays in Akaru's own player.</li><li>If resolution fails, the artwork stays still and "Open on YouTube" is offered as an explicit link to the browser.</li><li>The resolver is off in store builds (D13).</li></ul> | <ul><li>`rustypipe`: GPL-3.0, but it links QuickJS, a C library.</li><li>Server trailers only.</li><li>YouTube's embedded player.</li></ul> |
 
