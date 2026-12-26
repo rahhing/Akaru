@@ -25,13 +25,15 @@ const BETWEEN_SCENES: u64 = 8 * MINUTE;
 const FEWEST_SCENES: u64 = 6;
 const MOST_SCENES: u64 = 14;
 
+type Makings = (Arc<[Track]>, Option<VideoParams>);
+
 #[derive(Default)]
 pub(super) struct About {
     beside: Cell<bool>,
     listed: RefCell<Option<Listed>>,
     related: Related,
     chapters: Chapters,
-    makings: RefCell<Option<(Arc<[Track]>, Option<VideoParams>)>>,
+    makings: RefCell<Option<Makings>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -509,7 +511,7 @@ pub(super) fn shows_the_next_second(data: &VideoData<'_>, snapshot: &PlayerSnaps
 
     let steady = !snapshot.paused && snapshot.duration.is_some_and(|duration| duration > SHORT);
 
-    !steady || data.get_time_elapsed() != SharedString::from(clock::short_time(snapshot.position))
+    !steady || data.get_time_elapsed() != clock::short_time(snapshot.position)
 }
 
 #[cfg(test)]
