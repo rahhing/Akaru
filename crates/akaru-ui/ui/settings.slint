@@ -1,5 +1,5 @@
 import { KeptDrawing } from "components/kept.slint";
-import { FingerRest } from "components/finger.slint";
+import { Finger, FingerRest } from "components/finger.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -387,6 +387,7 @@ component HomeItem inherits Rectangle {
         height: parent.height;
         mouse-cursor: grab;
         pointer-event(event) => {
+            if event.kind == PointerEventKind.down { Finger.spend(); }
             if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.drag(-1, -1); }
             if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.index != root.drop-index {
                 SettingsData.move-home(root.index, root.drop-index);
