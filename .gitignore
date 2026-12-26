@@ -23,7 +23,3 @@ __pycache__/
 /extensions/rezero-web-novel/assets/
 /extensions/rezero-web-novel/package/
 /extensions/rezero-web-novel/__pycache__/
-/apple/Akaru/*.xcodeproj/
-/apple/Akaru/Info.plist
-/apple/Packages/AkaruKit/AkaruKit.xcframework/
-/apple/Packages/AkaruKit/Sources/
