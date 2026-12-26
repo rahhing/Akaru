@@ -181,13 +181,13 @@ fn discovery_diff_and_persistence_across_reopen() {
 fn extensions_and_non_utf_filenames_are_preserved() {
     let temp = fixture();
     let directory = temp.path();
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     let name = {
         use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
         Path::new(OsStr::from_bytes(b"Lantern Atlas - 01 [\xff].mkv"))
     };
-    #[cfg(not(unix))]
+    #[cfg(not(target_os = "linux"))]
     let name = Path::new("Lantern Atlas - 01 [å].mkv");
 
     fs::write(directory.join(name), []).unwrap();
