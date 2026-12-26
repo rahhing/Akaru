@@ -629,27 +629,6 @@ impl App {
             .map_or_else(|| self.scope.view_scope(), |session| session.view_scope())
     }
 
-    pub fn resolve_route(&self, url: &str) -> Result<Route, RouteError> {
-        let path = url.split_once('?').map_or(url, |(path, _)| path);
-
-        if path == "/auto-downloader" {
-            let tab = url.split_once('?').and_then(|(_, query)| {
-                url::form_urlencoded::parse(query.as_bytes()).find(|(key, _)| key == "tab")
-            });
-            let tab = match tab {
-                Some((_, tab)) => {
-                    AutoDownloaderTab::parse(&tab).ok_or(RouteError::AutoDownloaderTab)?
-                }
-
-                None => AutoDownloaderTab::Rules,
-            };
-
-            return Ok(Route::AutoDownloader { tab });
-        }
-
-        Ok(DeepLink::parse(url)?.into())
-    }
-
     pub fn actions(&self, key: &TitleKey) -> Result<Vec<ItemAction>, ActionError> {
         let server_card = self
             .media_profile()

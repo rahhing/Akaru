@@ -27,11 +27,6 @@ impl App {
         .await
     }
 
-    pub async fn reconnect_servers(&self) -> Result<Vec<ServerSummary>, MediaError> {
-        self.with_media(|media, owner| async move { owner.restore_saved(&media).await })
-            .await
-    }
-
     pub async fn start_plex_sign_in(&self) -> Result<SignInState, MediaError> {
         self.with_media(|media, owner| async move { owner.start_plex(&media).await })
             .await
