@@ -72,6 +72,13 @@ final class SubtitleTests: StageTest {
     rest(0.8)
   }
 
+  private func checkTheUprightOpening(in look: String) {
+    showTheBar()
+    check("\(look) words upright above the line", above: "the line", at: top(of: "Seek"))
+    waitForTheBareFilm()
+    check("\(look) words upright above skip intro", above: skip, at: top(of: skip))
+  }
+
   private func checkTheOpening(in look: String) {
     showTheBar()
     check("\(look) words above skip intro and the bar", above: skip, at: top(of: skip))
@@ -124,9 +131,10 @@ final class SubtitleTests: StageTest {
       play(episode)
 
       if !lies {
-        showTheBar()
-        check("\(look) words upright above skip intro", above: skip, at: top(of: skip))
+        checkTheUprightOpening(in: look)
         turn(.landscapeLeft)
+        seek(to: 0.02)
+        until("the beginning") { (0...0.1).contains(progress) }
       }
 
       checkTheOpening(in: look)
