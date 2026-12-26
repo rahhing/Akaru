@@ -43,6 +43,8 @@ use crate::{
     synthetic_key,
 };
 
+#[path = "touch_drag.rs"]
+mod drag;
 #[path = "touch_live.rs"]
 mod live;
 
