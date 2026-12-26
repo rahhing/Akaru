@@ -1,12 +1,15 @@
 import XCTest
 
 final class SystemTests: FingerTest {
+  private let first = "Glass Harbor, Episode 2"
+  private let second = "Orbit of Ash, Episode 3"
+  private let finger: CGFloat = 160
+
   override func tearDown() async throws {
     XCUIDevice.shared.appearance = .dark
   }
 
   private func wayOfAFlickedShelf(_ name: String, over wanted: CGFloat = 0) -> CGFloat {
-    let finger: CGFloat = 80
     let card = { self.things.last { $0.name == name && !$0.frame.isEmpty } }
     var furthest: CGFloat = 0
 
@@ -31,10 +34,12 @@ final class SystemTests: FingerTest {
     wait(for: "Glass Harbor", seconds: 40)
     rest(0.8)
 
-    let still = wayOfAFlickedShelf("Orbit of Ash, Episode 3")
+    guard let edge = find(first)?.frame.minX, let next = find(second)?.frame.minX else { return }
+
+    let still = wayOfAFlickedShelf(second)
 
     keep("shelf without motion")
-    XCTAssertEqual(still, 1, accuracy: 0.35, "the shelf rolled on")
+    XCTAssertEqual(still, (next - edge) / finger, accuracy: 0.1, "the shelf rolled on")
     go(to: "Settings")
     press("Look and feel")
     wait(for: "Titles as huge words")
@@ -48,7 +53,7 @@ final class SystemTests: FingerTest {
     wait(for: "Glass Harbor", seconds: 40)
     rest(0.8)
 
-    let rolled = wayOfAFlickedShelf("Orbit of Ash, Episode 3", over: still + 0.5)
+    let rolled = wayOfAFlickedShelf(second, over: still + 0.5)
 
     keep("shelf with motion")
     XCTAssertGreaterThan(rolled, still + 0.5, "the shelf stopped with the finger")
