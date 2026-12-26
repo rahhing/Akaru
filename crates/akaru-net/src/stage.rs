@@ -101,8 +101,8 @@ mod tests {
 
     fn stage() -> Stage {
         Stage {
-            base: Url::parse("http://192.168.1.8:4700").unwrap(),
-            address: "192.168.1.8".parse().unwrap(),
+            base: Url::parse("http://192.168.1.20:4700").unwrap(),
+            address: "192.168.1.20".parse().unwrap(),
         }
     }
 
@@ -117,15 +117,15 @@ mod tests {
         for (outside, place) in [
             (
                 "https://graphql.anilist.co/",
-                "http://192.168.1.8:4700/graphql.anilist.co/",
+                "http://192.168.1.20:4700/graphql.anilist.co/",
             ),
             (
                 "https://plex.tv/api/v2/pins?strong=true",
-                "http://192.168.1.8:4700/plex.tv/api/v2/pins?strong=true",
+                "http://192.168.1.20:4700/plex.tv/api/v2/pins?strong=true",
             ),
             (
                 "https://app.plex.tv/auth#?code=ABCD",
-                "http://192.168.1.8:4700/app.plex.tv/auth#?code=ABCD",
+                "http://192.168.1.20:4700/app.plex.tv/auth#?code=ABCD",
             ),
         ] {
             assert_eq!(stage.place_of(url(outside)).as_str(), place);
@@ -138,7 +138,7 @@ mod tests {
         let stage = stage();
 
         for near in [
-            "http://192.168.1.8:4700/tracker/announce",
+            "http://192.168.1.20:4700/tracker/announce",
             "http://127.0.0.1:9000/file.mkv",
         ] {
             assert_eq!(stage.place_of(url(near)).as_str(), near);
@@ -152,8 +152,8 @@ mod tests {
 
         for (address, allowed) in [
             ("127.0.0.1", true),
-            ("192.168.1.8", true),
-            ("192.168.1.9", false),
+            ("192.168.1.20", true),
+            ("192.168.1.21", false),
             ("1.1.1.1", false),
         ] {
             assert_eq!(stage.permits(address.parse().unwrap()), allowed);
