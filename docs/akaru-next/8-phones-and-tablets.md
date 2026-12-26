@@ -87,13 +87,14 @@ The sign of a missing picture stands above the words, and is left out where ther
 - The menu of a held episode also marks this one episode as watched or unwatched, if it lies on
   Plex, Jellyfin or Emby. Only the server hears of it: the episodes before it and the trackers stay
   as they are. The menu of the desktop has no such row.
-- A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
-  the page alone. Both move with the first step of the finger. Slint holds a press back for 100 ms
-  while a `Flickable` or a `SwipeGestureHandler` around it waits for a swipe, and a flick is over in
-  80 ms, so nothing of that kind lies around a page: what has to know about the finger there
-  watches it with a plain `TouchArea`. A shelf follows the moves that arrive before its press
-  (`Grip` in `components/carousel.slint`), and the page stays where it is as long as a shelf is held
-  (`RailPointer.holding`).
+- A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves the
+  page alone. A shelf that is let go rolls on and stops with a card at its left edge; without motion
+  a flick goes one card further at once. Both move with the first step of the finger. Slint holds a
+  press back for 100 ms while a `Flickable` or a `SwipeGestureHandler` around it waits for a swipe,
+  and a flick is over in 80 ms, so nothing of that kind lies around a page: what has to know about
+  the finger there watches it with a plain `TouchArea`. A shelf follows the moves that arrive before
+  its press (`Grip` in `components/carousel.slint`), and the page stays where it is as long as a
+  shelf is held (`RailPointer.holding`).
 - Pulling a page down at its top refreshes it, on phones and upright tablets
   (`phone/refresh.slint`). A pull that begins further down only scrolls. A tablet on its side has
   "Refresh this page" in More, as the desktop does. A page with a sheet of its own open leaves the
@@ -185,9 +186,12 @@ The sign of a missing picture stands above the words, and is left out where ther
   goes: the bar of the controls, the large title of "Big type", "Skip intro", the card "Up next" and
   "Unlock the controls". The page tells which share of the film is covered
   (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the card lies at
-  the foot of the page, so only the line with the time and "Skip intro" lift the subtitles there. In
-  the small window of the system nothing covers the film, and on a PC the subtitles stay where they
-  are.
+  the foot of the page, and the film is small: the line with the time lifts the subtitles while the
+  buttons show, "Skip intro" does once they are gone, so the words never run through the buttons in
+  the middle. In the small window of the system nothing covers the film, and on a PC the subtitles
+  stay where they are.
+- What a film is waiting for ("Loading…", "Buffering…", "Reconnecting…") stands below the buttons in
+  the middle while they show, and in the middle without them.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
 - Turning the device keeps what is open, the page of a manga, the paragraph of a book and the titles
