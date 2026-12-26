@@ -761,7 +761,7 @@ const EXCEPTIONS: [Exception; 37] = [
     },
     Exception {
         fault: Fault::NoRole,
-        control: "RailTouch::root <  < Rectangle < RailViewport::root",
+        control: "RailTouch::root < FingerRail::over < FingerRail::root",
         reason: Reason::OnlyFollowsThePointer,
     },
     Exception {
