@@ -13,10 +13,12 @@ extension FingerTest {
     things.last { $0.kind == .button && $0.name.hasSuffix(" everything else") && !$0.frame.isEmpty }
   }
 
-  private func tab(_ name: String) -> Thing? {
-    let foot = screen.maxY - 130
+  private func isTab(_ thing: Thing) -> Bool {
+    thing.frame.minY > screen.maxY - 130 && thing.frame.width < 200
+  }
 
-    return things.last { $0.name == name && $0.frame.minY > foot && $0.frame.width < 200 }
+  private func tab(_ name: String) -> Thing? {
+    things.last { $0.name == name && isTab($0) }
   }
 
   func title() -> Thing? {
@@ -38,7 +40,7 @@ extension FingerTest {
   }
 
   func pressOnThePage(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
-    let thing = find(name, file: file, line: line) { !isLaid || $0.frame.minY > top }
+    let thing = find(name, file: file, line: line) { isLaid ? $0.frame.minY > top : !isTab($0) }
 
     if let thing { at(spot(of: thing)).tap() }
   }
@@ -55,7 +57,9 @@ extension FingerTest {
     guard !isLaid else { return }
 
     if let bar { at(bar.middle).tap() }
-    until("the places", file: file, line: line) { !shown("Change profile").isEmpty || !shown("My lists").isEmpty }
+    until("the places", file: file, line: line) {
+      !shown("Change profile").isEmpty || !shown("My lists").isEmpty
+    }
     rest(0.5)
   }
 

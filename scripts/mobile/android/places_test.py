@@ -29,7 +29,7 @@ SECTIONS = [
     ("Accounts and sharing", "Profiles and trackers"),
     ("About", "Third-party licenses"),
 ]
-STYLES = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
+STYLES = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Full picture"]
 WIDE_STYLES = ["Poster", "Cinema", "Big type", "Mosaic", "Stage", "Floating"]
 FEATURED = [
     "Glass Harbor",

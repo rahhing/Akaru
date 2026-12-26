@@ -403,26 +403,33 @@ class FingerTest(unittest.TestCase):
     def is_in_top_bar(self, thing):
         return thing.is_button and thing.frame.bottom < self.top
 
+    def is_tab(self, thing):
+        return thing.frame.y > self.screen.bottom - 130 and thing.frame.width < 200
+
+    def tab(self, name):
+        tabs = [thing for thing in self.things if thing.name == name and self.is_tab(thing)]
+
+        return tabs[-1] if tabs else None
+
+    def own(self):
+        pictures = [
+            thing
+            for thing in self.things
+            if thing.is_button
+            and thing.name.endswith(" everything else")
+            and not thing.frame.is_empty
+        ]
+
+        return pictures[-1] if pictures else None
+
     def title(self):
-        if self.is_laid:
-            links = [thing for thing in self.things if self.is_in_top_bar(thing)]
-            chosen = [link for link in links if link.is_chosen]
+        if not self.is_laid:
+            return self.own()
 
-            return next(iter(chosen or [link for link in links if link.name == "More"]), None)
+        links = [thing for thing in self.things if self.is_in_top_bar(thing)]
+        chosen = [link for link in links if link.is_chosen]
 
-        foot = self.screen.bottom - 130
-
-        return next(
-            (
-                thing
-                for thing in reversed(self.things)
-                if thing.is_button
-                and thing.frame.y > foot
-                and thing.frame.x < 90
-                and thing.frame.width > 100
-            ),
-            None,
-        )
+        return next(iter(chosen or [link for link in links if link.name == "More"]), None)
 
     def is_at(self, place):
         if self.is_laid:
@@ -430,14 +437,25 @@ class FingerTest(unittest.TestCase):
                 thing.is_chosen or thing.frame.y > self.top for thing in self.shown(place)
             )
 
-        title = self.title()
+        tab = self.tab(place)
 
-        return title is not None and title.name == place
+        if tab:
+            return tab.is_chosen
+
+        return any(thing.frame.y < 200 for thing in self.shown(place))
+
+    def is_on_the_page(self, thing):
+        return thing.frame.y > self.top if self.is_laid else not self.is_tab(thing)
 
     def press_on_the_page(self, name):
-        self.press(name, lambda thing: not self.is_laid or thing.frame.y > self.top)
+        self.press(name, self.is_on_the_page)
 
     def show_places(self):
+        home = None if self.is_laid or self.title() else self.tab("Home")
+
+        if home:
+            self.tap(*home.frame.middle)
+
         bar = self.until("the bar", self.title)
 
         self.tap(*bar.frame.middle)
@@ -459,9 +477,12 @@ class FingerTest(unittest.TestCase):
             self.go_along_the_top(place)
             return
 
-        self.show_places()
-        title = self.title()
-        foot = title.frame.y if title else self.screen.bottom
-        chosen = self.find(place, fits=lambda thing: thing.frame.bottom <= foot)
+        tab = self.tab(place)
 
-        self.tap(*chosen.frame.middle)
+        if tab:
+            self.tap(*tab.frame.middle)
+            return
+
+        self.show_places()
+        self.press(place, lambda thing: thing.is_button)
+        self.rest(0.4)
