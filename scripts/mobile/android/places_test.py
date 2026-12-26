@@ -103,7 +103,7 @@ class PlacesTest(FingerTest):
         self.wait("Glass Harbor", 40)
 
         for name in WIDE_STYLES if self.is_laid else STYLES:
-            self.press("Home menu")
+            self.open_the_menu_of_home()
             self.press("Change style")
             self.wait(f"{name}, ")
             self.rest(0.6)
@@ -117,6 +117,8 @@ class PlacesTest(FingerTest):
             self.press("Done")
             self.wait_until_gone(style)
             self.rest(1.2)
+            if not self.is_laid:
+                self.go_to_the_top()
             self.keep(f"home {name}")
 
             things = self.things

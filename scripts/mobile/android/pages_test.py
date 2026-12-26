@@ -108,7 +108,7 @@ class PageTest(FingerTest):
         self.wait("Glass Harbor", 40)
 
         for panel, words in PANELS:
-            self.press("Home menu")
+            self.open_the_menu_of_home()
             self.press(panel)
             self.wait(words)
             self.rest(0.8)

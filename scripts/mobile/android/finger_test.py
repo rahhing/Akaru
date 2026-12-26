@@ -467,6 +467,16 @@ class FingerTest(unittest.TestCase):
         self.until("the places", lambda: self.shown("My lists"))
         self.rest(0.4)
 
+    def open_the_menu_of_home(self):
+        if not self.shown("Home menu"):
+            self.reach("Home menu")
+        self.press("Home menu")
+
+    def go_to_the_top(self):
+        for _ in range(5):
+            self.drag(self.at(0.5, 0.35), down=self.screen.height * 0.5)
+        self.rest(0.4)
+
     def go_along_the_top(self, place):
         self.until("the bar", self.title)
 
