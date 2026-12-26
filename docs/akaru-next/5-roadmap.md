@@ -27,13 +27,13 @@ becomes a failing test first.
 
 **Risk first.** Phase 0 proves the four things that could invalidate the architecture: video
 composition under native UI on every platform, Slint on Android and TV, extension compatibility
-in a pure-Rust JS engine, and the FFI state-flow model at 120 Hz.
+in a pure-Rust JS engine, and the state-flow model at 120 Hz.
 
-**Vertical slices.** From Phase 1 on, every feature lands as a slice through core, facade, Swift
-and Slint, so the two frontends never drift apart and parity can be checked at the facade.
+**Vertical slices.** From Phase 1 on, every feature lands as a slice through core, facade and
+interface.
 
-**Indicative timeline** for a team of four (two on the Rust core, one on Apple frontends, one on
-Slint and Android), with phases overlapping where dependencies allow:
+**Indicative timeline** for a team of four (two on the Rust core, two on the interface), with
+phases overlapping where dependencies allow:
 
 ```text
 Month         1   2   3   4   5   6   7   8   9  10  11  12  13  14  15  16
@@ -67,17 +67,14 @@ Some findings are security issues that should not wait for the rewrite. Each is 
 - Cargo workspace with the conventions in [part 1, 1.11](1-architecture-and-ffi.md#111-engineering-conventions);
   CI for the core on Linux, macOS and Windows, plus Android and Apple cross-builds (including the
   tvOS nightly slice).
-- `AkaruKit` skeleton: XCFramework, generated bindings, a SwiftUI test app that subscribes to a
-  `CollectionView` fed by synthetic data and applies diff batches.
 - `akaru-slint` skeleton with desktop and Android shells, `DiffModel`, a windowed rail, and the
   first `akaru-focus` traversal.
 - **Interface spike** ([part 6](6-interface-and-experience.md)): the Seanime-style shell (icon
   rail, top navigation over a full-bleed banner, the Discover hero carousel, a poster rail with
-  genre chips, an episode rail) in Slint on Linux and in SwiftUI on macOS, compared side by side
-  with the Seanime reference captures.
+  genre chips, an episode rail) in Slint, compared side by side with the Seanime reference
+  captures.
 - **Video composition spikes**, each playing an HDR10 and an SDR clip with UI drawn above:
-  - macOS, iOS, tvOS: `AVSampleBufferDisplayLayer` through Swift `VideoHost`, SwiftUI overlay,
-    iOS PiP.
+  - iOS: `AVSampleBufferDisplayLayer` under Slint, iOS PiP; macOS: OpenGL underlay.
   - Linux: Wayland subsurface under Slint with geometry set in the before-rendering hook; X11
     OpenGL underlay.
   - Windows: Slint in a DirectComposition visual created topmost over an mpv child window, against
@@ -105,7 +102,7 @@ Some findings are security issues that should not wait for the rewrite. Each is 
 - At least eight of the ten sample providers run unmodified in compat mode.
 - Decision D4 is made.
 - The interface spike passes the fidelity review in [part 6, section 6.10](6-interface-and-experience.md#610-fidelity-and-verification)
-  on both frontends, at the scrolling budget above.
+  at the scrolling budget above.
 
 ### Phase 1: core platform (about 12 weeks)
 
@@ -117,7 +114,7 @@ Some findings are security issues that should not wait for the rewrite. Each is 
   export. The startup and viewer/export controls still need facade wiring.
   [Diagnostics APIs](1-architecture-and-ffi.md#17-errors-logging-and-diagnostics)
 - `akaru-i18n` imports the 22 Satra 2 locales, validates placeholders and generates Slint
-  gettext and Apple string catalogs. Frontend consumption is part of frontend delivery.
+  gettext catalogs. Their use in the interface is part of frontend delivery.
   [Application translations](1-architecture-and-ffi.md#121-application-translations)
 - Profiles, scopes, settings, the `DomainEvent` bus, `akaru-app` facade foundations.
 - `akaru-player` in production shape: session core, every presenter, thumbnailer, startup
@@ -207,7 +204,7 @@ two devices on different networks; manga reaches Seanime's feature set.
 
 - The Satra 2 bridge release with the exporter, and the Akaru importer.
 - Public betas per platform under separate beta identifiers so they install beside Satra 2.
-- `scripts/install-macos.sh` rebuilt around `xcodebuild` for the SwiftUI app, keeping the
+- `scripts/install-macos.sh` rebuilt around `packaging/macos/build-app.sh`, keeping the
   `AGENTS.md` contract: release build, install to `/Applications/Akaru.app` with bundle ID
   `com.akaru.app`, verify name, identifier, icon resources and signature, then a launch check.
 - General availability under the existing identifiers on every platform, so Akaru upgrades
@@ -268,8 +265,7 @@ two devices on different networks; manga reaches Seanime's feature set.
 | Player contract suite against every presenter; headless mpv state-machine tests | Every change (headless), nightly (devices) | Merge, release |
 | Matching corpus precision and review rate | Every change to `akaru-parse` or `akaru-library` | Merge |
 | Extension conformance against recorded fixtures | Every change to the runtime; marketplace schedule | Merge, index publish |
-| Facade parity tests (every command and view reachable from Slint and Swift) | Every change | Merge |
-| Snapshot tests: SwiftUI views and Slint components rendered with the software renderer | Every change | Merge |
+| Snapshot tests: Slint components rendered with the software renderer | Every change | Merge |
 | UI flows: XCUITest on Apple; Slint flows driven through the debug control socket | Nightly | Release |
 | Performance budgets ([part 1, 1.10](1-architecture-and-ffi.md#110-performance-budgets)), including the ported `scripts/perf` D-pad scenarios | Nightly on reference devices | Release |
 | Accessibility checks on core flows | Per release | Release |
@@ -331,7 +327,7 @@ mirror and the desktop cross-volume database move.
 
 | ID | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | Slint on Android falls short on IME, accessibility or TV focus | Medium | High | Phase 0 gate; Compose fallback over the same UniFFI facade (decision D5) |
+| R1 | Slint on Android falls short on IME, accessibility or TV focus | Medium | High | Phase 0 gate (decision D5) |
 | R2 | Windows composition of Slint over an mpv child window is not achievable | Medium | High | Phase 0 spike; OpenGL underlay fallback for SDR; separate HDR path if needed (decision D4) |
 | R3 | Boa is too slow or misses language features some extensions use | Low | Medium | Census-driven shims; providers are I/O-bound; WebAssembly for heavy extensions; a C engine only as a recorded exception |
 | R4 | The tvOS Rust target stays Tier 3 | High | Low | Pinned nightly with `build-std` for that slice; CI job (decision D11) |
@@ -341,7 +337,6 @@ mirror and the desktop cross-volume database move.
 | R8 | Upstream mpv-build changes break app-critical patches | Low | High | Akaru-owned fork of the build pipeline; pinned artifacts with checksums |
 | R9 | Anti-bot measures break providers without browser TLS fingerprints | Medium | Medium | Measure through conformance; decision D8 for an optional feature |
 | R10 | Data migration fails for some users | Medium | Medium | Bridge release, fixture tests per schema version, MD5-tag re-indexing, re-sign-in path |
-| R11 | Two frontends drift apart | Medium | Medium | One facade; facade parity tests; vertical slices |
 | R12 | Store policies reject downloadable extensions or torrent features | Medium | Medium | Store builds with those features off by default; full builds through direct distribution |
 | R13 | The Seanime-style shell clashes with platform conventions (traffic lights, iOS tab bar, TV focus, Liquid Glass) | Medium | Medium | Per-form-factor adaptations in part 6; Phase 0 interface spike; decisions D14 and D15 |
 | R14 | YouTube changes break trailer resolution | High | Low | Server trailers first; the resolver ships as a marketplace-updated script; artwork stays still on failure (decision D17) |

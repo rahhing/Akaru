@@ -7,8 +7,8 @@ Akaru is a native media and anime app written in Rust. It is a client for **Plex
 and **Emby**, and an anime platform built around **AniList**, with local libraries, torrent and
 debrid streaming, and extensions that can run Seanime marketplace providers.
 
-The desktop interface uses [Slint](https://slint.dev), with playback through
-[libmpv](https://mpv.io). Platform interfaces share the Rust application core.
+One interface, drawn with [Slint](https://slint.dev), runs on desktops, phones and
+tablets, with playback through [libmpv](https://mpv.io).
 
 > **Status: early development.** Linux is the primary desktop target for this
 > release work. See the [roadmap](docs/akaru-next/README.md) for other platforms
@@ -72,7 +72,7 @@ changes without implying that a build has been published.
 
 | Path | Contents |
 |---|---|
-| `crates/akaru-app` | The facade every interface talks to |
+| `crates/akaru-app` | The facade the interface talks to |
 | `crates/akaru-slint`, `crates/akaru-ui` | The interface of desktops, phones and tablets |
 | `crates/akaru-android` | The start of Akaru on Android |
 | `crates/akaru-player`, `crates/akaru-present` | The libmpv player and its video presenters |
@@ -80,9 +80,7 @@ changes without implying that a build has been published.
 | `crates/akaru-anilist`, `crates/akaru-trackers`, `crates/akaru-metadata` | AniList, trackers and metadata |
 | `crates/akaru-library`, `crates/akaru-torrent`, `crates/akaru-debrid` | Local files, torrents and debrid |
 | `crates/akaru-ext-runtime`, `crates/akaru-ext-seanime`, `crates/akaru-market` | Extensions and the marketplace |
-| `crates/akaru-ffi` | The UniFFI boundary for Swift |
-| `apple/Phone` | The iPhone and iPad app around the shared interface, and its Simulator tests |
-| `apple/` | The SwiftUI app and its packages |
+| `apple/Phone` | The iPhone and iPad app around the interface, and its Simulator tests |
 | `tools/` | Developer tools: marketplace translation, i18n, ID tables, running extensions |
 | `marketplace/` | The default Akaru marketplace index |
 | `crates/akaru-stage` | Made-up services to try and test Akaru against |

@@ -4,21 +4,20 @@ Status: proposal for review
 Date: 2026-12-10
 Baseline: `main` at `3a20f7dc1` (2026-12-04)
 
-This blueprint describes Akaru: a ground-up, fully native rewrite. A shared Rust core is paired
-with SwiftUI and AppKit frontends on Apple platforms and a Slint frontend everywhere else. It keeps
-everything the current Plex, Jellyfin and Emby client does well, and adds a Seanime-class anime
-platform: AniList, local library scanning, torrent, debrid and online streaming, and an extension
-ecosystem that can consume the Seanime marketplace.
+This blueprint describes Akaru: a ground-up, fully native rewrite. A Rust core is paired with one
+Slint interface for desktop, phone and tablet. It keeps everything the current Plex, Jellyfin and
+Emby client does well, and adds a Seanime-class anime platform: AniList, local library scanning,
+torrent, debrid and online streaming, and an extension ecosystem that can consume the Seanime
+marketplace.
 
 | Part | Document | Covers |
 |---|---|---|
-| 1 | [Architecture and FFI boundary](1-architecture-and-ffi.md) | Layers, workspace layout, runtime and state model, persistence, networking, the Rust to Swift and Slint boundary, both frontends, UX concepts |
+| 1 | [Architecture](1-architecture-and-ffi.md) | Layers, workspace layout, runtime and state model, persistence, networking, the boundary between core and interface, the interface on each system, UX concepts |
 | 2 | [Core subsystems](2-core-subsystems.md) | Catalog and IDs, AniList and trackers, metadata, library management, streaming, media servers, downloads and offline, social, and the mpv integration |
 | 3 | [Extensions and marketplace](3-extensions-and-marketplace.md) | Native extension runtime, Seanime compatibility layer, permissions, the marketplace client, and the translation pipeline for the default Akaru marketplace |
 | 4 | [Current codebase audit](4-current-codebase-audit.md) | Every architectural flaw, bottleneck and piece of debt found in Satra 2, with evidence and the rewrite's fix; behaviours that must survive |
 | 5 | [Roadmap](5-roadmap.md) | Phases with exit criteria, the feature parity matrix, v2 to v3 data migration, cutover, risks |
 | 6 | [Interface and experience](6-interface-and-experience.md) | The Seanime-based interface: information architecture, shell per form factor, visual language, components, pages, player chrome, interaction, settings, and how fidelity is checked |
-| 7 | [iOS and iPadOS app](7-ios-app.md) | Milestone 1 of the native iPhone and iPad app: layout, commands, verification, FFI additions and the gaps for milestone 2 |
 | 8 | [Phones and tablets](8-phones-and-tablets.md) | The interface on a touch screen: forms, styles, gestures, what is left out, the app shell and the tests |
 
 ## Executive summary
@@ -26,7 +25,7 @@ ecosystem that can consume the Seanime marketplace.
 **What changes.** Satra 2 is 275k hand-written lines of Dart plus 89k lines of per-platform
 native code. Its business logic lives in widgets and global singletons, its player is written four
 times, and its UI emulates native platforms through private APIs, a patched Windows engine and a
-custom tvOS engine. Akaru moves every decision into one Rust core, makes each frontend a thin,
+custom tvOS engine. Akaru moves every decision into one Rust core, makes the interface a thin,
 truly native projection of core state, and writes the player once.
 
 **What Akaru is.** One app that is simultaneously:
@@ -47,9 +46,8 @@ torrent, an online provider, or a device on Akaru Link. One Play button picks th
 |---|---|---|
 | Core | Rust, edition 2024, one Cargo workspace | Shared engine for every platform, memory safety, performance |
 | Interface | Seanime's information architecture, layout, visual language and interactions on every platform, redrawn natively, with its own form on phones | The navigation and feel the owner prefers; one design across all form factors |
-| Apple UI | SwiftUI, with AppKit/UIKit where SwiftUI falls short | Native rendering, input, text and accessibility; no private APIs |
-| Other UI | Slint on Linux, Windows, Android, Android TV | Native-compiled declarative UI with no web runtime |
-| Boundary | UniFFI proc-macro facade for Swift; Slint consumes the same facade in-process | Typed, async and coarse; the Element X / matrix-rust-sdk pattern |
+| UI | One Slint interface on every device | Native-compiled declarative UI with no web runtime; written and tested once |
+| Boundary | Slint consumes the facade `akaru-app` in-process | Typed, async and coarse, without generated bindings |
 | State flow | Core owns state; UI subscribes to snapshots and list diffs; UI sends typed commands | Removes whole-screen rebuilds and widget-owned state machines |
 | Video | libmpv owned by a Rust player core; per-platform presenters stay native and thin | One state machine instead of four; video frames never cross the boundary |
 | Storage | `redb` (pure Rust) with typed tables and versioned records; secrets in the OS keychain | Pure-Rust policy; access patterns are key and range lookups |
@@ -82,9 +80,9 @@ These come from Akaru's own history, Seanime's feature set and Caye's stated phi
 (modular layers, built-ins on the public plugin API, local-first, multi-user, portable data).
 
 1. **Native only.** No Electron, no WebView, no embedded browser engine, no web UI, on any
-   platform. Every pixel is drawn by SwiftUI/AppKit/UIKit or Slint.
-2. **The core decides, the UI renders.** Frontends hold no business logic, no playback state
-   machine and no network code. Anything two frontends would both need lives in Rust.
+   platform. Every pixel is drawn by Slint, the player or the system.
+2. **The core decides, the UI renders.** The interface holds no business logic, no playback state
+   machine and no network code.
 3. **Built-ins use the public contracts.** Plex, Jellyfin, AniList, debrid, RSS and the local
    library implement the same provider traits that extensions implement.
 4. **Local-first.** Every screen renders from the local store first; the network refines it.
@@ -111,7 +109,7 @@ Each is discussed where it arises; the recommendation is listed first.
 | D2 | Apple minimum OS | macOS 15, iOS/iPadOS 18, tvOS 18; Liquid Glass on 26+ via availability checks | 26-only (simpler, drops more users); keep 14/15.5 (much more fallback code) |
 | D3 | Android ExoPlayer backend (12.5k Kotlin lines) | Not in 3.0; mpv only; revisit after parity behind the same player contract | Port at launch |
 | D4 | Windows video composition | Decided by a Phase 0 spike (DirectComposition visual over an mpv child window vs OpenGL underlay) | |
-| D5 | Slint on Android | Go/no-go gate in Phase 0 (IME, accessibility, TV focus, video layering); Kotlin + Compose over the same UniFFI facade is the fallback | Compose from the start |
+| D5 | Slint on Android | **Decided:** Slint, on phones and tablets as on the desktop ([part 8](8-phones-and-tablets.md)). TV focus is still open | Kotlin + Compose |
 | D6 | Server-side infrastructure | Keep only a minimal Trakt token-exchange relay under a Akaru-owned domain; everything else serverless | Ship the Trakt secret in the binary as today |
 | D7 | Default marketplace hosting | Reference mode: index pins upstream URLs and hashes; rehost only when the licence allows | Rehost everything |
 | D8 | Browser-TLS impersonation for extension `fetch` | Off; consider an optional, separately built feature only if the census shows real breakage. Measured: see the latest `marketplace/reports/summary.md`, where `live-bot-challenge` counts the providers it would recover | Always on (needs a C TLS stack) |

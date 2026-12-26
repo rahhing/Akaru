@@ -1,4 +1,4 @@
-# Part 1: Architecture and FFI boundary
+# Part 1: Architecture
 
 [Back to the blueprint index](README.md)
 
@@ -9,8 +9,8 @@
 - [1.5 Persistence](#15-persistence)
 - [1.6 Networking](#16-networking)
 - [1.7 Errors, logging and diagnostics](#17-errors-logging-and-diagnostics)
-- [1.8 The FFI boundary](#18-the-ffi-boundary)
-- [1.9 Frontends](#19-frontends)
+- [1.8 The boundary between core and interface](#18-the-boundary-between-core-and-interface)
+- [1.9 The interface](#19-the-interface)
 - [1.10 Performance budgets](#110-performance-budgets)
 - [1.11 Engineering conventions](#111-engineering-conventions)
 - [1.12 Key crates](#112-key-crates)
@@ -18,15 +18,14 @@
 ## 1.1 Layer model
 
 ```text
-┌──────────────────────────────── Frontends ─────────────────────────────────┐
-│ Apple: SwiftUI + AppKit/UIKit                │ Slint (Rust, in-process)     │
-│ macOS · iOS · iPadOS · tvOS                  │ Linux · Windows · Android ·  │
-│ AkaruUI (components) + AkaruKit (bindings)   │ Android TV                   │
-└───────────────┬──────────────────────────────┴──────────────┬──────────────┘
-                │ UniFFI (generated Swift over a C ABI)       │ direct Rust calls
-┌───────────────▼─────────────────────────────────────────────▼──────────────┐
+┌───────────────────────────────── Interface ─────────────────────────────────┐
+│ Slint (Rust, in-process): one interface for every device                    │
+│ Linux · Windows · macOS · iPhone · iPad · Android · Android TV              │
+└──────────────────────────────────────┬──────────────────────────────────────┘
+                                       │ direct Rust calls
+┌──────────────────────────────────────▼──────────────────────────────────────┐
 │ akaru-app: the facade. Views (snapshot + diffs), typed commands, routes,    │
-│ actions. akaru-ffi re-exports it through UniFFI for Swift (and Kotlin).     │
+│ actions.                                                                    │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ akaru-core: AppScope → ProfileSession → services, DomainEvent bus, HookBus  │
 │ Satra 2 bridge promotion · tracing and local diagnostics                   │
@@ -45,11 +44,11 @@
 
 Rules that keep the layers honest:
 
-- Frontends depend only on `akaru-app` (Slint) or `AkaruKit` (Swift). They never see a
-  backend client, a database handle or an HTTP type.
+- The interface depends only on `akaru-app`. It never sees a backend client, a database handle or
+  an HTTP type.
 - `akaru-core` depends on domain crates; domain crates never depend on `akaru-core` or on each
   other's internals. Cross-domain coordination happens in core services or through events.
-- Native presenters implement narrow traits declared in Rust (section 1.8.4). They own only
+- Native presenters implement narrow traits declared in Rust (section 1.8.2). They own only
   what the OS forces them to own: views, layers, surfaces, system sessions.
 
 ## 1.2 Repository and workspace layout
@@ -92,19 +91,15 @@ crates/
   akaru-integrations           Discord RPC, desktop media controls, system shelves data
   akaru-core                   AppScope, ProfileSession, services, bridge promotion, diagnostics
   akaru-app                    facade: views, commands, routes, actions (UI-agnostic)
-  akaru-ffi                    UniFFI exports of akaru-app for Swift and Kotlin
   akaru-focus                  spatial focus engine for Slint (D-pad, keyboard, gamepad)
-  akaru-slint                  Slint frontend binary (desktop and Android)
-apple/
-  Packages/AkaruKit            Swift package: XCFramework + generated bindings + observable models
-  Packages/AkaruUI             shared SwiftUI components and design tokens
-  Akaru.xcodeproj              macOS, iOS/iPadOS, tvOS app targets, widgets, Top Shelf
-android/                       thin Gradle shell for the Slint app (Activity, services, JNI glue)
+  akaru-slint                  Slint interface of desktops, phones and tablets
+apple/Phone/                   Xcode project of the iPhone and iPad app, and its Simulator tests
+packaging/android/             Java classes and build script of the Android app
 tools/
   akaru-market-translate       Seanime marketplace translation pipeline (part 3)
   akaru-ext                    extension developer CLI (init, test, pack, sign)
   akaru-ids-build              builds and signs the public catalog ID index
-  akaru-i18n                   generates .po (Slint) and .xcstrings (Apple) from one source
+  akaru-i18n                   generates the .po files of Slint from one source
   akaru-devctl                 debug control client (successor of scripts/agent.mjs)
 fixtures/                      ported test fixtures from Satra 2 (HTTP recordings, scenarios)
 legacy/flutter/                Satra 2 until it is retired
@@ -119,14 +114,14 @@ concern from the start (transcode decisions, subtitles, reporting, lookup, image
 `tools/akaru-i18n/catalogs/<locale>.json` is the application translation source. The tool
 imports all 22 Satra 2 Slang locales and preserves their dotted keys, named interpolation
 and cardinal plural branches. JSON keeps the source diffable and preserves the language
-variants and translator context independently of either frontend's formatting syntax.
+variants and translator context independently of Slint's formatting syntax.
 
 Each catalog has a `messages` object keyed by stable dotted ID. A message is a string or an
 object with cardinal forms named `zero`, `one`, `two`, `few`, `many` and `other`. English
 defines every message and supplies `one` and `other` for plurals. Localized messages may
 be omitted for English fallback and localized plurals must provide `other`. An optional
 `comments` object in `en.json` supplies translator notes keyed by message ID. The dotted
-ID itself is the gettext context and the Apple string catalog key.
+ID itself is the gettext context.
 
 Write interpolation as `${name}` and the plural selector as `${n}`. Arguments besides the
 selector appear in every form and may be reordered. Validation rejects missing, additional
@@ -141,21 +136,17 @@ From the workspace root, `cargo run -p akaru-i18n -- generate` writes to
 output directory as positional arguments. Use a separate output directory when refreshing
 the import so any edits made to the Rust-era catalogs can be merged.
 
-- Slint passes `target/akaru-i18n/slint` as an absolute path to
-  `slint_build::CompilerConfiguration::with_bundled_translations`. Each catalog is
-  `<locale>/LC_MESSAGES/akaru-slint.po`, using the crate name as the gettext domain. Write
-  `@tr("library.items" => "{n} item" | "{n} items" % count)` for that example message.
-  Pass ordinary arguments in alphabetical placeholder-name order and reference them as
-  `{0}`, `{1}` and so on. Slint supplies `{n}` from the count. The catalogs use GNU
-  integer plural rules for each locale. Missing translated forms use the locale's
-  `other` form.
-- Apple bundles `target/akaru-i18n/apple/Localizable.xcstrings` and looks up the dotted
-  key. Supply a plural count as the first `Int64` argument and pass ordinary arguments
-  as strings in alphabetical placeholder-name order. The catalog retains named plural
-  categories, including forms that apply only to fractional counts in some locales.
+Slint passes `target/akaru-i18n/slint` as an absolute path to
+`slint_build::CompilerConfiguration::with_bundled_translations`. Each catalog is
+`<locale>/LC_MESSAGES/akaru-slint.po`, using the crate name as the gettext domain. Write
+`@tr("library.items" => "{n} item" | "{n} items" % count)` for that example message.
+Pass ordinary arguments in alphabetical placeholder-name order and reference them as
+`{0}`, `{1}` and so on. Slint supplies `{n}` from the count. The catalogs use GNU
+integer plural rules for each locale. Missing translated forms use the locale's
+`other` form.
 
 The source catalogs and small golden fixtures belong in the repository. Full generated
-catalogs stay under `target/` until the respective frontend packages them.
+catalogs stay under `target/` until the interface packages them.
 
 ## 1.3 Runtime and concurrency model
 
@@ -294,9 +285,9 @@ the hero, the source list, the season picker, the episode list (virtualized), ca
 related titles. Updating one season's watched count touches one row.
 
 **Routes** are a typed `Route` enum produced by the core: deep links, notifications, plugin
-`navigateTo`, Spotlight results and Handoff all resolve to a `Route`. Frontends map routes to
-native navigation (`NavigationStack(path:)` on Apple, a navigation stack model in Slint). The
-`akaru://` grammar from `lib/services/deep_links/deep_link.dart:10-27` is preserved verbatim.
+`navigateTo` and Spotlight results all resolve to a `Route`. The interface maps routes to its
+navigation stack model. The `akaru://` grammar from
+`lib/services/deep_links/deep_link.dart:10-27` is preserved verbatim.
 
 **Actions** are a typed `MediaAction` enum whose availability the core computes per item (mark
 watched, add to list, download, match, delete, request, share to Watch Together, and so on).
@@ -363,13 +354,12 @@ reports from counting the same play twice. The first terminal event governs the 
 completion report arriving after a stop preserves the stop's recorded state.
 
 **Secrets never touch the store.** Tokens, API keys, cookies and extension config fields of type
-`secret` go through `SecretStore`: Keychain on Apple (implemented in Swift), Windows Credential
-Manager, the Secret Service over D-Bus via a pure-Rust client on Linux, and Android Keystore via the
-Kotlin shell. The store keeps only an opaque secret reference. The Rust desktop implementation
-uses keyring's standard platform backends, including zbus Secret Service on Linux. An
-in-memory implementation is available for tests and the synthetic facade. Apple frontends
-can supply their access-group-aware Keychain through `PlatformServices`. The server profile
-record is keyed by local profile and verified server ID. It stores the protocol, display name,
+`secret` go through `SecretStore`: Keychain on Apple, Windows Credential Manager, the Secret
+Service over D-Bus via a pure-Rust client on Linux, and the Android Keystore. The store keeps only
+an opaque secret reference. The desktop implementation uses keyring's standard platform backends,
+including zbus Secret Service on Linux; phones and tablets use the keyring stores for iOS and
+Android. An in-memory implementation is available for tests and the synthetic facade. The server
+profile record is keyed by local profile and verified server ID. It stores the protocol, display name,
 reported version, user ID where the protocol needs it, endpoint choices, and opaque secret
 reference. Credential updates publish a fresh secret reference after the database commits.
 
@@ -414,8 +404,8 @@ One `HttpStack` in `akaru-net`, used by every crate and by extension `fetch`:
 **Errors.** Every crate defines enums with one variant per failure carrying typed data, for
 example `NetError::Timeout { phase: TimeoutPhase }`, `NetError::Status(u16)`,
 `PlexError::TerminationCode(i32)`, `ScanError::RootUnavailable { root: LibraryRootId }`. No
-`Other(String)` and no catch-alls. The facade maps them to `#[derive(uniffi::Error)]` enums with a
-presentable category and the typed payload, so Swift can switch exhaustively.
+`Other(String)` and no catch-alls. The facade maps them to enums with a presentable category and
+the typed payload, so the interface can match exhaustively.
 
 **Logging.** On Linux the application calls `akaru_core::diagnostics::init` once with
 `akaru_core::linux_data_directory()` and a `LogConfig`. The `tracing` layer sanitizes event
@@ -436,185 +426,41 @@ per-launch token) offering the same 13 commands and 10 settings scopes as today'
 `ext.akaru.agent` VM-service extension, so automated workflows driven by `scripts/agent.mjs` move to
 `tools/akaru-devctl` unchanged in spirit.
 
-## 1.8 The FFI boundary
+## 1.8 The boundary between core and interface
 
 ### 1.8.1 Principles
 
-1. **Coarse, typed, async.** One call per user intent, never per property. Every exported type is
-   a record or enum generated into Swift; there is no JSON or string-keyed property bag.
+1. **Coarse, typed, async.** One call per user intent, never per property. There is no JSON or
+   string-keyed property bag.
 2. **One-way state.** Core to UI: snapshots and diffs. UI to core: commands. Nothing else.
-3. **No per-frame traffic.** Video frames, audio, mpv position ticks and image pixels on Apple
-   never cross the boundary. The player publishes a snapshot that the UI pulls when it repaints.
-4. **Platform capabilities flow inward through traits.** Where the core needs the OS (keychain,
-   video layers, background transfers, Now Playing), it declares a trait and Swift implements it.
-5. **One facade.** `akaru-app` defines everything a frontend may touch; `akaru-ffi` exports it.
-   Internal types are never exported, so the core can be refactored without breaking Swift.
+3. **No per-frame traffic.** Video frames, audio and mpv position ticks never cross the boundary.
+   The player publishes a snapshot that the UI pulls when it repaints. Reading it is a synchronous
+   read of an `ArcSwap` cell: no locks and no thread hop.
+4. **Platform capabilities flow inward through traits.** Where the core needs the OS, such as for
+   secrets or video surfaces, it declares a trait and each system gets its implementation.
+5. **One facade.** `akaru-app` defines everything the interface may touch. Internal types are never
+   exported, so the core can be refactored without touching the interface.
 
-### 1.8.2 Exported surface
+### 1.8.2 What each system provides
 
-UniFFI 0.33 uses proc macros and Tokio for async operations. `akaru-ffi` exports the
-collection, home, title and Spotlight views, profile and settings commands, routes and media
-actions. It exports collection snapshots as an initial `CardDiff::Reset`, followed by ordered
-batches, and holds the Rust subscription guard in a UniFFI object. The subscription constructor
-returns a typed error for a closed scope. The native `PlatformServices` trait supplies secret
-store callbacks. Player operations and the other native platform capabilities enter the
-interface alongside their services.
-
-The build emits static and dynamic libraries. `cargo test -p akaru-ffi --test swift_bindings`
-generates Swift source, a C header and a matching module map from the compiled metadata on
-Linux. To generate files for integration, run
-`cargo run -p akaru-ffi --example swift_bindings -- <compiled-library> <output-directory>`.
-The binding check runs without Xcode. The sketches below also show the planned player
-integration.
-
-```rust
-#[derive(uniffi::Object)]
-pub struct Akaru {
-    app: Arc<App>,
-}
-
-#[uniffi::export(async_runtime = "tokio")]
-impl Akaru {
-    #[uniffi::constructor]
-    pub async fn start(config: StartConfig, platform: Arc<dyn PlatformServices>) -> Result<Arc<Self>, StartError>;
-
-    pub fn home(&self) -> Arc<HomeView>;
-    pub fn library(&self, query: LibraryQuery) -> Arc<CollectionView>;
-    pub fn title(&self, key: TitleKey) -> Arc<TitleView>;
-    pub fn spotlight(&self) -> Arc<SpotlightView>;
-
-    pub async fn perform(&self, action: MediaAction) -> Result<ActionOutcome, ActionError>;
-    pub async fn resolve_route(&self, url: String) -> Result<Route, RouteError>;
-    pub async fn play(&self, request: PlayRequest) -> Result<Arc<PlayerSession>, PlayError>;
-}
-
-#[derive(uniffi::Object)]
-pub struct CollectionView {
-    inner: ViewHandle<Card>,
-}
-
-#[uniffi::export]
-impl CollectionView {
-    pub fn subscribe(&self, listener: Arc<dyn CollectionListener>) -> Arc<Subscription>;
-    pub fn load_more(&self);
-    pub fn set_viewport(&self, first_visible: u32, last_visible: u32);
-}
-
-#[uniffi::export(with_foreign)]
-pub trait CollectionListener: Send + Sync {
-    fn on_batch(&self, diffs: Vec<CardDiff>);
-}
-
-#[derive(uniffi::Enum)]
-pub enum CardDiff {
-    Reset { cards: Vec<Card> },
-    Append { cards: Vec<Card> },
-    Insert { index: u32, card: Card },
-    Set { index: u32, card: Card },
-    Remove { index: u32 },
-    Truncate { length: u32 },
-    Clear,
-}
-```
-
-`set_viewport` lets the core prioritize artwork and metadata for what is on screen and cancel
-work for rows scrolled away.
-
-### 1.8.3 Swift side
-
-`AkaruKit` wraps generated bindings in `@MainActor @Observable` models. A relay object receives
-batches on a core thread and hops to the main actor once per batch.
-
-```swift
-@MainActor
-@Observable
-final class CollectionModel {
-    private(set) var cards: [Card] = []
-    @ObservationIgnored private var subscription: Subscription?
-
-    init(view: CollectionView) {
-        subscription = view.subscribe(listener: CollectionRelay(model: self))
-    }
-
-    func apply(_ diffs: [CardDiff]) {
-        for diff in diffs {
-            switch diff {
-            case .reset(let next): cards = next
-            case .append(let more): cards.append(contentsOf: more)
-            case .insert(let index, let card): cards.insert(card, at: Int(index))
-            case .set(let index, let card): cards[Int(index)] = card
-            case .remove(let index): cards.remove(at: Int(index))
-            case .truncate(let length): cards.removeSubrange(Int(length)...)
-            case .clear: cards.removeAll()
-            }
-        }
-    }
-}
-
-final class CollectionRelay: CollectionListener, @unchecked Sendable {
-    private weak var model: CollectionModel?
-
-    init(model: CollectionModel) {
-        self.model = model
-    }
-
-    func onBatch(diffs: [CardDiff]) {
-        Task { @MainActor [weak model] in
-            model?.apply(diffs)
-        }
-    }
-}
-```
-
-Dropping the `Subscription` handle unsubscribes and releases the core view. Player state is
-pulled, not pushed:
-
-```swift
-struct TransportBar: View {
-    let session: PlayerSession
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
-            let snapshot = session.snapshot()
-
-            Scrubber(position: snapshot.positionMs, duration: snapshot.durationMs, buffered: snapshot.buffered)
-        }
-    }
-}
-```
-
-`snapshot()` is a synchronous read of an `ArcSwap` cell: no allocation-heavy work, no locks, no
-thread hop. Discrete player events (file loaded, end of file, track list changed, error) arrive
-through a listener as ordered messages.
-
-### 1.8.4 Platform services implemented natively
-
-| Trait | Apple implementation | Slint platforms |
-|---|---|---|
-| `SecretStore` | Keychain Services with an app access group | Credential Manager, Secret Service, Android Keystore via JNI |
-| `VideoHost` | Creates the `AVSampleBufferDisplayLayer`, hands its pointer to the player as `wid`, applies EDR, owns PiP and `AVDisplayCriteria` | Rust presenters in `akaru-present` (the OpenGL underlay in Slint's context on Linux today, then a Wayland subsurface, Win32 child window, Android `SurfaceView` via JNI; see section 2.12.3) |
-| `BackgroundTransfers` | `URLSession` background configuration | Rust engine; Android foreground service keeps the process alive |
-| `NowPlaying` | `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter` | Linux MPRIS2 in `akaru-slint`; planned Windows SMTC and Android `MediaSession` via JNI |
-| `Notifications` | `UserNotifications` | Desktop notifications; Android notification channels |
-| `NetworkPath` | `NWPathMonitor` | Netlink, Network List Manager, `ConnectivityManager` |
-| `Lifecycle` | Scene phase and occlusion | Window focus and occlusion; Activity lifecycle |
-| `SystemShelf` | Top Shelf and widgets read a shared container snapshot | Android TV Watch Next provider |
-| `AuthSession` | `ASWebAuthenticationSession` | System browser with a loopback listener on `127.0.0.1`, or the PIN flow |
-
-Traits are declared with `#[uniffi::export(with_foreign)]` and stored in the core's `Platform`
-struct. Every trait method is either fast and synchronous or async with a timeout, so a misbehaving
-native implementation cannot stall the core.
+| Need | Where it comes from |
+|---|---|
+| Secrets | `SecretStore`: Keychain, Credential Manager, Secret Service, Android Keystore |
+| Video | the presenters in `akaru-present` ([part 2, section 2.12.3](2-core-subsystems.md#2123-presentation-per-platform)) |
+| Buttons of the system for what plays | MPRIS2 on Linux, System Media Transport Controls on Windows, MediaPlayer on Apple's systems, `MediaSession` on Android |
+| Sign-in in a browser | the system browser with a loopback listener on `127.0.0.1`, or the PIN flow; a page inside Akaru on an iPhone or iPad |
+| Downloads after Akaru was left, notifications, links and leaving the app on a phone | [part 8, section 8.5](8-phones-and-tablets.md#85-the-app-around-it) |
 
 On Linux, Slint owns `org.mpris.MediaPlayer2.akaru.instance<pid>` while a player item is loaded.
 The service identifies itself as Akaru and uses `akaru` for both the window app ID and the
 MPRIS desktop entry. Linux packages install `assets/akaru.desktop` in the XDG applications
 directory and `assets/akaru.svg` as the `akaru` application icon.
 
-### 1.8.5 Slint binding
+### 1.8.3 Slint binding
 
-`akaru-slint` links `akaru-app` directly; there is no FFI. A generic `DiffModel<T>`
+`akaru-slint` links `akaru-app` directly. A generic `DiffModel<T>`
 (`crates/akaru-slint/src/diff_model.rs`) implements `slint::Model` over a `Vec<T>` and applies the
-same `ViewUpdate` stream Swift receives:
+`ViewUpdate` stream of a view:
 
 - **Translation.** A snapshot replaces every row and emits one reset. Inside a diff batch each
   `VectorDiff` becomes one `RowChange`, applied to the vector and emitted to Slint before the next
@@ -643,30 +489,21 @@ at slot size. Slint associates them with opaque keys scoped to the server, image
 type. The transport bar reads `PlayerSession::snapshot()` in a rendering-notifier hook. A timer
 samples the snapshot for timeline reporting even after the controls hide.
 
-Keeping Slint on the same facade as Swift is deliberate: any feature reachable from Slint is
-reachable from Swift with no extra core work, and parity can be tested at the facade.
-
-### 1.8.6 Kotlin fallback
-
-UniFFI also generates Kotlin. If Slint on Android fails its Phase 0 gate (decision D5), an Android
-frontend in Kotlin with Compose binds to the same facade with no core changes.
-
-### 1.8.7 Build and packaging
+### 1.8.4 Build and packaging
 
 | Platform | Core artifact | Notes |
 |---|---|---|
-| macOS | `aarch64-apple-darwin` (plus `x86_64` while Intel is supported) | SwiftUI uses the `AkaruKit` XCFramework. Slint ships an app bundle with libmpv. |
-| iOS / iPadOS | `aarch64-apple-ios`, `aarch64-apple-ios-sim` | Same XCFramework |
+| macOS | `aarch64-apple-darwin` (plus `x86_64` while Intel is supported) | App bundle with libmpv |
+| iOS / iPadOS | `aarch64-apple-ios`, `aarch64-apple-ios-sim` | Static library for the Xcode project in `apple/Phone` ([part 8](8-phones-and-tablets.md#building-the-apps)) |
 | tvOS | `aarch64-apple-tvos` and simulator | Tier 3 Rust target (not in `rustup target list`): pinned nightly with `-Zbuild-std` for this slice only (decision D11) |
 | Android | `cdylib` for `arm64-v8a`, `armeabi-v7a`, `x86_64` via `cargo-ndk` | `GameActivity` shell; libmpv from the pinned mpv-android artifact, called through the NDK instead of its Kotlin wrapper |
 | Windows | `x86_64` GNU or MSVC desktop executable | Portable zip with `libmpv-2.dll` and the URL registration script |
 | Linux | Native GNU desktop executable | AppImage and Flatpak with libmpv |
 
-The SwiftUI app links MPVKit and resolves mpv symbols from the Rust static library at final link.
-The Slint desktop packages link the system or supplied libmpv and bundle compatible runtime
-files as described below.
+The desktop packages link the system or supplied libmpv and bundle compatible runtime files as
+described below.
 
-### Slint desktop on Linux, Windows and macOS
+### Desktop on Linux, Windows and macOS
 
 | Platform | Data and logs | Caches | Downloads | System media controls |
 |---|---|---|---|---|
@@ -704,55 +541,26 @@ type-checked from Linux. No Windows or macOS machine was available to verify nat
 controls, playback, window behavior, HDR, keyrings, URL activation, or installation.
 The macOS check uses stub C outputs for dependencies and does not link an Apple binary.
 
-## 1.9 Frontends
+## 1.9 The interface
 
-### 1.9.1 Apple: SwiftUI with AppKit and UIKit
+There is one interface, drawn by Slint, for desktop, phone and tablet.
 
-**Targets.** macOS (AppKit shell and SwiftUI content), iOS and iPadOS (SwiftUI), tvOS (SwiftUI).
-`AkaruUI` holds the shared components and the generated design tokens of
-[part 6](6-interface-and-experience.md); each target composes its own shell from them.
+### 1.9.1 Apple devices
 
-**Minimum OS** (decision D2): macOS 15, iOS/iPadOS 18, tvOS 18. That gives `@Observable`,
-modern `NavigationStack`, scroll position APIs and focus sections everywhere. On 26 and later,
-Liquid Glass applies to the iPhone tab bar and to sheets and menus; the
-Seanime surfaces (rail, banners, cards) keep their own flat dark styling. Everything honours
-Reduce Transparency and Increase Contrast. Satra 2 targets macOS 14 and iOS 15.5, so this raises
-the floor.
+**Minimum OS** (decision D2): macOS 15, iOS/iPadOS 18, tvOS 18. Satra 2 targets macOS 14 and
+iOS 15.5, so this raises the floor.
 
-**Navigation** follows the Seanime shell in [part 6, section 6.3](6-interface-and-experience.md#63-shell-per-form-factor)
-(decision D14):
+**iPhone and iPad.** The form for a finger, films, the small window of the system, the lock screen,
+notifications, links and the Liquid Glass of the player are in [part 8](8-phones-and-tablets.md).
 
-- macOS: a full-size content window with a transparent title bar. The icon rail runs down the
-  left edge with the traffic lights above its first item, and the top navigation floats over the
-  full-bleed banner. Menu bar commands mirror every shortcut. Native full-screen spaces for the
-  player. The traffic lights stay where the OS puts them (Satra 2 repositions them and pads 80 px
-  at 20 call sites).
-- iPadOS: the macOS shell at every width, keeping the rail in narrow windows
-  ([part 6, section 6.3.2](6-interface-and-experience.md#632-tablet)); multi-window, Stage
-  Manager, pointer hover effects, keyboard shortcuts.
-- iPhone, in this SwiftUI app: the native tab bar with Seanime's pages inside it; sheets with
-  detents and swipe actions stay native. The shared interface has phone forms of its own
-  (decision D15, [part 8](8-phones-and-tablets.md)).
-- tvOS: the Seanime rail, expanding with labels when focus enters it, on the system focus engine
-  (`.focusSection()`, `prefersDefaultFocus`, `@FocusState` for focus memory); Top Shelf
-  extension.
+**Mac.** The window keeps the frame of the system
+([part 6, section 6.3.1](6-interface-and-experience.md#631-desktop)), and Command is the key for
+shortcuts.
 
-**Player chrome.** SwiftUI controls stacked above an `NSViewRepresentable` or
-`UIViewRepresentable` that hosts the video layer. iOS PiP uses `AVPictureInPictureController`
-with a sample-buffer content source. macOS PiP moves to public AVKit if its scaling limits can be
-handled; otherwise PiP stays off on macOS rather than depending on the private `PIP.framework`.
+**Not built.** An app for Apple TV, Handoff, Core Spotlight, App Intents, widgets and a menu bar on
+the Mac. They were planned in SwiftUI and need a new plan.
 
-**System integration**: Now Playing and remote commands, Handoff (continue the same episode at
-the same position on another device), Core Spotlight indexing of library titles, App Intents
-(play next episode, open a title, search) for Shortcuts and Siri, widgets (Continue Watching,
-Airing Today), Dock menu with recent titles, local notifications for new episodes and finished
-downloads, `akaru://` URL handling.
-
-**Images.** The core returns a file path into its content-addressed artwork cache at the
-requested slot size. A Swift `ImageLoader` actor opens the PNG with ImageIO off the main
-thread and keeps it in an `NSCache` with byte costs.
-
-### 1.9.2 Slint: Linux, Windows, macOS, Android, Android TV
+### 1.9.2 Slint on every device
 
 **Shells.** One binary with four shells sharing one component library: Desktop, Phone, Tablet and
 TV, each the layout of [part 6, section 6.3](6-interface-and-experience.md#63-shell-per-form-factor)
@@ -760,8 +568,9 @@ for its form factor. The form factor is resolved once at startup (and on window 
 changes on desktop) and is separate from the input mode. Desktop is never "TV by default" (Satra 2
 sets `_forceTv` on desktop in `lib/utils/platform_detector.dart:80`).
 
-**Renderer.** winit with the FemtoVG OpenGL renderer; the Skia renderer stays off (C++). The
-Windows video composition spike (decision D4) evaluates FemtoVG's wgpu path.
+**Renderer.** winit with the FemtoVG OpenGL renderer; the Skia renderer stays off on desktops (C++).
+Phones and tablets draw with Skia ([part 8, section 8.5](8-phones-and-tablets.md#85-the-app-around-it)).
+The Windows video composition spike (decision D4) evaluates FemtoVG's wgpu path.
 
 **Virtualization.** Every list and grid is windowed: vertical grids as virtualized rows of cards,
 horizontal rails as windowed models driven by viewport callbacks into `set_viewport`, with a
@@ -785,7 +594,7 @@ backdrops are blurred once per artwork. On Windows 11 the window background uses
 Mica or Acrylic backdrop through DWM attributes. Linux follows the desktop's colour scheme
 through the settings portal.
 
-**Android shell.** A thin Kotlin layer provides what only Views and Activities can: the
+**Android shell.** A thin Java layer provides what only Views and Activities can: the
 `SurfaceView` stack under the UI, PiP, display mode and frame-rate votes, audio focus, a
 foreground service for streaming and downloads, `MediaSession`, and the Android TV Watch Next
 provider. Everything else runs in Rust.
@@ -799,17 +608,14 @@ scrolling with full artwork on reference hardware.
 
 The visual language is Seanime's. Colours, type, shape, elevation, motion and iconography are
 specified in [part 6, section 6.4](6-interface-and-experience.md#64-visual-language), generated
-from one token file into `AkaruUI` and the `akaru-slint` design-system module, and enforced: no
-literal colours, sizes or durations outside the generated module (Satra 2 bypasses its own tokens
-with 123 hard-coded durations and 211 literal `Colors.white/black`). Satra 2's palettes survive as
+from one token file into `crates/akaru-ui/ui/generated`, and enforced: no literal colours, sizes or
+durations outside the generated module (Satra 2 bypasses its own tokens with 123 hard-coded
+durations and 211 literal `Colors.white/black`). Satra 2's palettes survive as
 accent themes ([part 6, section 6.11](6-interface-and-experience.md#611-interface-settings)).
 
 Only the dark scheme ships at first, but it is a theme parameter, not an assumption (decision
 D16): components read semantic tokens, so a light scheme is new token values, not new components
 ([part 6, section 6.4.2](6-interface-and-experience.md#642-themes)).
-
-On Apple platforms, native controls (text fields, menus, sheets, the iPhone tab bar) keep native
-metrics; tokens apply to Akaru's own surfaces.
 
 ### 1.9.4 UX concepts
 
@@ -847,8 +653,7 @@ Each budget is measured in CI or on reference devices and gates releases.
 - `parking_lot` for locks; `ahash` only for maps keyed by internal data, never by network input.
 - Error enums with specific, typed variants.
 - No comments in code. Design lives in `docs/` and in this blueprint's successors.
-- Swift: Swift 6 language mode with strict concurrency; formatting through the existing
-  `.swift-format`.
+- Swift: only for the tests in `apple/Phone/Tests`, in Swift 6 language mode.
 - Slint: components small and single-purpose; tokens only from the design-system module.
 
 ## 1.12 Key crates
@@ -859,8 +664,7 @@ a pre-release as newest, the latest stable line is used.
 
 | Crate | Use | crates.io on 2026-12-10 | Pure Rust | Notes |
 |---|---|---|---|---|
-| `slint` | Slint frontend | 1.19.1 | Yes, with FemtoVG | Skia renderer off |
-| `uniffi` | Swift and Kotlin bindings | 0.33.0 | Yes | Proc-macro mode |
+| `slint` | Interface | 1.19.1 | Yes, with FemtoVG | Skia renderer only on phones and tablets |
 | `tokio`, `tokio-util` | Runtime, cancellation, task tracking | 1.54.1, 0.7.20 | Yes | |
 | `reqwest` | HTTP client | 0.13.5 | Yes with rustls | `default-features = false` |
 | `rustls` | TLS | 0.24 pre-release listed | Yes (ring provider uses some assembly) | Latest stable line; `ring`, not `aws-lc-rs` |
@@ -891,10 +695,10 @@ a pre-release as newest, the latest stable line is used.
 | `ignore` | Library discovery and ignore files | 0.4.35 | Yes | |
 | `rayon` | Scan parallelism | 1.12.0 | Yes | |
 | `nucleo` | Spotlight matching | 0.5.0 | Yes | |
-| `image`, `blake3` | Artwork decoding, resizing and cache keys | 0.25.10, 1.8.9 | Yes | The core exports RGBA to Rust and cached PNG paths to Swift |
+| `image`, `blake3` | Artwork decoding, resizing and cache keys | 0.25.10, 1.8.9 | Yes | The core hands RGBA pixels to the interface |
 | `blake3` | Content hashes, move verification | 1.8.9 | Yes with the `pure` feature | |
 | `zip` | `.satx` packages, CBZ | 9.9.0 | Yes | |
-| `keyring` | Desktop secret stores | 4.2.0 | Yes with the D-Bus client in Rust | Apple and Android implement `SecretStore` natively |
+| `keyring` | Desktop secret stores | 4.2.0 | Yes with the D-Bus client in Rust | Phones and tablets use its stores for iOS and Android |
 | `zbus` | Linux MPRIS2 media controls | 6.6.0 | Yes | Service on Tokio with explicit seek signals, navigation capabilities, and private-bus tests |
 | `discord-rich-presence` | Discord IPC | 1.1.0 | Yes | |
 | `chromiumoxide` | Optional headless-browser extensions | 0.9.1 | Yes | Decision D9 |

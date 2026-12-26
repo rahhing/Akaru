@@ -385,9 +385,8 @@ pub enum UiNode {
 }
 ```
 
-- SwiftUI renders it with a recursive view; Slint renders a flattened tree through generic
-  components (Seanime trays are shallow), with `slint-interpreter` as a fallback for unusually
-  deep trees.
+- Slint renders a flattened tree through generic components (Seanime trays are shallow), with
+  `slint-interpreter` as a fallback for unusually deep trees.
 - Styling is limited to design tokens and intents. Arbitrary CSS (`css` nodes, style props) is
   ignored, which keeps plugins visually consistent with the native app.
 - Updates are diffed in the core, so a plugin re-rendering its tray sends only changes.
@@ -396,7 +395,7 @@ pub enum UiNode {
 
 | Seanime surface | Akaru surface |
 |---|---|
-| Tray (`newTray`) | Extensions button in the toolbar opening a native popover (macOS, iPad), sheet (iPhone), or panel (Slint) |
+| Tray (`newTray`) | Extensions button in the toolbar opening a panel, or a sheet on a phone |
 | Anime/manga page buttons and dropdown items | Title page action bar and its overflow menu |
 | Media card and episode context menu items | Native context menus |
 | Command palette | A Spotlight provider with its own section |

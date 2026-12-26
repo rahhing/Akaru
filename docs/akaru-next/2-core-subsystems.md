@@ -848,7 +848,7 @@ bytes, decoder allocation and dimensions, resizes to the requested slot, and can
 pre-blurred backdrop. It atomically publishes processed PNGs under content hashes, with
 a separate request index, and caps the disk cache at 512 MiB by default. A 32 MiB LRU holds reusable RGBA buffers. Resource requests for the
 same image share the cache fill. Slint can copy the RGBA bytes into its image buffer on the
-UI thread. UniFFI returns a file path and dimensions for the native image loader.
+UI thread.
 
 The desktop asks for covers at 480 × 720 and stores them on disk in that size. Only the library grid
 hands the graphics card a smaller copy: 240 or 320 pixels wide, or the whole cover when a card needs
@@ -975,7 +975,7 @@ computer is still there. Letting go of the request stops the work.
   controls use the current track's artist, album and cached cover through MPRIS.
 - **Live TV and DVR** port behind `LiveTv` and `Dvr`: channels, guide, What's On, favourites,
   recording rules, scheduled grabs, tuner release on dropped tunes. The guide uses a virtualized
-  two-axis grid on both frontends.
+  two-axis grid.
 
   **As built.** `akaru-plex` reads channels from each DVR's lineup (`/livetv/dvrs`, the EPG
   provider's channel list, only channels the DVR maps as enabled) and the guide from the
@@ -1403,7 +1403,8 @@ UI ─────────────────────────�
 
 | Platform | Video path | What changes |
 |---|---|---|
-| macOS, iOS, iPadOS, tvOS | `vo=avfoundation` into an `AVSampleBufferDisplayLayer` owned by Swift `VideoHost`; `hwdec=videotoolbox` | SwiftUI overlays above the layer natively; EDR gated on peak luminance; zoom as a layer transform; nominal refresh rounding for tvOS display criteria; macOS PiP on public APIs only |
+| iOS, iPadOS | `vo=avfoundation` into an `AVSampleBufferDisplayLayer` behind the Slint surface; `hwdec=videotoolbox` | The system moves and scales the layer, so a new picture costs no redraw of the interface ([part 8, section 8.5](8-phones-and-tablets.md#85-the-app-around-it)) |
+| macOS | OpenGL underlay in Slint's context through the render API | Picture in picture of the system |
 | Windows | mpv `--wid` child window with `vo=gpu-next` on D3D11 (the best HDR path) | Teardown order fixed: stop, then terminate, then destroy the window (Satra 2 destroys the window first). UI composition decided by the Phase 0 spike (decision D4): Slint rendered into a DirectComposition visual created topmost over the child window (the technique Satra 2's patched engine uses), or an OpenGL underlay through the render API as the SDR fallback. `display_mode_manager.cpp` ports to Rust with `windows-rs` |
 | Linux (Wayland) | App-owned `wl_subsurface` below the Slint surface with its own EGL surface and the render API | Rendering moves to the presenter's render thread (Satra 2 schedules redraws on the GTK main thread); the subsurface position is set in Slint's before-rendering hook so it lands in the same parent commit as the UI frame; `mpv_render_context_report_swap` is called; colour management through `wp_color_management_v1` stays; a Vulkan render context or libplacebo path is evaluated to recover peak detection and Dolby Vision |
 | Linux (X11) | OpenGL underlay in Slint's context through the render API | Satra 2 refuses X11 entirely |

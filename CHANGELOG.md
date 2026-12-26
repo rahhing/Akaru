@@ -9,6 +9,8 @@
   iPhone and an iPad, in the emulator of Android phones and tablets, in tests that use every
   large part of it with a simulated finger against made-up services, and in a window on the
   desktop with `--touch`. It has been tried on one iPhone so far, and on no Android phone.
+- Removed the older iPhone app that was written in SwiftUI. The version for phones and tablets
+  takes its place.
 - Gave the phone a new Home: one picture up to the edges, rows below it, and a bar with Home,
   Discover, Schedule, Libraries and the search. Everything else is behind the picture of the
   profile, also Akaru Link, which pauses and plays a film on a computer.

@@ -655,6 +655,12 @@ The app has run on an iPhone 18 Pro and an iPad Pro 11-inch (M5) with iOS 27.2 i
 Xcode 27.3. It builds for a real iPhone and iPad. Signed, it was put on one iPhone and tried there by
 hand; none of the tests below has run on a real device.
 
+Two parts are built differently for an iPhone or iPad. mpv arrives only when Xcode puts the app
+together, so `crates/akaru-player/src/mpv/sys.rs` names its functions itself there and `libmpv2-sys`
+stays out. And the torrent engine uses the copy of `librqbit-dualstack-sockets` in
+`crates/akaru-torrent/dualstack-sockets`, because version 0.7.0 ties a socket to a network the way of
+Linux on iOS and does not build. The copy can go once a newer version builds for iOS.
+
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
 Rust code can't ask of Android itself gets a class beside it. The icon and the first picture of the

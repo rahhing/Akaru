@@ -25,9 +25,9 @@ where they expect it and recognize how it looks and behaves.
 
 What "based on" means in practice:
 
-- **Redrawn natively.** Principle 1 still holds: no web view anywhere. Slint and SwiftUI draw
-  Seanime's design; nothing of Seanime's React code ships. Numbers in this part (sizes, colours,
-  timings) come from Seanime's source so the native versions can match them.
+- **Redrawn natively.** Principle 1 still holds: no web view anywhere. Slint draws Seanime's
+  design; nothing of Seanime's React code ships. Numbers in this part (sizes, colours, timings)
+  come from Seanime's source so the native version can match them.
 - **Akaru's identity stays.** The Akaru name and mark replace Seanime's in the rail and on every
   surface. Seanime's name, logo and artwork are never shown as Akaru's.
 - **Licensing.** Seanime and Akaru are both GPL-3.0, so reusing Seanime's design and, where
@@ -97,7 +97,7 @@ A count above 99 reads "99+".
 **Notifications.** The panel opens under the top bar, or beside a bar in another position. Notices also arrive as:
 
 - toasts;
-- system notifications ([part 1, section 1.9.1](1-architecture-and-ffi.md#191-apple-swiftui-with-appkit-and-uikit));
+- system notifications, on phones and tablets ([part 8](8-phones-and-tablets.md#new-episodes));
 - badges on the bar.
 
 **Profile menu.** Seanime's avatar menu signs in to or out of AniList. Akaru's menu:
@@ -204,12 +204,12 @@ Seanime has one responsive web layout: the rail and top menu from 1024 px, and a
 with a drawer below that. Akaru uses that layout wherever a pointer is the main input, and adapts
 it for touch phones and TVs.
 
-| Form factor | Slint | Apple | Shell |
-|---|---|---|---|
-| Desktop | Linux, Windows | macOS | [6.3.1](#631-desktop) |
-| Tablet | Android tablets | iPadOS | [6.3.2](#632-tablet) |
-| Phone | Android phones | iPhone | [6.3.3](#633-phone) |
-| TV | Android TV | tvOS | [6.3.4](#634-tv) |
+| Form factor | Devices | Shell |
+|---|---|---|
+| Desktop | Linux, Windows, macOS | [6.3.1](#631-desktop) |
+| Tablet | iPad, Android tablets | [6.3.2](#632-tablet) |
+| Phone | iPhone, Android phones | [6.3.3](#633-phone) |
+| TV | Android TV, tvOS | [6.3.4](#634-tv) |
 
 Touch decides between the desktop and the phone form, and then the shape of the window
 ([part 8](8-phones-and-tablets.md), decision D14).
@@ -294,8 +294,6 @@ TV keeps the desktop layout and adapts it for viewing distance and the D-pad.
 - Moving focus out collapses it.
 - There is no top bar: a second row of destinations would cost a
   focus stop on every page.
-- On tvOS the rail is a focus section (`.focusSection()`) of the system focus engine, so the
-  remote's swipes and clicks move through it like any tvOS list.
 
 **Focus replaces hover**
 - A focused card scales to 1.08, with a 3 px white ring that follows the card's corner radius.
@@ -306,7 +304,7 @@ TV keeps the desktop layout and adapts it for viewing distance and the D-pad.
     metadata: title, genres, scores, the episode line and a two-line synopsis.
 
 **Rails** have no dots or arrows. Focus moves item by item, and each row remembers its focused
-item (`akaru-focus`, [part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)).
+item (`akaru-focus`, [part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-on-every-device)).
 
 **Back**, step by step:
 1. closes the player overlay;
@@ -443,8 +441,7 @@ score:
 ### 6.4.4 Typography
 
 **Typeface: Inter** (variable, SIL OFL 1.1).
-- Embedded in both frontends and used on every Akaru surface, Apple platforms included.
-- Native controls keep the system font: text fields, menus and the iPhone tab bar.
+- Embedded in the app and used on every Akaru surface.
 - Fallbacks follow the platform's UI font.
 
 | Role | Size and weight | Notes |
@@ -526,10 +523,8 @@ Desktop menus, dropdown lists, sheets, drawers, toasts and tooltips share one su
 shadow. Menus have a 20 px radius and sheets 24 px. Artwork backdrops use pre-blurred images. On Apple platforms, system materials may stand in where
 Seanime blurs, and they follow Reduce Transparency.
 
-**Scrollbars**
-- On Windows and Linux: 8 px wide, with a fully rounded thumb in white at 20 % (30 % on hover)
-  and no track. The rail has no scrollbar.
-- On macOS and touch platforms: the system's overlay scrollbars.
+**Scrollbars** are the app's own on every system ([6.4.7](#647-motion), "Scrolling"). The rail has
+none.
 
 ### 6.4.6 Icons
 
@@ -538,7 +533,7 @@ Each slot uses the icon Seanime uses there.
   Font Awesome, Ionicons, Phosphor and Heroicons, with Simple Icons for torrent client logos.
 - **Akaru's added slots** use Lucide.
 - **Packaging:** the icons actually used are exported once as SVG and compiled into the Slint
-  design-system module and the `AkaruUI` asset catalog.
+  design-system module.
 - **Licences:** each family's licence (ISC, MIT, Apache-2.0, CC BY 4.0 or CC0) is recorded in
   `assets/licenses`.
 
@@ -552,7 +547,7 @@ Each slot uses the icon Seanime uses there.
 
 | Token | Value | Used for | Source |
 |---|---|---|---|
-| `spring-pill` | stiffness 500, damping 38, mass 1 (settles in about 300 ms) | the sliding selection of the iOS app; on the desktop a chosen word only glows | `components/ui/tabs/static-tabs.tsx` |
+| `spring-pill` | stiffness 500, damping 38, mass 1 (settles in about 300 ms) | not in use now: a chosen word on the desktop only glows | `components/ui/tabs/static-tabs.tsx` |
 | `spring-page` | stiffness 260, damping 28, mass 0.7 (about 420 ms) | page enter: opacity 0 → 1, y 6 → 0 px | `components/shared/page-transition.ts` |
 | `spring-hero` | stiffness 100, damping 20, mass 1 (about 750 ms) | hero metadata sliding in from x −40 px | `app/(main)/discover/_components/discover-page-header.tsx` |
 | `press` | 150 ms, `cubic-bezier(0.25, 1, 0.5, 1)` | buttons: hover 1.01 (icon buttons 1.04), press 0.98 (0.96) | `components/ui/button/button.tsx` |
@@ -581,18 +576,15 @@ The `hero` token's parts:
 - the cover goes from scale 0.7 and skew 5° to normal over 500 ms;
 - the text slides in from x 10 px over 500 ms, after a 600–700 ms delay.
 
-**Springs per frontend**
-- SwiftUI uses the springs as given (`.interpolatingSpring(mass:stiffness:damping:)`).
-- Slint has no spring easing. The token generator (`akaru-theme`) fits each spring to a
-  `cubic-bezier` and duration at build time. The duration is when the spring stays within 0.5 %
-  of its target; the curve stays within 2 % of the simulated spring, which a test checks.
+**Springs.** Slint has no spring easing. The token generator (`akaru-theme`) fits each spring to a
+`cubic-bezier` and duration at build time. The duration is when the spring stays within 0.5 % of its
+target; the curve stays within 2 % of the simulated spring, which a test checks.
 
 **Reduced motion** (the system setting, or the setting in [6.11](#611-interface-settings)):
-- on the desktop every state changes at once, without a fade. Animations take their time from the
+- every state changes at once, without a fade. Animations take their time from the
   `Motion` global, which hands out 0 ms, and `crates/akaru-ui/tests/reduced_motion.rs` fails when one
   brings its own. `review_shots/still.rs` walks every page, menu and sheet and fails when one is
   drawn more often than a cut needs;
-- on iOS springs and slides become 150 ms fades;
 - heroes and banners stop rotating and zooming;
 - trailers do not autoplay.
 
@@ -623,8 +615,8 @@ Every text reads as if one person wrote it.
 
 ## 6.5 Components
 
-Each component lists its Seanime source and the numbers to match. They live in each frontend's
-shared component library: the `akaru-slint` design-system module and `AkaruUI`.
+Each component lists its Seanime source and the numbers to match. They live in
+`crates/akaru-ui/ui/components`.
 
 ### 6.5.1 Navigation bar
 
@@ -1002,7 +994,7 @@ fades in once and does not flash when a card scrolls back into view.
 | from 2000 px | 8 |
 
 - Gaps are 16 px. Pages have no maximum width, so wide screens reach 8 columns.
-- Grids are virtualized by row in both frontends; Seanime starts virtualizing above 48 items.
+- Grids are virtualized by row; Seanime starts virtualizing above 48 items.
 - An empty grid shows the empty state ([6.5.14](#6514-empty-loading-and-error-states)) with
   "Nothing to see".
 
@@ -1102,7 +1094,7 @@ Built on Seanime's carousel (`components/ui/carousel/carousel.tsx`).
 
 - Hovering a rail shows round arrows at its sides. One click glides a whole number of cards.
 
-**Windowing.** Rails are windowed in both frontends ([part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)).
+**Windowing.** Rails are windowed ([part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-on-every-device)).
 
 ### 6.5.10 Section headers
 
@@ -1162,11 +1154,6 @@ their cards. A small chevron follows the heading when it opens a list.
 | Popover | 288 px, 12 px radius, border, `paper`, 16 px padding | `components/ui/popover/popover.tsx` |
 | Hover card | 256 px, 12 px radius, `paper`, 16 px padding, 8 px offset | `components/ui/hover-card/hover-card.tsx` |
 | Menu | <ul><li>Panel: at least 192 px wide, 12 px radius, border, `paper-lighter`, 8 px padding.</li><li>Items: 8 × 6 px padding, 8 px radius, 14 px text, `subtle` when focused; 18 px icons with an 8 px gap.</li><li>Group labels: 14 px / 600, `muted`.</li><li>Separators: 1 px, `border`.</li></ul> | `components/ui/dropdown-menu/` |
-
-**Apple platforms**
-- Menus and context menus are native.
-- Sheets use native detents.
-- The drawer and bottom-sheet shapes above apply on macOS and iPadOS.
 
 **Title preview modal** (`features/media/_containers/media-preview-modal.tsx`)
 - 1280 px wide, on `background`.
@@ -2673,10 +2660,6 @@ until the app closes, as before. How the sound is made louder is in
   | Down | Open the chapters and episodes strip |
   | Back | Hide the controls, then stop |
 
-**Apple**
-- The same chrome, in SwiftUI above the video layer ([part 1, section 1.9.1](1-architecture-and-ffi.md#191-apple-swiftui-with-appkit-and-uikit)).
-- System picture in picture and Now Playing.
-
 **Departures.** The touch and TV timings, the TV key map, and Up next are Akaru's; everything
 else is Seanime's.
 
@@ -2912,8 +2895,6 @@ models makes way while either section is open, so its fields are visible at once
 - An inner surface's binding overrides an outer one only while the inner surface is open. Seanime's
   reader instead removes the palette's S binding when it closes; Akaru does not copy that.
 
-**macOS menu bar.** Every global command also appears in the menu bar ([part 1, section 1.9.1](1-architecture-and-ffi.md#191-apple-swiftui-with-appkit-and-uikit)).
-
 ### 6.8.2 Pointer and touch
 
 **Hover**
@@ -3028,12 +3009,10 @@ Matching another product's feel needs references, not adjectives.
   (exact colours, type sizes, radii), motion (timings and curves from [6.8](#68-interaction)) and
   behaviour (hover, focus, scroll). Differences are either fixed or recorded as a departure with
   its reason.
-- **Screenshot tests.** Slint renders headlessly with its software renderer in CI; SwiftUI views
-  are snapshot-tested. Both compare against approved Akaru captures, so a regression is caught
-  after the first review.
-- **Token parity.** The tokens in [6.4](#64-visual-language) live in one generated module per
-  frontend (`akaru-slint` design-system globals and `AkaruUI` constants) produced from one source
-  file, so Slint and SwiftUI cannot drift.
+- **Screenshot tests.** Slint renders headlessly with its software renderer in CI and is compared
+  with approved Akaru captures, so a regression is caught after the first review.
+- **Tokens.** The tokens in [6.4](#64-visual-language) live in one generated module
+  (`crates/akaru-ui/ui/generated`), produced from one source (`crates/akaru-theme`).
 - **Upstream changes.** When Seanime's interface changes in a way worth following, the reference
   captures are refreshed and the review repeated for the affected pages; Akaru does not track
   Seanime release by release.
@@ -3244,7 +3223,7 @@ boundary. The player builds a bare graph over its controls row and its open menu
 ### 6.13.3 Models and artwork
 
 - **DiffModel.** Every collection on screen is a `DiffModel` bound to a akaru-app view (part 1,
-  section 1.8.5). Home rails, the library grid and the title page's episode list therefore update
+  section 1.8.3). Home rails, the library grid and the title page's episode list therefore update
   row by row. Pages observe the row changes and rebuild their focus rows only when the structure
   changes.
 - **Artwork store.** Server artwork uses `App::artwork` and the profile-scoped akaru-images
