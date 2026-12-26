@@ -1,0 +1,618 @@
+import { Form } from "../form.slint";
+import { Motion } from "motion.slint";
+
+export enum Way { open, across, along }
+
+export global Finger {
+    out property <length> x;
+    out property <length> y;
+    out property <length> start-x;
+    out property <length> start-y;
+    out property <length> left-x;
+    out property <length> left-y;
+    out property <float> speed-x;
+    out property <float> speed-y;
+    out property <duration> began;
+    out property <bool> down;
+    out property <bool> lifted;
+    out property <bool> spent;
+    out property <bool> scrolls;
+    out property <Way> way;
+    out property <bool> sure;
+    out property <int> holder;
+    out property <int> under;
+    out property <int> page;
+    out property <int> presses;
+    out property <int> stops;
+
+    property <int> movers;
+    property <length> across: abs(self.x - self.start-x);
+    property <length> along: abs(self.y - self.start-y);
+    property <length> newer-x;
+    property <length> newer-y;
+    property <length> older-x;
+    property <length> older-y;
+    property <duration> newer-at;
+    property <duration> older-at;
+    property <duration> last-at;
+
+    public function new-mover() -> int {
+        self.movers += 1;
+        return self.movers;
+    }
+
+    public pure function leaves-to-the-page(x: length, y: length) -> bool {
+        return self.holder == 0 && !self.spent && !(self.down && !self.scrolls
+            && (self.way == Way.open ? abs(y - self.start-y) > 7px && abs(x - self.start-x) > abs(y - self.start-y)
+                : self.way == Way.across && !self.sure));
+    }
+
+    public function touch-down(x: length, y: length) {
+        if self.down { self.touch-up(); }
+        self.leave();
+        self.start-x = x;
+        self.start-y = y;
+        self.x = x;
+        self.y = y;
+        self.newer-x = x;
+        self.newer-y = y;
+        self.older-x = x;
+        self.older-y = y;
+        self.began = animation-tick();
+        self.newer-at = self.began;
+        self.older-at = self.began;
+        self.last-at = self.began;
+        self.way = Way.open;
+        self.sure = false;
+        self.scrolls = false;
+        self.down = true;
+        self.presses += 1;
+    }
+
+    public function move-to(x: length, y: length) {
+        if !self.down || self.lifted || (x == self.x && y == self.y) { return; }
+        let now = animation-tick();
+
+        if now - self.newer-at >= 20ms {
+            self.older-x = self.newer-x;
+            self.older-y = self.newer-y;
+            self.older-at = self.newer-at;
+            self.newer-x = self.x;
+            self.newer-y = self.y;
+            self.newer-at = self.last-at;
+        }
+        self.last-at = now;
+        self.x = x;
+        self.y = y;
+        if self.way != Way.open {
+            self.sure = true;
+        } else if max(self.across, self.along) > Form.tap-room {
+            self.way = self.across > self.along ? Way.across : Way.along;
+        }
+    }
+
+    public function follows-the-page() {
+        if !self.down { return; }
+        self.scrolls = true;
+        if self.way == Way.open { self.way = Way.along; }
+    }
+
+    public function follows-a-strip() {
+        if self.down { self.holder = -1; }
+    }
+
+    public function come-over(mover: int) {
+        if self.down && self.under == 0 { self.under = mover; }
+    }
+
+    public function come-onto(page: int) {
+        if self.down && self.page == 0 { self.page = page; }
+    }
+
+    public function take(mover: int) {
+        self.holder = mover;
+    }
+
+    public function spend() {
+        if self.down { self.spent = true; }
+    }
+
+    public function lift() {
+        if self.down { self.lifted = true; }
+    }
+
+    public function touch-up() {
+        let span = max(8, (self.last-at - self.older-at) / 1ms);
+        let rested = animation-tick() - self.last-at > 40ms || self.last-at == self.older-at;
+
+        self.speed-x = rested ? 0 : (self.x - self.older-x) / 1px / span;
+        self.speed-y = rested ? 0 : (self.y - self.older-y) / 1px / span;
+        self.left-x = self.x;
+        self.left-y = self.y;
+        self.down = false;
+        self.lifted = false;
+        self.under = 0;
+        self.page = 0;
+        self.stops += 1;
+    }
+
+    public function leave() {
+        self.spent = false;
+        self.holder = 0;
+    }
+}
+
+export component FingerScope inherits FocusScope {
+    finger := TouchArea {
+        property <bool> gone: Finger.down && (Finger.lifted || !self.has-hover);
+        property <bool> mouse;
+
+        enabled: Form.touch;
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { root.focus(); }
+        }
+        changed mouse-x => {
+            Finger.move-to(self.mouse-x, self.mouse-y);
+            if self.mouse { rest.restart(); }
+        }
+        changed mouse-y => { Finger.move-to(self.mouse-x, self.mouse-y); }
+        changed gone => {
+            if self.gone {
+                Finger.touch-up();
+                if self.mouse || !self.has-hover { Finger.leave(); }
+            }
+        }
+        changed has-hover => {
+            if !self.has-hover {
+                self.mouse = false;
+                if !Finger.down { Finger.leave(); }
+            }
+        }
+
+        rest := Timer {
+            interval: 1s;
+            running: finger.mouse;
+            triggered => { finger.mouse = false; }
+        }
+
+        ScaleRotateGestureHandler {
+            enabled: Form.touch;
+
+            started => { Finger.lift(); }
+
+            @children
+        }
+
+        TouchArea {
+            enabled: Form.touch && !finger.mouse && (!Finger.down || Finger.lifted);
+
+            pointer-event(event) => {
+                if event.touch-finger-id != 0 {
+                    if event.kind == PointerEventKind.down { Finger.touch-down(self.mouse-x, self.mouse-y); }
+                } else if event.kind != PointerEventKind.cancel {
+                    finger.mouse = true;
+                }
+            }
+        }
+    }
+}
+
+export component Glide inherits Rectangle {
+    in property <length> span;
+    in property <length> limit;
+    in property <length> pitch;
+    in property <bool> paged;
+    in property <bool> upright;
+    in-out property <length> place;
+    out property <bool> held;
+    out property <bool> stopped;
+    out property <bool> moving: root.held || root.clock < root.lasts;
+    out property <length> offset: root.held ? root.within-reach(root.anchor + root.finger - root.grip) : root.place + root.left-over;
+    out property <length> left-over: root.clock >= root.lasts ? 0px
+        : root.clock < root.sprung-at ? root.decay-base + root.decay-swing * exp(-root.decay * root.clock)
+        : (root.stretch + root.push * (root.clock - root.sprung-at)) * exp(-root.spring * (root.clock - root.sprung-at));
+    callback turned(int);
+
+    property <length> finger: root.upright ? Finger.y : Finger.x;
+    property <length> left-at: root.upright ? Finger.left-y : Finger.left-x;
+    property <length> near-end: root.paged ? root.pitch : 0px;
+    property <length> far-end: root.paged ? -root.pitch : root.limit;
+    property <length> anchor;
+    property <length> grip;
+
+    property <float> friction: 0.002002;
+    property <float> tail: 0.02;
+    property <float> snap: 0.012;
+    property <float> page-snap: 0.0135;
+    property <float> bounce: 0.01067;
+
+    property <bool> runs;
+    property <float> clock;
+    property <float> lasts;
+    property <float> decay;
+    property <length> decay-base;
+    property <length> decay-swing;
+    property <float> sprung-at;
+    property <float> spring;
+    property <length> stretch;
+    property <length> push;
+
+    width: 0px;
+    height: 0px;
+
+    animate clock { duration: root.runs ? root.lasts * 1ms : 0ms; easing: linear; }
+
+    pure function pressed-in(distance: length) -> length {
+        return distance * 0.55 / (1 + 0.55 * abs(distance) / max(1px, root.span));
+    }
+
+    pure function drawn-out(distance: length) -> length {
+        return distance / 0.55 / max(0.05, 1 - abs(distance) / max(1px, root.span));
+    }
+
+    pure function within-reach(place: length) -> length {
+        return place > root.near-end ? root.near-end + root.pressed-in(place - root.near-end)
+            : place < root.far-end ? root.far-end + root.pressed-in(place - root.far-end) : place;
+    }
+
+    pure function settling(reach: length, spring: float) -> float {
+        let size = ln(max(1.5, abs(reach) / 0.2px));
+
+        return (size + ln(1 + size + ln(1 + size))) / spring;
+    }
+
+    pure function stop-near(place: length) -> length {
+        let stop = root.pitch > 0px ? round(place / root.pitch) * root.pitch : place;
+
+        return clamp(abs(place - root.limit) < abs(place - stop) ? root.limit : stop, root.limit, 0px);
+    }
+
+    pure function next-stop(from: length, speed: float) -> length {
+        return clamp((speed < 0 ? ceil(from / root.pitch - 1.05) : floor(from / root.pitch + 1.05)) * root.pitch, root.limit, 0px);
+    }
+
+    function halt() {
+        root.lasts = 0;
+        root.runs = false;
+        root.clock = 0;
+    }
+
+    function run() {
+        root.runs = false;
+        root.clock = 0;
+        if !Motion.on {
+            root.lasts = 0;
+            return;
+        }
+        root.runs = true;
+        root.clock = root.lasts;
+    }
+
+    function spring-to(target: length, from: length, speed: float, spring: float) {
+        let way = (target - from) / 1px;
+
+        root.place = target;
+        root.spring = way * speed > 0 ? max(spring, min(0.03, speed / way)) : spring;
+        root.sprung-at = 0;
+        root.stretch = from - target;
+        root.push = speed * 1px + root.spring * root.stretch;
+        root.lasts = root.settling(max(abs(root.stretch), abs(root.push) / root.spring), root.spring);
+        root.run();
+    }
+
+    function land-at(target: length, from: length, speed: float) {
+        let way = (target - from) / 1px;
+        let quick = abs(speed);
+
+        root.place = target;
+        root.decay = speed * speed / (abs(way) * (quick + root.tail));
+        root.lasts = ln((quick + root.tail) / root.tail) / root.decay;
+        root.decay-swing = -way * (quick + root.tail) / quick * 1px;
+        root.decay-base = way * root.tail / quick * 1px;
+        root.sprung-at = root.lasts;
+        root.run();
+    }
+
+    function run-against(edge: length, from: length, speed: float) {
+        let spent = clamp((edge - from) / 1px * root.friction / speed, 0, 0.999);
+
+        root.place = edge;
+        root.decay = root.friction;
+        root.decay-swing = -speed / root.friction * 1px;
+        root.decay-base = from - edge - root.decay-swing;
+        root.sprung-at = -ln(1 - spent) / root.friction;
+        root.spring = root.bounce;
+        root.stretch = 0px;
+        root.push = speed * (1 - spent) * 1px;
+        root.lasts = root.sprung-at + root.settling(root.push / root.spring, root.spring);
+        root.run();
+    }
+
+    function turn(from: length, speed: float) {
+        let pulled = root.left-at - root.grip;
+        let ahead = from + speed * 150px;
+        let step = (speed < -0.25 && pulled < 0px) || (ahead < -root.pitch / 2 && speed < 0.1) ? 1
+            : (speed > 0.25 && pulled > 0px) || (ahead > root.pitch / 2 && speed > -0.1) ? -1 : 0;
+
+        if step != 0 { root.turned(step); }
+        root.spring-to(0px, clamp(from + step * root.pitch, -1.1 * root.pitch, 1.1 * root.pitch), speed, root.page-snap);
+    }
+
+    function let-go(speed: float) {
+        let from = root.held ? root.within-reach(root.anchor + root.left-at - root.grip) : root.offset;
+        let coast = Motion.on ? from + speed / root.friction * 1px : from;
+
+        root.held = false;
+        root.stopped = false;
+        if root.paged { root.turn(from, speed); }
+        else if from > 0px { root.spring-to(0px, from, max(0, speed) * 0.55, root.bounce); }
+        else if from < root.limit { root.spring-to(root.limit, from, min(0, speed) * 0.55, root.bounce); }
+        else if abs(speed) > 0.05 && (coast > 0px || coast < root.limit) {
+            root.run-against(speed > 0 ? 0px : root.limit, from, speed);
+        } else {
+            let near = root.stop-near(coast);
+            let goal = abs(speed) > 0.25 && root.pitch > 0px && (near - from) / 1px * speed <= 0 ? root.next-stop(from, speed) : near;
+
+            if abs(speed) > 0.05 && (goal - from) / 1px * speed > 0 && abs(goal - from) <= 1.2 * abs(coast - from) {
+                root.land-at(goal, from, speed);
+            } else {
+                root.spring-to(goal, from, speed, root.snap);
+            }
+        }
+    }
+
+    public function take() {
+        let from = root.offset;
+
+        root.anchor = from > root.near-end ? root.near-end + root.drawn-out(from - root.near-end)
+            : from < root.far-end ? root.far-end + root.drawn-out(from - root.far-end) : from;
+        root.grip = root.upright
+            ? Finger.start-y + (Finger.y > Finger.start-y ? Form.tap-room : -Form.tap-room)
+            : Finger.start-x + (Finger.x > Finger.start-x ? Form.tap-room : -Form.tap-room);
+        root.held = true;
+        root.stopped = false;
+    }
+
+    public function stop() {
+        root.place = root.offset;
+        root.halt();
+        root.stopped = true;
+    }
+
+    public function glide-to(target: length) {
+        if root.held { return; }
+        root.stopped = false;
+        root.spring-to(root.paged ? target : clamp(target, root.limit, 0px), root.offset, 0, root.snap);
+    }
+
+    public function put(target: length) {
+        if root.held { return; }
+        root.place = root.paged ? target : clamp(target, root.limit, 0px);
+        root.halt();
+    }
+
+    property <int> stops: Finger.stops;
+    changed stops => {
+        if root.held { root.let-go(root.upright ? Finger.speed-y : Finger.speed-x); }
+        else if root.stopped { root.let-go(0); }
+    }
+}
+
+export component FingerRail inherits SwipeGestureHandler {
+    in property <bool> ready;
+    in property <length> limit <=> glide.limit;
+    in property <length> pitch <=> glide.pitch;
+    in property <bool> paged <=> glide.paged;
+    in property <length> span <=> glide.span;
+    in-out property <length> place <=> glide.place;
+    out property <length> offset <=> glide.offset;
+    out property <bool> held <=> glide.held;
+    out property <bool> moving <=> glide.moving;
+    callback taken();
+    callback turned <=> glide.turned;
+
+    property <int> mover;
+    property <bool> noted;
+    property <int> presses: Finger.presses;
+    property <bool> asked: Finger.way == Way.across && Finger.holder == 0 && !Finger.spent
+        && root.mover != 0 && Finger.under == root.mover;
+    property <bool> under-way: root.moving && abs(glide.left-over) > (root.paged ? root.pitch * 0.12 : 3px);
+
+    enabled: Form.touch;
+    handle-swipe-left: root.held;
+    handle-swipe-right: root.held;
+
+    init => { root.mover = Finger.new-mover(); }
+    swiped => {
+        root.noted = false;
+        Finger.lift();
+    }
+
+    function began-here() -> bool {
+        let left = root.absolute-position.x;
+        let top = root.absolute-position.y;
+
+        return Finger.start-x >= left && Finger.start-x < left + root.width
+            && Finger.start-y >= top && Finger.start-y < top + root.height;
+    }
+
+    function feel() {
+        if over.has-hover && root.began-here() { Finger.come-over(root.mover); }
+    }
+
+    changed asked => {
+        if root.asked && root.ready {
+            Finger.take(root.mover);
+            glide.take();
+            root.taken();
+        }
+    }
+    changed presses => {
+        root.feel();
+        if !root.paged && Finger.down && root.moving && root.began-here() {
+            if root.under-way { glide.stop(); } else { glide.put(root.place); }
+        }
+    }
+
+    public function glide-to(target: length) { glide.glide-to(target); }
+    public function put(target: length) { glide.put(target); }
+
+    public function mouse(event: PointerEvent, x: length, y: length) {
+        if event.kind == PointerEventKind.down {
+            if event.button == PointerEventButton.left && !Finger.down {
+                root.noted = true;
+                Finger.touch-down(x, y);
+            }
+        } else if root.noted && (event.kind == PointerEventKind.up || (event.kind == PointerEventKind.cancel && !root.held)) {
+            root.noted = false;
+            Finger.lift();
+        }
+    }
+
+    glide := Glide { }
+
+    over := TouchArea {
+        enabled: Form.touch && root.ready;
+
+        changed has-hover => { root.feel(); }
+
+        @children
+
+        TouchArea { enabled: Form.touch && (root.held || glide.stopped || root.under-way); }
+    }
+}
+
+export component FingerSurface inherits Rectangle {
+    in property <bool> interactive: true;
+    in property <bool> mouse-drag-pan-enabled;
+    in-out property <length> content-width <=> surface.content-width;
+    in-out property <length> content-height <=> surface.content-height;
+    in-out property <length> content-x <=> surface.content-x;
+    in-out property <length> content-y <=> surface.content-y;
+    out property <length> furthest: root.height > 0px ? min(0px, root.height - root.content-height) : 0px;
+    out property <bool> touched: finger.has-hover;
+    callback flicked();
+
+    property <int> passed;
+    property <int> loosened;
+    property <length> last-y;
+    property <duration> last-at;
+    property <float> pace;
+    property <bool> caught: Form.touch && Finger.down && root.loosened != Finger.presses
+        && root.pace > 0.08 && Finger.began - root.last-at < 40ms;
+
+    changed content-y => {
+        if Form.touch {
+            let now = animation-tick();
+
+            root.pace = abs(root.content-y - root.last-y) / 1px / max(1, (now - root.last-at) / 1ms);
+            root.last-y = root.content-y;
+            root.last-at = now;
+        }
+    }
+
+    finger := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        enabled: Form.touch && root.passed != Finger.presses;
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { root.passed = Finger.presses; }
+        }
+
+        surface := Flickable {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            interactive: root.interactive && (!Form.touch || Finger.leaves-to-the-page(
+                finger.absolute-position.x + finger.mouse-x, finger.absolute-position.y + finger.mouse-y));
+            mouse-drag-pan-enabled: root.mouse-drag-pan-enabled;
+
+            flicked => {
+                Finger.follows-the-page();
+                root.flicked();
+            }
+
+            @children
+
+            TouchArea {
+                x: -surface.content-x;
+                y: -surface.content-y;
+                width: surface.width;
+                height: surface.height;
+                enabled: root.caught;
+
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.move && max(abs(self.absolute-position.x + self.mouse-x - Finger.start-x),
+                        abs(self.absolute-position.y + self.mouse-y - Finger.start-y)) > Form.tap-room {
+                        root.loosened = Finger.presses;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FingerPage inherits FingerSurface {
+    property <int> mover;
+    property <int> presses: Finger.presses;
+    property <bool> under-the-finger: root.touched;
+    property <bool> rested: Finger.way == Way.along && !Finger.scrolls && Finger.holder == 0 && !Finger.spent
+        && root.mover != 0 && Finger.page == root.mover && root.content-width <= root.width + 1px;
+
+    init => { root.mover = Finger.new-mover(); }
+
+    function feel() {
+        let left = root.absolute-position.x;
+        let top = root.absolute-position.y;
+
+        if root.touched && Finger.start-x >= left && Finger.start-x < left + root.width
+            && Finger.start-y >= top && Finger.start-y < top + root.height {
+            Finger.come-onto(root.mover);
+        }
+    }
+
+    changed under-the-finger => { root.feel(); }
+    changed presses => {
+        root.settle();
+        root.feel();
+    }
+    changed rested => {
+        if root.rested && root.interactive && root.furthest < 0px && animation-tick() - Finger.began > 480ms {
+            Finger.take(root.mover);
+            late.put(root.content-y);
+            late.take();
+            root.flicked();
+        }
+    }
+
+    public function settle() {
+        if late.moving { late.put(root.content-y); }
+    }
+
+    late := Glide {
+        upright: true;
+        span: root.height;
+        limit: root.furthest;
+
+        changed offset => { if self.moving || self.place == self.offset { root.content-y = self.offset; } }
+    }
+
+    SwipeGestureHandler {
+        x: 0px;
+        y: 0px;
+        width: max(root.width, root.content-width);
+        height: max(root.height, root.content-height);
+        enabled: Form.touch && (root.furthest < 0px || root.content-y != 0px);
+        handle-swipe-up: late.held;
+        handle-swipe-down: late.held;
+
+        swiped => { Finger.lift(); }
+
+        @children
+    }
+}

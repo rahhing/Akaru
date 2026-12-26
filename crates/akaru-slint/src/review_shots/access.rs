@@ -27,7 +27,7 @@ use slint::{
 use super::{Shots, pages, settle, window};
 use crate::{
     AppWindow, FocusState, HomeData, Ids, Motion, MusicData, NavState, PageKind, ScheduleData,
-    SpotlightData, StreamingData, WatchOrderData,
+    SpotlightData, StreamingData, WatchOrderData, roam::stops_presses,
 };
 
 const SIZE: PhysicalSize = PhysicalSize {
@@ -188,11 +188,6 @@ fn takes_clicks(item: &ItemRc) -> bool {
     })
 }
 
-fn stops_clicks(item: &ItemRc) -> bool {
-    item.downcast::<TouchArea>()
-        .is_some_and(|touch| touch.as_pin_ref().enabled())
-}
-
 fn samples(rect: LogicalRect) -> [LogicalPoint; 5] {
     let (x, y) = (rect.size.width, rect.size.height);
 
@@ -212,7 +207,7 @@ fn samples(rect: LogicalRect) -> [LogicalPoint; 5] {
 pub(super) fn clickables(items: &[ItemRc]) -> Vec<Clickable> {
     let screens: Vec<_> = items
         .iter()
-        .filter(|item| stops_clicks(item))
+        .filter(|item| stops_presses(item))
         .map(|item| (item, shown(item)))
         .collect();
 
