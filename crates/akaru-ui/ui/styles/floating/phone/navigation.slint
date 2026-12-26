@@ -127,7 +127,7 @@ export component StyleNavigation inherits NavigationFrame {
     property <length> head: root.on-home ? 0px : Form.roomy || root.untitled ? 58px : Form.sideways ? 0px : -9px;
     property <length> head-top: Form.safe.top + (Form.sideways ? 4px : 10px);
     property <bool> acting: Deed.offered && Deed.label != "";
-    property <bool> on-home: Feed.page == PageKind.home || Feed.page == PageKind.manga || Feed.novel;
+    property <bool> on-home: Feed.page == PageKind.home || (Feed.reading && (Form.back-shown || Feed.rails.length > 0));
     property <bool> headed: !Form.back-shown && Feed.page != PageKind.search && PagePlace.at-top;
     property <float> head-presence: root.headed ? 1 : 0;
     property <[NavItem]> tabs: [Navigation.home, Navigation.discover, Navigation.schedule, Navigation.libraries];
