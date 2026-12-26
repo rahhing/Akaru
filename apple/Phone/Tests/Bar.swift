@@ -82,6 +82,10 @@ extension FingerTest {
     if let tab = tab(place) { return at(tab.middle).tap() }
 
     showPlaces(file: file, line: line)
+    if shown(place).isEmpty {
+      drag(from: at(0.5, 0.8), down: -screen.height * 0.4)
+      rest(0.6)
+    }
 
     guard let chosen = find(place, file: file, line: line, { $0.kind == .button }) else {
       return

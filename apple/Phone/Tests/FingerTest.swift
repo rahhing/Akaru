@@ -254,6 +254,7 @@ class FingerTest: XCTestCase {
     until("the field \(name)", file: file, line: line) {
       let before = place
 
+      rest(0.3)
       place = field(name).map(spot(of:))
       return place != nil && place == before
     }

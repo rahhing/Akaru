@@ -80,8 +80,8 @@ final class WindowTests: FingerTest {
     if !isLaid {
       showPlaces()
       look(at: "\(shape) places")
-      if let close = title() { at(close.middle).tap() }
-      until("the end of the places") { isAt("Home") }
+      at(CGPoint(x: screen.midX, y: 24)).tap()
+      until("the end of the places") { shown("Akaru Link").isEmpty && isAt("Home") }
     }
     for (place, words) in [
       ("Libraries", "On this device"),
