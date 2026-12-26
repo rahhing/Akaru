@@ -50,7 +50,7 @@ export component PageHeading inherits Rectangle {
     words := VerticalLayout {
         x: 0px;
         y: 0px;
-        width: Form.slim ? root.width : max(0px, root.width - root.beside);
+        width: Form.slim ? root.width : max(0px, root.heading-room - root.beside);
         height: Form.slim ? self.preferred-height : root.height - root.foot;
         spacing: root.named ? 4px : 0px;
         alignment: root.named ? stretch : center;
@@ -78,9 +78,9 @@ export component PageHeading inherits Rectangle {
     }
 
     tools := SideStrip {
-        x: Form.slim ? 0px : root.width - self.width;
+        x: Form.slim ? 0px : root.heading-room - self.width;
         y: Form.slim ? root.filled - self.height : PageLayout.tools-drop;
-        width: Form.slim ? root.width : min(self.preferred-width, root.width);
+        width: Form.slim ? root.width : min(self.preferred-width, root.heading-room);
         spacing: root.spacing;
 
         @children

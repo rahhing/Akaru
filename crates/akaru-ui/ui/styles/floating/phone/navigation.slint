@@ -125,7 +125,8 @@ export component StyleNavigation inherits NavigationFrame {
     property <length> row-width: min(root.width - 2 * max(16px, Form.safe.left, Form.safe.right), Form.sideways ? 520px : 440px);
     property <bool> untitled: Feed.page == PageKind.discover || Feed.reading;
     property <length> head: root.on-home ? 0px : Form.roomy || root.untitled ? 58px : Form.sideways ? 0px : -9px;
-    property <length> head-top: Form.safe.top + (Form.sideways ? 4px : 10px);
+    property <length> title-top: Feed.page == PageKind.settings ? 6px : PageLayout.heading-top + (PageLayout.heading-height - Form.target) / 2;
+    property <length> head-top: Form.safe.top + (!Form.sideways ? 10px : root.beside-titles > 0px ? root.title-top : 4px);
     property <bool> acting: Deed.offered && Deed.label != "";
     property <bool> on-home: Feed.page == PageKind.home || (Feed.reading && (Form.back-shown || Feed.rails.length > 0));
     property <bool> headed: !Form.back-shown && Feed.page != PageKind.search && PagePlace.at-top;

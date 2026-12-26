@@ -100,9 +100,11 @@ export component LibrariesPage inherits Rectangle {
 
                     HorizontalLayout {
                         height: PageLayout.heading-height;
+                        padding-right: Form.slim || root.has-spotlight ? 0px : ShellLayout.beside-titles;
                         spacing: 12px;
 
                         PageTitle {
+                            padding-right: Form.slim ? ShellLayout.beside-titles : 0px;
                             text: root.heading;
                             horizontal-stretch: 1;
                             count: root.tiles.length == 0 ? "" : root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
