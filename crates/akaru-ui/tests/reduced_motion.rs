@@ -4,8 +4,13 @@ use std::{
 };
 
 const TIMES: [&str; 2] = ["duration", "delay"];
-const SET_FROM_MOTION_BY_ITS_FUNCTIONS: [(&str, &str); 1] =
-    [("components/carousel.slint", "root.travel-time")];
+const SET_FROM_MOTION_BY_ITS_FUNCTIONS: [(&str, &str); 2] = [
+    ("components/carousel.slint", "root.travel-time"),
+    (
+        "components/finger.slint",
+        "root.runs ? root.lasts * 1ms : 0ms",
+    ),
+];
 
 fn slint_files(folder: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(folder).unwrap() {
