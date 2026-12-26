@@ -14,7 +14,6 @@ members = [
     "crates/akaru-export",
     "crates/akaru-ext-runtime",
     "crates/akaru-ext-seanime",
-    "crates/akaru-ffi",
     "crates/akaru-focus",
     "crates/akaru-framing",
     "crates/akaru-html",
