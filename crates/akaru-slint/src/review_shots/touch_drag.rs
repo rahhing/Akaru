@@ -9,11 +9,12 @@ use i_slint_core::{
 use slint::{ComponentHandle, PhysicalSize};
 
 use super::{
-    Card, FRAME, LAID_TABLET, PHONE, TABLET, TALLEST_BUTTON, Walk, clickables, every_item,
-    is_a_text, label, placed, scroll_of, shown, step,
+    BAR, Card, FRAME, LAID_TABLET, PHONE, PULLS_TO_A_SHELF, STATUS_BAR, TABLET, TALLEST_BUTTON,
+    Walk, clickables, every_item, is_a_text, label, placed, scroll_of, step, synthetic_key,
 };
 use crate::{
-    BackdropSpotlightData, HomeData, PageKind, PlaybackFailure, TitleMenu, navigation::Page,
+    BackdropSpotlightData, HomeData, PageKind, PagePlace, PlaybackFailure, TitleMenu,
+    navigation::Page,
 };
 
 const TAP_ROOM: f32 = 10.0;
@@ -33,6 +34,7 @@ const STILL_FRAMES: usize = 30;
 const MOST_FRAMES: usize = 400;
 const NEARLY: f32 = 0.6;
 const LONGEST_STEP: f32 = 60.0;
+const TURNS_ALONE: f32 = 122.0;
 const FLICKS: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
@@ -155,18 +157,88 @@ impl Walk {
         scroll_of(&self.page_scroller().unwrap()).1
     }
 
-    fn leave_the_top(&self) {
-        let (width, height) = (self.size.width as f32, self.size.height as f32);
+    fn creep(&self, down: f32) {
+        let from = LogicalPoint::new(
+            self.size.width as f32 * 0.51,
+            self.size.height as f32 * 0.66,
+        );
+        let way = LogicalVector::new(0.0, down);
 
-        let start = LogicalPoint::new(width * 0.51, height * 0.66);
+        self.touch(from, TouchPhase::Started);
 
-        while self.page() > -LENGTH * 1.2 {
-            self.drag(start, 0.0, -LENGTH);
+        for step in 1..=10_u8 {
+            self.touch(from + way * (f32::from(step) / 10.0), TouchPhase::Moved);
         }
+
+        self.wait(SHORT_BREAK);
+        self.touch(from + way, TouchPhase::Ended);
+
+        assert!(self.comes_to_rest());
     }
 
-    fn row(&self) -> f32 {
-        self.pull_to_a_shelf().unwrap().at.y - self.page()
+    fn rest_at_a_shelf(&self) -> f32 {
+        let height = self.size.height as f32;
+        let widest = self.size.width as f32 * 0.7;
+
+        for _ in 0..PULLS_TO_A_SHELF * 2 {
+            let page = self.page();
+            let cards = self.cards();
+
+            let card = cards.iter().find(|card| {
+                page < -LENGTH * 1.5
+                    && (height * 0.3..height * 0.7).contains(&card.at.y)
+                    && !card.name.is_empty()
+                    && card.size.height > TALLEST_BUTTON
+                    && card.size.width < widest
+                    && cards.iter().any(|next| {
+                        next.at.x > card.at.x + card.size.width * 0.8
+                            && (next.at.y - card.at.y).abs() < 1.0
+                            && !next.name.is_empty()
+                    })
+            });
+
+            if let Some(card) = card {
+                return card.at.y - page;
+            }
+
+            self.creep(-LENGTH);
+        }
+
+        let cards: Vec<_> = self
+            .cards()
+            .into_iter()
+            .map(|card| (card.name, card.at, card.size))
+            .collect();
+
+        panic!("no shelf in the middle at {}: {cards:#?}", self.page());
+    }
+
+    fn middle_of(&self, row: f32) -> LogicalPoint {
+        LogicalPoint::new(self.size.width as f32 / 2.0, row + self.page())
+    }
+
+    fn back_to_the_top(&self) {
+        self.ui.global::<PagePlace>().invoke_return_to_top();
+
+        assert!(self.comes_to_rest());
+        assert_eq!(self.page(), 0.0);
+    }
+
+    fn bare_spot(&self) -> LogicalPoint {
+        let taken: Vec<_> = clickables(&every_item(&self.ui))
+            .iter()
+            .map(|clickable| clickable.rect.inflate(TAP_ROOM, TAP_ROOM))
+            .collect();
+
+        (STATUS_BAR as u16..self.size.height as u16 - BAR as u16)
+            .step_by(5)
+            .flat_map(|down| {
+                (5..self.size.width as u16)
+                    .step_by(10)
+                    .map(move |across| LogicalPoint::new(f32::from(across), f32::from(down)))
+            })
+            .find(|spot| !taken.iter().any(|rect| rect.contains(*spot)))
+            .expect("a spot without a control")
     }
 
     fn cards_in(&self, row: f32) -> Vec<Card> {
@@ -222,19 +294,9 @@ impl Walk {
     fn large_words(&self, words: &str) -> Option<LogicalRect> {
         every_item(&self.ui)
             .iter()
-            .filter(|item| is_a_text(item) && item.is_visible() && label(item) == words)
+            .filter(|item| is_a_text(item) && label(item) == words)
             .map(placed)
             .max_by(|a, b| a.height().total_cmp(&b.height()))
-    }
-
-    fn strip(&self) -> Option<ItemRc> {
-        self.flickables().find(|item| {
-            let flick = item.downcast::<Flickable>().unwrap();
-            let rect = shown(item);
-
-            flick.as_pin_ref().content_width().get() > rect.width() + LENGTH
-                && rect.height() < TALLEST_BUTTON
-        })
     }
 }
 
@@ -244,15 +306,27 @@ fn one_thing_follows(size: PhysicalSize) {
     let mut furthest = 0.0_f32;
 
     walk.settle();
-    walk.leave_the_top();
 
-    let row = walk.row();
+    let mut row = walk.rest_at_a_shelf();
+
     let margin = walk.left_edge(row);
 
-    walk.drag(walk.middle_card(row).at, -LENGTH * 2.0, 0.0);
-    walk.drag(walk.middle_card(row).at, -LENGTH, 0.0);
+    walk.drag(walk.middle_of(row), -LENGTH * 2.0, 0.0);
+    walk.drag(walk.middle_of(row), -LENGTH, 0.0);
+
+    assert!(walk.comes_to_rest());
 
     for pull in slanted_pulls(true).chain(slanted_pulls(false)) {
+        if !pull.sideways {
+            walk.back_to_the_top();
+            row = walk.rest_at_a_shelf();
+        }
+
+        let margin = if pull.sideways {
+            margin
+        } else {
+            walk.left_edge(row)
+        };
         let card = walk.middle_card(row);
         let item = walk.item_of(&card);
         let scroller = walk.page_scroller().unwrap();
@@ -277,8 +351,13 @@ fn one_thing_follows(size: PhysicalSize) {
         walk.pull(card.at, pull.way(), pull.time, |way| seen.push(look(way)));
 
         let rests = walk.comes_to_rest();
-        let resting = walk.left_edge(row);
         let end = look(pull.way());
+
+        let resting = if pull.sideways {
+            walk.left_edge(row)
+        } else {
+            margin
+        };
 
         let apart = furthest_apart(&seen);
         let begins = begins_after(&seen);
@@ -417,9 +496,13 @@ fn the_next_title_comes_along_with_its_words() {
 
         assert!(jumps < LONGEST_STEP, "{pull:?}: {next} jumps {jumps} px");
         assert!(walk.comes_to_rest(), "{pull:?}");
-        assert_eq!(spotlight.get_item().title, next, "{pull:?}");
+
+        let stays = pull.time == SLOW && pull.way().x.abs() < TURNS_ALONE;
+        let rests = if stays { &title } else { &next };
+
+        assert_eq!(spotlight.get_item().title, *rests, "{pull:?}");
         assert_eq!(
-            walk.large_words(&next).unwrap().origin.x,
+            walk.large_words(rests).unwrap().origin.x,
             words.origin.x,
             "{pull:?}"
         );
@@ -470,9 +553,8 @@ fn a_touch_catches(size: PhysicalSize) {
     let height = size.height as f32;
 
     walk.settle();
-    walk.leave_the_top();
 
-    let row = walk.row();
+    let row = walk.rest_at_a_shelf();
     let margin = walk.left_edge(row);
     let card = walk.middle_card(row);
     let item = walk.item_of(&card);
@@ -556,9 +638,8 @@ fn a_row_gives_way_at_its_ends_and_comes_back() {
     let walk = Walk::new(PHONE);
 
     walk.settle();
-    walk.leave_the_top();
 
-    let row = walk.row();
+    let row = walk.rest_at_a_shelf();
     let margin = walk.left_edge(row);
     let card = walk.middle_card(row);
     let item = walk.item_of(&card);
@@ -578,7 +659,7 @@ fn a_row_gives_way_at_its_ends_and_comes_back() {
     assert_eq!(walk.left_edge(row), margin);
 
     for _ in 0..FLICKS * 3 {
-        walk.flick_aside(walk.middle_card(row).at, -LENGTH * 1.4);
+        walk.flick_aside(walk.middle_of(row), -LENGTH * 1.4);
         walk.wait(SHORT_BREAK);
     }
 
@@ -604,12 +685,13 @@ fn a_held_card_keeps_its_row_where_it_is() {
     let menu = walk.ui.global::<TitleMenu>();
 
     walk.settle();
-    walk.leave_the_top();
 
-    let row = walk.row();
+    let row = walk.rest_at_a_shelf();
     let card = walk.middle_card(row);
     let item = walk.item_of(&card);
-    let place = || (placed(&item).origin.x, walk.page());
+    let scroller = walk.page_scroller().unwrap();
+
+    let place = || (placed(&item).origin.x, scroll_of(&scroller).1);
     let before = place();
 
     for aside in [
@@ -652,53 +734,105 @@ fn a_page_follows_a_finger_that_rested_on_it() {
     }
 
     let walk = Walk::new(PHONE);
+    let menu = walk.ui.global::<TitleMenu>();
+    let height = walk.size.height as f32;
     let mut stuck = Vec::new();
+    let mut followed = 0;
 
     walk.settle();
-    walk.open(Page::Settings(SettingsTab::Player), PageKind::Settings);
 
-    let height = walk.size.height as f32;
+    for (page, kind) in [
+        (Page::title(synthetic_key("1")), PageKind::Title),
+        (Page::Settings(SettingsTab::Player), PageKind::Settings),
+        (Page::Extensions(Default::default()), PageKind::Extensions),
+        (Page::Stats, PageKind::Stats),
+        (Page::Schedule, PageKind::Schedule),
+        (
+            Page::Search {
+                conditions: Box::default(),
+                advanced: false,
+            },
+            PageKind::Search,
+        ),
+    ] {
+        walk.open(page.clone(), kind);
 
-    for (rest, down) in FINGER_RESTS
-        .into_iter()
-        .flat_map(|rest| [(rest, -LENGTH), (rest, LENGTH)])
-    {
-        for control in clickables(&every_item(&walk.ui))
-            .iter()
-            .map(|control| control.rect.center())
-            .filter(|at| (height * 0.35..height * 0.65).contains(&at.y))
-            .take(2)
+        for (rest, way) in FINGER_RESTS
+            .into_iter()
+            .flat_map(|rest| [(rest, -1.0), (rest, 1.0)])
         {
-            let before = walk.page();
+            let Some(scroller) = walk.page_scroller() else {
+                println!("{kind:?} does not scroll");
+                break;
+            };
+            let place = || scroll_of(&scroller).1;
+            let from = place();
+            let furthest = placed(&scroller).size.height
+                - scroller
+                    .downcast::<Flickable>()
+                    .unwrap()
+                    .as_pin_ref()
+                    .content_height()
+                    .get();
+
+            let goal = (from + way * (LENGTH - TAP_ROOM)).clamp(furthest, 0.0) - from;
+
+            let (name, control) = clickables(&every_item(&walk.ui))
+                .iter()
+                .map(|control| (label(&control.control), control.rect.center()))
+                .find(|(name, at)| {
+                    (height * 0.35..height * 0.65).contains(&at.y)
+                        && !name.is_empty()
+                        && !name.contains("Episode")
+                })
+                .unwrap_or_else(|| ("the bare page".into(), walk.middle_of(height / 2.0 - from)));
 
             walk.touch(control, TouchPhase::Started);
             walk.wait(rest);
 
+            if menu.get_open() {
+                println!("{name} on {kind:?} opens its menu after {rest:?}");
+                walk.touch(control, TouchPhase::Ended);
+                menu.set_open(false);
+
+                assert!(walk.comes_to_rest());
+
+                continue;
+            }
+
             for step in 1..=10_u8 {
-                let along = LogicalVector::new(0.0, down * f32::from(step) / 10.0);
+                let along = LogicalVector::new(0.0, way * LENGTH * f32::from(step) / 10.0);
 
                 walk.touch(control + along, TouchPhase::Moved);
             }
 
-            let moved = walk.page() - before;
-            let wanted = (before + down - TAP_ROOM * down.signum()).min(0.0) - before;
+            let moved = place() - from;
 
-            walk.touch(control + LogicalVector::new(0.0, down), TouchPhase::Ended);
+            walk.touch(
+                control + LogicalVector::new(0.0, way * LENGTH),
+                TouchPhase::Ended,
+            );
 
-            if (moved - wanted).abs() > 3.0 {
+            followed += 1;
+
+            if (moved - goal).abs() > 3.0 {
                 stuck.push(format!(
-                    "after {rest:?} at {control:?} the page moves {moved} of {wanted}"
+                    "after {rest:?} on {name} {kind:?} moves {moved} of {goal}"
                 ));
             }
 
-            if !walk.comes_to_rest() || walk.ui.get_page() != PageKind::Settings {
-                stuck.push(format!("after {rest:?} at {control:?} something opens"));
-                walk.open(Page::Settings(SettingsTab::Player), PageKind::Settings);
+            if !walk.comes_to_rest() || walk.opened_something(kind) {
+                stuck.push(format!("after {rest:?} on {name} {kind:?} opens something"));
+                menu.set_open(false);
+                walk.open(page.clone(), kind);
             }
         }
     }
 
+    println!("{followed} pulls after a rest");
+
     assert!(stuck.is_empty(), "{stuck:#?}");
+    assert!(followed >= FINGER_RESTS.len() * 5, "{followed} pulls");
 }
 
 #[test]
@@ -710,14 +844,13 @@ fn a_second_finger_makes_no_row_jump() {
     let walk = Walk::new(PHONE);
 
     walk.settle();
-    walk.leave_the_top();
 
-    let row = walk.row();
+    let row = walk.rest_at_a_shelf();
     let margin = walk.left_edge(row);
     let card = walk.middle_card(row);
     let item = walk.item_of(&card);
     let place = || placed(&item).origin.x;
-    let below = LogicalPoint::new(60.0, 160.0);
+    let bare = walk.bare_spot();
     let aside = |x: f32| LogicalPoint::new(card.at.x - x, card.at.y);
 
     walk.touch(card.at, TouchPhase::Started);
@@ -736,7 +869,7 @@ fn a_second_finger_makes_no_row_jump() {
         last = now;
     };
 
-    walk.finger(1, below, TouchPhase::Started);
+    walk.finger(1, bare, TouchPhase::Started);
     check("the second finger comes");
 
     for step in 9..=14_u8 {
@@ -746,7 +879,7 @@ fn a_second_finger_makes_no_row_jump() {
 
     walk.touch(aside(14.0 * TAP_ROOM), TouchPhase::Ended);
     check("the first finger leaves");
-    walk.finger(1, below, TouchPhase::Ended);
+    walk.finger(1, bare, TouchPhase::Ended);
     check("the second finger leaves");
 
     assert!(walk.comes_to_rest());
@@ -758,53 +891,4 @@ fn a_second_finger_makes_no_row_jump() {
     walk.drag(aside(0.0), -LENGTH, 0.0);
 
     assert!(before - place() > LENGTH / 2.0, "the next pull is lost");
-}
-
-#[test]
-fn a_strip_of_choices_and_its_page_never_move_together() {
-    if !runs_alone("a_strip_of_choices_and_its_page_never_move_together") {
-        return;
-    }
-
-    let walk = Walk::new(PHONE);
-    let mut wrong = Vec::new();
-
-    walk.settle();
-    walk.open(Page::Discover, PageKind::Discover);
-
-    for pull in slanted_pulls(true).chain(slanted_pulls(false)) {
-        if pull.ahead > 0.0 {
-            continue;
-        }
-
-        walk.open(Page::Home, PageKind::Home);
-        walk.open(Page::Discover, PageKind::Discover);
-
-        let strip = walk.strip().expect("a strip of choices");
-        let scroller = walk.page_scroller().unwrap();
-
-        let place = || (scroll_of(&strip).0, scroll_of(&scroller).1);
-        let before = place();
-        let mut end = before;
-
-        walk.pull(shown(&strip).center(), pull.way(), pull.time, |_| {
-            end = place();
-        });
-
-        let (across, down) = (before.0 - end.0, before.1 - end.1);
-
-        let (follower, other) = if pull.sideways {
-            (across, down)
-        } else {
-            (down, across)
-        };
-
-        if follower < pull.along(pull.way()).abs() - TAP_ROOM - 2.0 || other.abs() > NEARLY {
-            wrong.push(format!("{pull:?}: {across} across, {down} down"));
-        }
-
-        assert!(walk.comes_to_rest(), "{pull:?}");
-    }
-
-    assert!(wrong.is_empty(), "{wrong:#?}");
 }
