@@ -96,7 +96,7 @@ export component Chip inherits Rectangle {
     accessible-checked: root.chosen;
     accessible-action-default => { root.clicked(); }
 
-    KeptCard {
+    KeptDrawing {
         height: 36px;
         border-radius: self.height / 2;
         background: root.chosen ? Overlay.light : Overlay.light.with-alpha(0.12);
@@ -111,6 +111,7 @@ export component Chip inherits Rectangle {
                 color: root.chosen ? Overlay.dark : Overlay.light;
                 font-size: 14.5px;
                 font-weight: Tokens.weight-semibold;
+                overflow: elide;
                 vertical-alignment: center;
             }
 
