@@ -198,7 +198,7 @@ mod watching {
     use slint::{ModelRc, VecModel};
 
     use super::{super::player::film, *};
-    use crate::{MenuRow, PlayerStyle, PlayerTouch, VideoData, VideoMenuKind};
+    use crate::{MenuRow, PlayerStyle, PlayerTouch, TrackRow, VideoData, VideoMenuKind};
 
     const STYLES: [(PlayerStyle, &str); 3] = [
         (PlayerStyle::Islands, "islands"),
@@ -513,6 +513,75 @@ mod watching {
         phone.tap(unlock);
 
         assert!(!touch.get_locked());
+    }
+
+    fn longest_light_run(phone: &Phone, row: usize) -> (usize, usize) {
+        let is_light = |column| {
+            let pixel = phone.pixel((column, row));
+
+            pixel.r.min(pixel.g).min(pixel.b) > 240
+        };
+        let mut longest = (0, 0);
+        let mut first = 0;
+
+        for column in 0..=phone.size.width as usize {
+            if column < phone.size.width as usize && is_light(column) {
+                continue;
+            }
+            if column - first > longest.1 - longest.0 {
+                longest = (first, column);
+            }
+
+            first = column + 1;
+        }
+        longest
+    }
+
+    #[test]
+    fn a_long_name_ends_inside_its_chip() {
+        const PADDING: usize = 14;
+
+        let phone = playing(UPRIGHT);
+        let video = phone.ui.global::<VideoData>();
+        let names = [
+            "Off",
+            "English with every sign, song and remark of the crew",
+        ];
+
+        let tracks: Vec<_> = (0..)
+            .zip(names)
+            .map(|(id, name)| TrackRow {
+                id,
+                name: name.into(),
+                chosen: id == 1,
+                ..Default::default()
+            })
+            .collect();
+
+        video.set_episodes(ModelRc::default());
+        video.set_subtitle_tracks(ModelRc::new(VecModel::from(tracks)));
+        phone.take("player-upright-long-name");
+
+        let height = phone.size.height as usize;
+        let below = PICTURE_MIDDLE as usize * 2;
+        let bare: Vec<_> = (below..height)
+            .map(|row| (row, longest_light_run(&phone, row)))
+            .filter(|(_, (first, end))| end - first > 200)
+            .collect();
+
+        let (top, bottom) = (bare[0].0, bare[bare.len() - 1].0);
+        let right = bare.iter().map(|(_, (_, end))| *end).max().unwrap();
+
+        for row in top + 10..bottom - 10 {
+            for column in right - PADDING..right - 2 {
+                let pixel = phone.pixel((column, row));
+
+                assert!(
+                    pixel.r > 240,
+                    "{pixel:?} at {column}, {row}, the chip ends at {right}"
+                );
+            }
+        }
     }
 
     #[test]
