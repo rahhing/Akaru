@@ -107,6 +107,7 @@ class Device:
         self.door = None
         self.driver = None
         self.density = int(self.shell("wm density").split()[-1]) / 160
+        self.is_wide = self.is_wide_by_nature()
 
     def adb(self, *words, **options):
         done = subprocess.run(["adb", "-s", self.serial, *words], capture_output=True, **options)
@@ -118,6 +119,11 @@ class Device:
 
     def shell(self, words):
         return self.adb("shell", words).decode()
+
+    def is_wide_by_nature(self):
+        width, height = self.shell("wm size").split()[2].split("x")
+
+        return int(width) > int(height)
 
     def open(self):
         self.shell(f"am force-stop {DRIVER.split('/')[0]}")

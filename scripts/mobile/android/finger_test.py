@@ -346,13 +346,14 @@ class FingerTest(unittest.TestCase):
         self.device.shell(f"am start -W -n {APP}/.AkaruActivity")
 
     def turn(self, side):
+        will_be_wide = self.device.is_wide != (side == ON_ITS_SIDE)
         self.device.ask(do="turn", side=side)
         end = time.monotonic() + 8
 
         while time.monotonic() < end:
             self.screen = self.device.screen
             is_wide = self.screen.width > self.screen.height
-            if is_wide == (side == ON_ITS_SIDE) or side == UPRIGHT:
+            if is_wide == will_be_wide or side == UPRIGHT:
                 return
             self.rest(0.1)
         self.fail("the device did not turn")
