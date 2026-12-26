@@ -187,6 +187,15 @@ component BookParagraph inherits VerticalLayout {
     }
 }
 
+component MeasuredLines inherits Text {
+    out property <length> line: self.preferred-height / 20;
+
+    visible: false;
+    text: "A\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA\nA";
+    font-family: "serif";
+    font-size: BookReaderData.font-size;
+}
+
 component PaperSample inherits Rectangle {
     in property <int> theme;
 
@@ -642,28 +651,14 @@ export component BookReaderPage inherits Rectangle {
         return top < (passed.number + 2.5) * root.stretch && top + height > (passed.number - 0.5) * root.stretch;
     }
 
-    tallest-line := Text {
-        visible: false;
-        text: "A";
-        font-family: "serif";
+    tallest-line := MeasuredLines {
         font-size: BookReaderData.font-size * BookLook.heading-scale;
         font-weight: Tokens.weight-semibold;
         line-height-factor: BookReaderData.line-height;
     }
-    text-line := Text {
-        visible: false;
-        text: "A";
-        font-family: "serif";
-        font-size: BookReaderData.font-size;
-        line-height-factor: BookReaderData.line-height;
-    }
-    styled-line := Text {
-        visible: false;
-        text: "A";
-        font-family: "serif";
-        font-size: BookReaderData.font-size;
-    }
-    property <length> scroll-step: max(reader.height / 2, reader.height - max(46px, tallest-line.preferred-height));
+    text-line := MeasuredLines { line-height-factor: BookReaderData.line-height; }
+    styled-line := MeasuredLines { }
+    property <length> scroll-step: max(reader.height / 2, reader.height - max(46px, tallest-line.line));
 
     property <bool> paged: !BookReaderData.scroll;
     property <length> page-head: root.paged ? BookReaderData.margin : 0px;
@@ -738,8 +733,8 @@ export component BookReaderPage inherits Rectangle {
                 visible: root.near-the-page(self.y, self.height);
                 value: paragraph;
                 block: index;
-                line: paragraph.kind == 1 ? tallest-line.preferred-height : paragraph.emphasis ? styled-line.preferred-height : text-line.preferred-height;
-                leading: paragraph.emphasis && paragraph.kind != 1 && paragraph.kind != 4 ? max(0px, round((text-line.preferred-height - styled-line.preferred-height) / 2px) * 1px) : 0px;
+                line: paragraph.kind == 1 ? tallest-line.line : paragraph.emphasis ? styled-line.line : text-line.line;
+                leading: paragraph.emphasis && paragraph.kind != 1 && paragraph.kind != 4 ? max(0px, round((text-line.line - styled-line.line) / 2px) * 1px) : 0px;
                 speaking: TtsData.section == BookReaderData.section && TtsData.paragraph == index;
                 follow(line, extent) => {
                     let top = self.y + line;
