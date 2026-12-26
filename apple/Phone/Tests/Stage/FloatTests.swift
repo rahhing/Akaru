@@ -57,6 +57,18 @@ final class FloatTests: StageTest {
       isMoving(frame), "the small film at \(frame) stands still", file: file, line: line)
   }
 
+  private func moveSmallToTheFoot(file: StaticString = #filePath, line: UInt = #line) {
+    let screen = screen
+    let frame = waitForSmall(file: file, line: line)
+
+    drag(
+      from: at(CGPoint(x: frame.midX, y: frame.midY)), across: screen.width * 0.25 - frame.midX,
+      down: screen.height * 0.85 - frame.midY)
+    until("the small window at the foot", file: file, line: line) {
+      waitForSmall(file: file, line: line).minY > screen.midY
+    }
+  }
+
   private func offers(_ sign: String) -> Bool {
     let button = board.buttons[sign].firstMatch
 
@@ -198,6 +210,7 @@ final class FloatTests: StageTest {
     pressControl("Picture in picture")
     _ = waitForSmall()
     rest(1)
+    moveSmallToTheFoot()
     press("Restore video")
     waitForFilmInAkaru()
     checkThePicture(moves: true)
