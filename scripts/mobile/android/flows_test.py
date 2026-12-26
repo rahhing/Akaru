@@ -95,7 +95,7 @@ class WatchTest(StageTest):
         def tells_the_choice(report):
             told = report["body"]
 
-            return told["AudioStreamIndex"] == 1 and told["SubtitleStreamIndex"] == 4
+            return told.get("AudioStreamIndex") == 1 and told.get("SubtitleStreamIndex") == 4
 
         self.until(
             "the report of the chosen tracks",
