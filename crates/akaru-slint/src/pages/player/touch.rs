@@ -49,6 +49,7 @@ impl PlayerController {
             controller.show_controls();
         }));
         touch.on_lie_open(switched(Self::lie_open));
+        touch.set_opened(touch.get_opened().wrapping_add(1));
         touch.on_hurry(switched(Self::hurry));
         touch.on_fill(switched(Self::fill));
         #[cfg(mobile)]

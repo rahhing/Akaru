@@ -621,6 +621,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <bool> rests: VideoData.resting && !PlayerTouch.seeking && !root.upright && !root.menu-open && !VideoData.episodes-open && VideoData.up-next == "";
     property <bool> skippable: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && !PlayerTouch.locked && (root.upright || !VideoData.episodes-open);
     property <string> episode: VideoData.episode-title;
+    property <int> opened: PlayerTouch.opened;
     property <string> skip-words;
     property <string> skip-label: VideoData.skip-label;
     property <length> foot: max(12px, Form.safe.bottom);
@@ -724,6 +725,7 @@ export component PhonePlayerPage inherits Rectangle {
         PlayerTouch.keep-controls();
     }
     changed episode => { root.lie-open(); }
+    changed opened => { root.lie-open(); }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
 
     if root.upright: Rectangle {

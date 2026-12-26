@@ -9,7 +9,7 @@ use i_slint_core::{
     input::TouchPhase,
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
 };
-use slint::{ComponentHandle, Model, PhysicalSize};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, SharedString};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{
@@ -353,6 +353,27 @@ fn watches_an_episode(size: PhysicalSize) {
     live.was_understood_by(Service::Jellyfin);
 }
 
+fn keeps_the_page_when_the_player_starts_over(size: PhysicalSize) {
+    let live = Live::new(size);
+    let router = &live.session.router;
+    let video = live.ui.global::<VideoData>();
+    let is_told = || {
+        video.get_episodes().row_count() == EPISODES.len() && !video.get_about_story().is_empty()
+    };
+
+    sign_in(&live, Service::Jellyfin);
+    open_series(&live);
+    play(&live, 0);
+    live.until("the page below the film", is_told);
+
+    video.set_about_story(SharedString::new());
+    video.set_episodes(ModelRc::default());
+    router.start(router.current());
+    live.until("the page below the same film", is_told);
+    live.until("the film", || video.get_progress() > 0.01);
+    live.take("live", "started-over");
+}
+
 fn watches_from_emby(size: PhysicalSize) {
     let live = Live::new(size);
     let video = live.ui.global::<VideoData>();
@@ -600,6 +621,16 @@ fn an_episode_plays_from_a_server_on_a_phone() {
 fn an_episode_plays_from_a_server_on_a_tablet() {
     if runs_alone(ALONE, "an_episode_plays_from_a_server_on_a_tablet") {
         watches_an_episode(TABLET);
+    }
+}
+
+#[test]
+fn the_page_below_a_film_stays_when_its_player_starts_over() {
+    if runs_alone(
+        ALONE,
+        "the_page_below_a_film_stays_when_its_player_starts_over",
+    ) {
+        keeps_the_page_when_the_player_starts_over(PHONE);
     }
 }
 
