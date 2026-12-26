@@ -65,6 +65,7 @@ fn slides(count: i32) -> ModelRc<Slide> {
         cover: music_art(usize::try_from(index).unwrap(), false),
         banner: lockers(),
         has_banner: true,
+        note: "".into(),
     }))
 }
 
