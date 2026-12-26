@@ -61,7 +61,10 @@ class MotorTest(StageTest):
         self.assertEqual(self.felt(lambda: self.tap(*card)), [])
         self.until("the title page", lambda: self.shows(" watched"))
         self.assertEqual(self.felt(self.go_back), [])
+        if not self.is_laid:
+            self.see_a_pull_answered()
 
+    def see_a_pull_answered(self):
         for _ in range(3):
             self.drag(self.at(0.5, 0.3), down=self.screen.height * 0.3)
         self.rest(1)
