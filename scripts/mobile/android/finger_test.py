@@ -407,9 +407,14 @@ class FingerTest(unittest.TestCase):
         return thing.frame.y > self.screen.bottom - 130 and thing.frame.width < 200
 
     def tab(self, name):
-        tabs = [thing for thing in self.things if thing.name == name and self.is_tab(thing)]
-
-        return tabs[-1] if tabs else None
+        return next(
+            (
+                thing
+                for thing in self.things
+                if thing.is_button and thing.name == name and self.is_tab(thing)
+            ),
+            None,
+        )
 
     def own(self):
         pictures = [
