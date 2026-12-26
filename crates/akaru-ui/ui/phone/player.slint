@@ -161,7 +161,8 @@ component UprightControls inherits Rectangle {
     property <length> small: root.roomy ? 48px : 44px;
     property <length> side: root.roomy ? 60px : 48px;
     property <length> middle: root.roomy ? 80px : 66px;
-    property <length> gap: root.roomy ? 40px : max(6px, min(26px, (root.width - 240px) / 7));
+    property <length> gap: root.roomy ? 44px : 30px;
+    property <bool> steps: !VideoData.live && VideoData.episodes.length == 0;
 
     opacity: root.presence;
 
@@ -212,16 +213,15 @@ component UprightControls inherits Rectangle {
         alignment: center;
         spacing: root.gap;
 
-        if !PlayerStage.single || VideoData.can-go-back: PreviousButton { size: 44px; glyph: root.roomy ? 26px : 22px; cross-axis-self-alignment: center; }
-
-        if VideoData.can-seek: UprightSheet {
+        if VideoData.can-seek || VideoData.live: UprightSheet {
             slot: 5;
             presence: root.presence;
             width: root.side;
             height: root.side;
             cross-axis-self-alignment: center;
 
-            JumpButton { size: root.side; glyph: root.roomy ? 34px : 28px; }
+            if VideoData.live: PreviousButton { size: root.side; glyph: root.roomy ? 26px : 22px; }
+            if !VideoData.live: JumpButton { size: root.side; glyph: root.roomy ? 34px : 28px; }
         }
 
         UprightSheet {
@@ -234,17 +234,16 @@ component UprightControls inherits Rectangle {
             PlayButton { size: root.middle; glyph: root.roomy ? 38px : 30px; full: true; }
         }
 
-        if VideoData.can-seek: UprightSheet {
+        if VideoData.can-seek || VideoData.live: UprightSheet {
             slot: 7;
             presence: root.presence;
             width: root.side;
             height: root.side;
             cross-axis-self-alignment: center;
 
-            JumpButton { forward: true; size: root.side; glyph: root.roomy ? 34px : 28px; }
+            if VideoData.live: NextButton { size: root.side; glyph: root.roomy ? 26px : 22px; }
+            if !VideoData.live: JumpButton { forward: true; size: root.side; glyph: root.roomy ? 34px : 28px; }
         }
-
-        if !PlayerStage.single: NextButton { size: 44px; glyph: root.roomy ? 26px : 22px; cross-axis-self-alignment: center; }
     }
 
     if root.lined: HorizontalLayout {
@@ -270,7 +269,11 @@ component UprightControls inherits Rectangle {
             horizontal-alignment: right;
         }
 
-        FullscreenButton { size: 44px; glyph: 20px; }
+        HorizontalLayout {
+            if root.steps && VideoData.can-go-back: PreviousButton { size: 40px; glyph: 19px; cross-axis-self-alignment: center; }
+            if root.steps && !PlayerStage.single: NextButton { size: 40px; glyph: 19px; cross-axis-self-alignment: center; }
+            FullscreenButton { size: 44px; glyph: 20px; }
+        }
     }
 }
 
@@ -640,7 +643,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <bool> seen: Motion.seen;
     property <bool> sheeted: controls.mounted;
     property <bool> centred: root.upright || (VideoData.style != PlayerStyle.big-type && VideoData.up-next == "" && !VideoData.episodes-open && VideoData.menu == VideoMenuKind.none);
-    property <bool> flanked: root.centred && VideoData.can-seek;
+    property <bool> flanked: root.centred && (VideoData.can-seek || (root.upright && VideoData.live));
     property <float> dim: root.upright ? (PlayerStage.liquid ? max(veil.amount * PlayerStage.dim, notice.presence) : 0) : !PlayerStage.clear ? 0 : max(
         VideoData.style == PlayerStyle.big-type ? 0 : veil.amount * PlayerStage.dim,
         shade.amount * 0.5,

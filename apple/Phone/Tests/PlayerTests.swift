@@ -17,18 +17,28 @@ final class PlayerTests: FingerTest {
 
   private var lies: Bool { screen.width > screen.height }
 
-  private var picture: CGRect {
+  private var film: CGRect {
     let screen = screen
-
-    guard !lies else {
-      return screen.insetBy(dx: screen.width * 0.2, dy: screen.height * 0.28)
-    }
-
     let height = screen.width * 9 / 16
     let isFull = isTablet && !things.contains { $0.name == "Picture and sound" }
     let top = isFull ? (screen.height - height) / 2 : isTablet ? 32 : 62
 
-    return CGRect(x: 0, y: top, width: screen.width, height: height).insetBy(dx: 20, dy: 20)
+    return lies ? screen : CGRect(x: 0, y: top, width: screen.width, height: height)
+  }
+
+  private var picture: CGRect {
+    guard !lies else {
+      return screen.insetBy(dx: screen.width * 0.2, dy: screen.height * 0.28)
+    }
+
+    return film.insetBy(dx: 20, dy: 20)
+  }
+
+  private func touchThePicture() {
+    let film = film
+
+    at(CGPoint(x: film.midX, y: film.minY + film.height * (lies ? 0.3 : 0.72))).tap()
+    rest(0.6)
   }
 
   private var resume: Thing? {
@@ -49,7 +59,7 @@ final class PlayerTests: FingerTest {
     }
     if let resume { at(spot(of: resume)).tap() }
     until("the film", seconds: 30) {
-      if shown("Seek").isEmpty { at(0.5, 0.25).tap() }
+      if shown("Seek").isEmpty { touchThePicture() }
       return place > 0.5
     }
   }
@@ -93,8 +103,7 @@ final class PlayerTests: FingerTest {
 
   private func showControls(file: StaticString = #filePath, line: UInt = #line) {
     for _ in 0..<4 where shown("Seek").isEmpty {
-      at(0.5, lies ? 0.3 : 0.25).tap()
-      rest(0.6)
+      touchThePicture()
     }
     until("the controls", file: file, line: line) { !shown("Seek").isEmpty }
   }
@@ -103,8 +112,7 @@ final class PlayerTests: FingerTest {
     var now = place
 
     for _ in 0..<4 where now < 0 {
-      at(0.5, lies ? 0.3 : 0.25).tap()
-      rest(0.6)
+      touchThePicture()
       now = place
     }
     XCTAssertGreaterThanOrEqual(now, 0, "the controls stay away", file: file, line: line)
@@ -180,6 +188,7 @@ final class PlayerTests: FingerTest {
   func testPullingThePictureDownClosesThePlayer() throws {
     play()
     try XCTSkipIf(lies, "the player of the desktop closes with its button")
+    until("the end of the controls") { shown("Seek").isEmpty }
     drag(from: at(0.3), down: 220)
     waitUntilClosed()
     rest(0.4)

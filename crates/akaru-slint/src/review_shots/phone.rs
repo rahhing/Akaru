@@ -524,6 +524,8 @@ mod watching {
             .ui
             .global::<VideoData>()
             .on_back(move || leaves.borrow_mut().push(()));
+        phone.ui.global::<VideoData>().set_controls_visible(false);
+        phone.rest();
 
         phone.swipe((120.0, PICTURE_MIDDLE), (126.0, PICTURE_MIDDLE + 40.0));
 

@@ -94,7 +94,7 @@ extension StageTest {
   }
 
   private func touchThePicture() {
-    at(0.5, 0.25).tap()
+    at(0.5, isTablet && !lies ? 0.32 : 0.257).tap()
     rest(0.6)
   }
 
