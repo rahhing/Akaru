@@ -22,7 +22,7 @@ export global PageLayout {
     out property <length> heading-size: min(Look.page-size, max(30px, round(self.window-width * 0.1 / 1px) * 1px));
     out property <length> heading-height: max(40px, round(self.heading-size * 1.14 / 1px) * 1px);
     out property <length> tools-drop: round((self.heading-height - 40px) / 2px) * 1px;
-    out property <bool> titled: Look.heading != HeadingForm.masthead || ShellLayout.look == "";
+    out property <bool> titled: Look.heading != HeadingForm.masthead || ShellLayout.look == "" || ShellLayout.titles-pages;
     out property <length> heading-gap: 20px;
 
     public pure function free(viewport: length, used: length) -> length {

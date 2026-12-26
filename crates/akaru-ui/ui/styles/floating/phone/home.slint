@@ -1,142 +1,207 @@
+import { Motion } from "../../../components/motion.slint";
+import { Icon } from "../../../components/basics.slint";
 import { Feature } from "../../../data.slint";
-import { KeptDrawing } from "../../../components/kept.slint";
 import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
 import { HomeData } from "../../../pages.slint";
-import { NovelsData } from "../../../reading-data.slint";
-import { ShellLayout } from "../../../settings-data.slint";
-import { FeatureActions, FeaturePicture, FeatureSwipe } from "../../../phone/feature.slint";
-import { ListLink, PhoneFilters, PhoneHome, PhoneRail, PhoneReadingTools } from "../../../phone/home.slint";
-import { WordShade, WordTabs } from "../../../phone/parts.slint";
+import { FeaturePicture, FeaturePlace, FeatureSwipe, FeatureWords } from "../../../phone/feature.slint";
+import { PhoneHome, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
+import { RoundAction, WideAction } from "../../../phone/parts.slint";
+import { FocusState } from "../../../state.slint";
+import { Look } from "../../../styles.slint";
 
-component DeckCard inherits Rectangle {
-    in property <Feature> feature;
-    in property <int> slot;
-    in property <float> turned;
-    out property <int> side: picture.side;
-    callback open(int);
+component Screen inherits FeatureSwipe {
+    in property <length> words-bottom;
 
-    property <float> aside: clamp(abs(root.side + root.turned), 0, 1);
+    clip: true;
+
+    for slot in root.slots: FeaturePicture {
+        x: root.shift + self.side * root.width;
+        feature: root.feature;
+        slot: slot;
+        clock-bottom: Form.safe.top;
+        words-top: root.height - root.words-bottom - (Form.sideways ? 80px : 110px);
+        open(id) => { root.open(id); }
+    }
 
     Rectangle {
-        transform-scale: 1 - 0.06 * root.aside;
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.4) 0%, Theme.background.with-alpha(0) 18%, Theme.background.with-alpha(0) 42%, Theme.background.with-alpha(0.6) 70%, Theme.background 100%);
+    }
 
-        picture := FeaturePicture {
-            feature: root.feature;
-            slot: root.slot;
-            corner: 28px;
-            words-top: root.height - 110px;
-            open(id) => { root.open(id); }
+    for slot in root.slots: words := FeatureWords {
+        property <int> length: words.item.title.character-count;
+
+        x: (root.width - self.width) / 2 + root.shift + self.side * root.width;
+        y: root.height - root.words-bottom - self.height;
+        width: min(root.width - 2 * Form.margin, Form.roomy ? 680px : 560px);
+        height: self.preferred-height;
+        feature: root.feature;
+        slot: slot;
+        spacing: 8px;
+
+        Text {
+            text: words.item.title;
+            color: Theme.ink;
+            font-size: Form.sideways ? 32px : Form.roomy ? (words.length > 26 ? 52px : 66px)
+                : words.length > 34 ? 31px : words.length > 16 ? 38px : 47px;
+            font-weight: Tokens.weight-bold;
+            letter-spacing: -0.032 * self.font-size;
+            wrap: word-wrap;
+            overflow: elide;
+            max-lines: Form.sideways ? 2 : 3;
+            horizontal-alignment: center;
         }
 
-        WordShade { border-radius: 28px; }
-
-        KeptDrawing {
-            y: parent.height - self.height;
-            height: words.preferred-height;
-
-            words := VerticalLayout {
-                padding: 22px;
-                spacing: 7px;
-
-                Text {
-                    text: picture.item.title;
-                    color: #ffffff;
-                    font-size: Form.roomy ? 40px : root.width < 290px ? 27px : 31px;
-                    font-weight: Tokens.weight-bold;
-                    letter-spacing: -0.025 * self.font-size;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    max-lines: clamp(floor((root.height - 70px) / 33px), 1, 3);
-                }
-
-                if picture.line != "": Text {
-                    text: picture.line;
-                    color: #ffffffb3;
-                    font-size: 15px;
-                    overflow: elide;
-                }
-            }
-        }
-
-        if root.aside > 0: Rectangle {
-            border-radius: 28px;
-            background: Theme.background.with-alpha(0.5 * root.aside);
+        if words.line != "": Text {
+            text: words.line;
+            color: Theme.ink.with-alpha(0.86);
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            overflow: elide;
         }
     }
 }
 
-component Deck inherits FeatureSwipe {
-    in property <length> card-width;
+component Actions inherits HorizontalLayout {
+    in property <Feature> feature;
 
-    pitch: root.card-width + 14px;
+    property <int> focused: FocusState.row-in(Feed.section) == HomeData.feature-row ? FocusState.index-in(Feed.section, HomeData.feature-row) : -1;
 
-    for slot in root.slots: DeckCard {
-        x: (root.width - root.card-width) / 2 + self.side * root.pitch + root.shift;
-        width: root.card-width;
-        feature: root.feature;
-        slot: slot;
-        turned: root.turned;
-        open(id) => { root.open(id); }
+    visible: root.feature.item.title != "";
+    alignment: center;
+    spacing: 12px;
+
+    more := RoundAction {
+        icon: @image-url("../../../assets/icons/ellipsis.svg");
+        label: "More for this title";
+        clicked => { Feed.hold-title(more.absolute-position.x + more.width / 2, more.absolute-position.y); }
+    }
+
+    WideAction {
+        horizontal-stretch: 0;
+        width: min(200px, root.width - 2 * Form.margin - 124px);
+        text: root.feature.action != "" ? root.feature.action : "Details";
+        signed: root.feature.action != "";
+        icon: Feed.reading ? @image-url("../../../assets/icons/book-open.svg") : @image-url("../../../assets/icons/play-solid.svg");
+        primary: true;
+        focused: root.focused == 0;
+        clicked => {
+            if root.feature.action != "" { Feed.play(); }
+            else { Feed.open-title(root.feature.item.id); }
+        }
+    }
+
+    RoundAction {
+        icon: @image-url("../../../assets/icons/notice-info.svg");
+        label: "Details";
+        focused: root.focused == 1;
+        clicked => { Feed.open-title(root.feature.item.id); }
+    }
+}
+
+component PageName inherits Rectangle {
+    in property <string> text;
+
+    height: 56px;
+
+    Text {
+        x: Form.margin;
+        width: parent.width - 2 * Form.margin - 100px;
+        height: parent.height;
+        text: root.text;
+        color: Theme.ink;
+        font-size: Look.page-size;
+        font-weight: Look.page-weight;
+        letter-spacing: -0.028 * Look.page-size;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+}
+
+component ChangeHome inherits Rectangle {
+    callback clicked();
+
+    height: Form.target;
+
+    touch := TouchArea {
+        x: (parent.width - self.width) / 2;
+        width: words.preferred-width + 24px;
+        accessible-role: button;
+        accessible-label: "Home menu";
+        accessible-expandable: true;
+        accessible-expanded: HomeData.actions-open;
+        accessible-action-default => { root.clicked(); }
+        clicked => { root.clicked(); }
+
+        words := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 7px;
+
+            Icon {
+                source: @image-url("../../../assets/icons/sliders-horizontal.svg");
+                size: 16px;
+                tint: Theme.ink.with-alpha(touch.pressed ? 1 : 0.62);
+                cross-axis-self-alignment: center;
+            }
+
+            Text {
+                text: "Playlists, queue and Home";
+                color: Theme.ink.with-alpha(touch.pressed ? 1 : 0.62);
+                font-size: 15px;
+                font-weight: Tokens.weight-semibold;
+                vertical-alignment: center;
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+            }
+        }
     }
 }
 
 export component StyleHome inherits PhoneHome {
-    property <length> above-the-bar: root.height - ShellLayout.bottom-overlay - root.top - 74px;
-    property <length> deck-height: round(min(root.height * 0.58, (root.width - 60px) * 1.52, root.above-the-bar) / 1px) * 1px;
-    property <length> card-width: round(min(root.width - 60px, max(266px, root.deck-height * (Form.sideways ? 1.9 : 0.72))) / 1px) * 1px;
-    property <int> first-with-something: !root.has-nothing(0) ? 0 : !root.has-nothing(1) ? 1 : !root.has-nothing(2) ? 2 : 0;
-    property <int> shelf: clamp(HomeData.phone-shelf < 0 ? root.first-with-something : HomeData.phone-shelf, 0, max(0, Feed.rails.length - 1));
+    property <length> hero: Form.sideways ? max(250px, root.height - 62px) : round(root.height * (Form.roomy ? 0.72 : root.height < 700px ? 0.8 : 0.755) / 1px) * 1px;
 
-    property <bool> filtered: Feed.catalogue && Feed.rails.length > 0 && Feed.rails[root.shelf].row >= NovelsData.filter-before;
+    top: root.featured ? 0px : Form.safe.top;
 
-    top: Form.safe.top + 10px;
+    if root.featured: Rectangle {
+        height: root.hero;
 
-    pure function has-nothing(index: int) -> bool {
-        let rail = Feed.rails[index];
-
-        return index < Feed.rails.length && !rail.loading && !rail.failed && rail.episodes.length == 0 && rail.posters.length == 0;
-    }
-
-    if root.featured: Deck {
-        height: root.deck-height;
-        card-width: root.card-width;
-        feature: root.feature;
-        open(id) => { Feed.open-title(id); }
-        choose(index) => { Feed.choose(index); }
-    }
-
-    if root.featured: HorizontalLayout {
-        alignment: center;
-        padding-top: 14px;
-        padding-bottom: Form.sideways ? 34px : 12px;
-
-        FeatureActions {
-            width: root.card-width;
+        Screen {
+            words-bottom: 104px;
             feature: root.feature;
-            menu: false;
+            open(id) => { Feed.open-title(id); }
+            choose(index) => { Feed.choose(index); }
         }
+
+        Actions {
+            y: parent.height - 86px;
+            height: 50px;
+            feature: root.feature;
+        }
+
+        FeaturePlace {
+            y: parent.height - 18px;
+            feature: root.feature;
+        }
+    }
+
+    if !root.featured: PageName {
+        text: Feed.novel ? "Novels" : Feed.reading ? "Manga" : "Home";
     }
 
     if Feed.reading: PhoneReadingTools { centered: true; }
 
-    if Feed.rails.length > 0: WordTabs {
-        words: Feed.names;
-        current: root.shelf;
-        font-size: Form.roomy ? 24px : 20px;
-        chosen(index) => { HomeData.phone-shelf = index; }
-    }
+    Rectangle { height: root.featured ? 18px : 10px; }
 
-    Rectangle { height: 10px; }
-
-    if root.filtered: PhoneFilters { before: NovelsData.filter-before; }
-
-    if Feed.rails.length > 0: PhoneRail {
-        rail: Feed.rails[root.shelf];
+    for rail in Feed.rails: PhoneShelf {
+        rail: rail;
         pan-page(delta) => { root.pan(delta); }
+        reveal(top, height) => { root.reveal(top, height); }
     }
 
-    if Feed.rails.length > 0 && Feed.lists(Feed.rails[root.shelf]): ListLink { rail: Feed.rails[root.shelf]; }
+    if !Feed.reading && !Feed.no-sources && !Feed.only-offline: change := ChangeHome {
+        clicked => { root.show-menu(change.absolute-position.y); }
+    }
 }

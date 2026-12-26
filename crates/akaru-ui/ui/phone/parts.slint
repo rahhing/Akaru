@@ -82,6 +82,7 @@ export component RoundAction inherits Rectangle {
     in property <image> icon;
     in property <string> label;
     in property <bool> filled: true;
+    in property <bool> focused;
     callback clicked();
 
     width: 50px;
@@ -99,6 +100,15 @@ export component RoundAction inherits Rectangle {
         source: root.icon;
         size: 22px;
         tint: Theme.ink;
+    }
+
+    FocusRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        radius: root.border-radius;
+        shown: root.focused;
     }
 
     touch := TouchArea { clicked => { root.clicked(); } }

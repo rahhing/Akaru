@@ -1,0 +1,311 @@
+import { Icon } from "../components/basics.slint";
+import { GlowIcon } from "../components/glow.slint";
+import { Motion } from "../components/motion.slint";
+import { CountBadge } from "../components/nav-bar.slint";
+import { SheetGrip, SheetPull } from "../components/overlay.slint";
+import { NavItem } from "../data.slint";
+import { Form } from "../form.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { Theme } from "../generated/theme.slint";
+import { LinkData } from "../link.slint";
+import { Navigation, NavState } from "../navigation/model.slint";
+import { Avatar } from "../profiles.slint";
+import { Ids } from "../state.slint";
+
+component Tile inherits Rectangle {
+    in property <NavItem> item;
+    callback clicked();
+
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Rectangle {
+        y: 0px;
+        height: 58px;
+        border-radius: 18px;
+        background: Theme.ink.with-alpha(root.item.key == Navigation.current ? 0.2 : 0.08);
+
+        GlowIcon {
+            source: root.item.icon;
+            size: 24px;
+            rest: 0.9;
+            lit: root.item.key == Navigation.current;
+            near: touch.pressed;
+        }
+    }
+
+    Text {
+        y: 65px;
+        width: parent.width;
+        text: root.item.label;
+        color: Theme.ink.with-alpha(0.82);
+        font-size: 12.5px;
+        font-weight: Tokens.weight-medium;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        enabled: NavState.more-open;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Line inherits Rectangle {
+    in property <NavItem> item;
+    in property <string> detail;
+    callback clicked();
+
+    height: 52px;
+    background: Theme.ink.with-alpha(touch.pressed ? 0.06 : 0);
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.detail != "" ? root.detail : root.item.badge;
+    accessible-action-default => { root.clicked(); }
+
+    GlowIcon {
+        x: 18px;
+        source: root.item.icon;
+        size: 21px;
+        rest: 0.86;
+        lit: root.item.key == Navigation.current;
+        near: touch.pressed;
+    }
+
+    HorizontalLayout {
+        x: 54px;
+        width: parent.width - self.x - 16px;
+        spacing: 10px;
+
+        Text {
+            text: root.item.label;
+            color: Theme.ink;
+            font-size: 16.5px;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.detail != "" ? root.detail : root.item.badge;
+            color: Theme.ink.with-alpha(0.55);
+            font-size: 14.5px;
+            overflow: elide;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        Icon {
+            source: @image-url("../assets/icons/chevron-right.svg");
+            size: 16px;
+            tint: Theme.ink.with-alpha(0.4);
+            cross-axis-self-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: NavState.more-open;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Lines inherits Rectangle {
+    border-radius: 18px;
+    clip: true;
+    background: Theme.ink.with-alpha(0.06);
+}
+
+component Rule inherits Rectangle {
+    height: 1px;
+
+    Rectangle {
+        x: 54px;
+        width: parent.width - self.x;
+        background: Theme.ink.with-alpha(0.08);
+    }
+}
+
+export component OwnPicture inherits Rectangle {
+    in property <length> size: 34px;
+    callback clicked();
+
+    width: Form.target;
+    height: Form.target;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: Navigation.profile.name == "" ? "You and everything else" : Navigation.profile.name + " and everything else";
+    accessible-description: Navigation.more.badge;
+    accessible-expandable: true;
+    accessible-expanded: NavState.more-open;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Avatar {
+        profile: Navigation.profile;
+        size: root.size;
+    }
+
+    if Navigation.more.badge != "": CountBadge {
+        x: root.width / 2 + 7px;
+        y: 0px;
+        text: Navigation.more.badge;
+        quiet: Navigation.more.quiet;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component OwnSheet inherits Rectangle {
+    in property <float> presence;
+    in property <[int]> bar;
+    callback chosen(int);
+
+    property <length> inset: 16px;
+    property <length> side: min(root.width, 520px);
+    property <length> room: root.height - Form.safe.top - 12px;
+    property <length> cell: (root.side - 2 * root.inset - 3 * 10px) / 4;
+    property <NavItem> link: { key: 34, label: "Akaru Link", icon: Navigation.link-devices.icon };
+
+    Rectangle { background: Overlay.dark.with-alpha(0.55 * root.presence); }
+
+    TouchArea {
+        enabled: NavState.more-open;
+        accessible-role: button;
+        accessible-label: "Close";
+        accessible-action-default => { NavState.more-open = false; }
+        clicked => { NavState.more-open = false; }
+        scroll-event => { accept }
+    }
+
+    pull := SheetPull {
+        enabled: NavState.more-open;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height + self.lowered + (1 - root.presence) * self.height;
+        width: root.side;
+        height: min(root.room, content.preferred-height);
+        let-go => { NavState.more-open = false; }
+
+        panel := Rectangle {
+            border-top-left-radius: 30px;
+            border-top-right-radius: 30px;
+            clip: true;
+            background: Theme.background.mix(Theme.ink, 89%);
+
+            TouchArea { }
+
+            Flickable {
+                content-width: self.width;
+                content-height: content.preferred-height;
+                interactive: content.preferred-height > self.height;
+
+                content := VerticalLayout {
+                    x: root.inset;
+                    y: 0px;
+                    width: root.side - 2 * root.inset;
+                    height: self.preferred-height;
+                    alignment: start;
+                    padding-top: 26px;
+                    padding-bottom: 14px + Form.safe.bottom;
+                    spacing: 18px;
+
+                    Rectangle {
+                        height: 56px;
+                        accessible-role: button;
+                        accessible-label: Navigation.profile.name == "" ? "Profile" : Navigation.profile.name;
+                        accessible-description: "Change profile";
+                        accessible-action-default => { root.chosen(Ids.avatar); }
+
+                        Avatar {
+                            x: 2px;
+                            profile: Navigation.profile;
+                            size: 52px;
+                        }
+
+                        VerticalLayout {
+                            x: 68px;
+                            width: parent.width - self.x - 34px;
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: Navigation.profile.name == "" ? "Profile" : Navigation.profile.name;
+                                color: Theme.ink;
+                                font-size: 20px;
+                                font-weight: Tokens.weight-bold;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: "Change profile";
+                                color: Theme.ink.with-alpha(0.55);
+                                font-size: 14.5px;
+                            }
+                        }
+
+                        Icon {
+                            x: parent.width - self.width - 4px;
+                            source: @image-url("../assets/icons/chevron-right.svg");
+                            size: 18px;
+                            tint: Theme.ink.with-alpha(0.45);
+                        }
+
+                        TouchArea {
+                            enabled: NavState.more-open;
+                            clicked => { root.chosen(Ids.avatar); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        height: 84px;
+                        spacing: 10px;
+
+                        for item in [Navigation.manga, Navigation.novels, Navigation.music, Navigation.lists]: Tile {
+                            width: root.cell;
+                            item: item;
+                            clicked => { root.chosen(item.key); }
+                        }
+                    }
+
+                    Lines {
+                        VerticalLayout {
+                            Line {
+                                item: root.link;
+                                detail: !LinkData.enabled ? "Control your computer"
+                                    : LinkData.connected == 1 ? "1 device connected"
+                                    : LinkData.connected > 1 ? LinkData.connected + " devices connected" : "Control your computer";
+                                clicked => { root.chosen(34); }
+                            }
+                            Rule { }
+                            Line { item: Navigation.downloads; clicked => { root.chosen(self.item.key); } }
+                            if !Navigation.live-channels.hidden: Rule { }
+                            if !Navigation.live-channels.hidden: Line { item: Navigation.live-channels; clicked => { root.chosen(self.item.key); } }
+                        }
+                    }
+
+                    Lines {
+                        VerticalLayout {
+                            Line { item: Navigation.stats; clicked => { root.chosen(self.item.key); } }
+                            Rule { }
+                            Line { item: Navigation.match-inbox; clicked => { root.chosen(self.item.key); } }
+                            Rule { }
+                            Line { item: Navigation.extensions; clicked => { root.chosen(self.item.key); } }
+                            if !Navigation.auto-downloader.hidden: Rule { }
+                            if !Navigation.auto-downloader.hidden: Line { item: Navigation.auto-downloader; clicked => { root.chosen(self.item.key); } }
+                            Rule { }
+                            Line { item: Navigation.settings; clicked => { root.chosen(self.item.key); } }
+                        }
+                    }
+                }
+            }
+
+            SheetGrip { }
+        }
+    }
+}

@@ -1,25 +1,141 @@
 import { Icon } from "../../../components/basics.slint";
-import { GlowText } from "../../../components/glow.slint";
 import { KeptDrawing } from "../../../components/kept.slint";
+import { PageLayout } from "../../../components/page-layout.slint";
 import { Motion } from "../../../components/motion.slint";
+import { CountBadge } from "../../../components/nav-bar.slint";
+import { NavItem } from "../../../data.slint";
 import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
+import { Feed } from "../../../home/feed.slint";
 import { NavigationFrame } from "../../../navigation/frame.slint";
 import { Navigation, NavState } from "../../../navigation/model.slint";
-import { HomeData } from "../../../pages.slint";
 import { Deed, DeedBar } from "../../../phone/deed.slint";
-import { ThumbSign } from "../../../phone/parts.slint";
-import { PlacesSheet } from "../../../phone/places.slint";
+import { OwnPicture, OwnSheet } from "../../../phone/own.slint";
 import { PageKind, PagePlace } from "../../../state.slint";
-import { Feed } from "../../../home/feed.slint";
+import { Look } from "../../../styles.slint";
+
+component BarPlate inherits Rectangle {
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.09);
+    background: Theme.background.mix(Theme.ink, 87%).with-alpha(0.97);
+}
+
+component BarTab inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> lit;
+    callback clicked();
+
+    property <float> strength: root.lit || touch.pressed ? 1 : 0.62;
+
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: tab;
+    accessible-label: root.item.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.lit;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale, strength { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        y: Form.sideways ? (root.height - self.height) / 2 : 9px;
+        source: root.item.icon;
+        size: 23px;
+        tint: Theme.ink.with-alpha(root.strength);
+    }
+
+    if !Form.sideways: Text {
+        y: 36px;
+        width: parent.width;
+        text: root.item.label;
+        color: Theme.ink.with-alpha(root.strength);
+        font-size: 10.5px;
+        font-weight: Tokens.weight-semibold;
+        horizontal-alignment: center;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component BarButton inherits BarPlate {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> lit;
+    callback clicked();
+
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: root.icon;
+        size: 23px;
+        tint: Theme.ink.with-alpha(root.lit || touch.pressed ? 1 : 0.86);
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component HeadButton inherits Rectangle {
+    in property <NavItem> item;
+    callback clicked();
+
+    width: Form.target;
+    height: Form.target;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Rectangle {
+        width: 36px;
+        height: 36px;
+        border-radius: 18px;
+        background: Theme.background.with-alpha(0.42);
+    }
+
+    Icon {
+        source: root.item.icon;
+        size: 20px;
+        tint: Theme.ink;
+    }
+
+    if root.item.badge != "": CountBadge {
+        x: root.width / 2 + 6px;
+        y: 1px;
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
 
 export component StyleNavigation inherits NavigationFrame {
-    property <length> bar: Form.thumb-bar + Form.safe.bottom;
-    property <bool> acting: Deed.offered && Deed.label != "" && !NavState.more-open;
-    property <string> place: PagePlace.name != "" ? PagePlace.name : Navigation.current-link.label;
+    property <length> pill: Form.sideways ? 48px : 62px;
+    property <length> foot: Form.sideways ? max(6px, Form.safe.bottom - 12px) : max(12px, Form.safe.bottom - 10px);
+    property <length> bar: root.pill + root.foot + (Form.sideways ? 6px : 12px);
+    property <length> gap: 8px;
+    property <length> row-width: min(root.width - 2 * max(16px, Form.safe.left, Form.safe.right), Form.sideways ? 520px : 440px);
+    property <bool> untitled: Feed.page == PageKind.discover;
+    property <length> head: Form.roomy || root.untitled ? 58px : 0px;
+    property <bool> acting: Deed.offered && Deed.label != "";
+    property <bool> on-home: Feed.page == PageKind.home || Feed.page == PageKind.manga || Feed.novel;
+    property <bool> headed: !Form.back-shown && Feed.page != PageKind.search && PagePlace.at-top;
+    property <float> head-presence: root.headed ? 1 : 0;
+    property <[NavItem]> tabs: [Navigation.home, Navigation.discover, Navigation.schedule, Navigation.libraries];
+    property <int> chosen: Navigation.current == Navigation.home.key ? 0 : Navigation.current == Navigation.discover.key ? 1
+        : Navigation.current == Navigation.schedule.key ? 2 : Navigation.current == Navigation.libraries.key ? 3 : -1;
 
-    room: { top: Form.safe.top, bottom: root.bar, left: 0px, right: 0px };
+    animate head-presence { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    room: { top: Form.safe.top + (root.on-home ? 0px : root.head), bottom: root.bar, left: 0px, right: 0px };
     bar-x: 0px;
     bar-y: root.height - root.bar;
     bar-width: root.width;
@@ -27,104 +143,115 @@ export component StyleNavigation inherits NavigationFrame {
     own-menu: true;
     tools-in-menu: false;
     starts-title: true;
+    titles-pages: true;
 
-    if root.menu-presence > 0: PlacesSheet {
-        width: root.width;
-        height: root.height;
-        presence: root.menu-presence;
-        chosen(key) => {
-            NavState.more-open = false;
-            root.open(key);
+    function go(key: int) {
+        NavState.more-open = false;
+        root.open(key);
+    }
+
+    if root.untitled && root.head-presence > 0: Text {
+        opacity: root.head-presence;
+        x: Form.margin;
+        y: Form.safe.top + 10px;
+        height: PageLayout.heading-height;
+        text: PagePlace.name;
+        color: Theme.ink;
+        font-size: PageLayout.heading-size;
+        font-weight: Look.page-weight;
+        letter-spacing: Look.page-tracking * PageLayout.heading-size;
+        vertical-alignment: center;
+    }
+
+    if root.head-presence > 0: HorizontalLayout {
+        opacity: root.head-presence;
+        x: root.width - self.width - Form.margin + 5px;
+        y: Form.safe.top + (Form.sideways || root.on-home ? 4px : root.head > 0px ? 10px : 19px);
+        width: self.preferred-width;
+        height: Form.target;
+        spacing: 4px;
+
+        HeadButton {
+            item: Navigation.notifications;
+            clicked => { root.go(Navigation.notifications.key); }
         }
+
+        OwnPicture { clicked => { NavState.more-open = !NavState.more-open; } }
     }
 
     Rectangle {
-        y: root.height - root.bar;
-        height: root.bar;
-        background: Theme.background.with-alpha(1 - root.menu-presence);
+        y: root.height - self.height;
+        height: root.bar + 26px;
+        background: @linear-gradient(0deg, Theme.background.with-alpha(root.acting ? 1 : 0.9) 0%, Theme.background.with-alpha(root.acting ? 1 : 0.72) 46%, Theme.background.with-alpha(0) 100%);
+    }
 
-        TouchArea { }
+    KeptDrawing {
+        y: root.height - root.foot - root.pill;
+        height: root.pill;
 
-        KeptDrawing {
-            if root.acting: DeedBar {
-                x: Form.margin;
-                y: 0px;
-                width: root.width - 2 * Form.margin;
-                height: Form.thumb-bar;
+        TouchArea {
+            x: (root.width - root.row-width) / 2;
+            width: root.row-width;
+        }
+
+        if root.acting: DeedBar {
+            x: (root.width - self.width) / 2;
+            width: min(root.width - 2 * Form.margin, 560px);
+            height: parent.height;
+        }
+
+        if !root.acting: HorizontalLayout {
+            x: (root.width - self.width) / 2;
+            width: root.row-width;
+            height: parent.height;
+            spacing: root.gap;
+
+            if Form.back-shown: BarButton {
+                width: root.pill;
+                icon: @image-url("../../../assets/icons/chevron-left.svg");
+                label: "Back";
+                clicked => { Form.back(); }
             }
 
-            if !root.acting: HorizontalLayout {
-                y: 0px;
-                height: Form.thumb-bar;
-                padding-left: (Form.back-shown ? Form.margin - 12px : Form.margin);
-                padding-right: Form.margin - 10px;
-                spacing: 4px;
+            BarPlate {
+                horizontal-stretch: 1;
 
-                if Form.back-shown: ThumbSign {
-                    cross-axis-self-alignment: center;
-                    icon: @image-url("../../../assets/icons/chevron-left.svg");
-                    label: "Back";
-                    clicked => { Form.back(); }
+                property <length> cell: (self.width - 8px) / 4;
+
+                if root.chosen >= 0: Rectangle {
+                    x: 4px + root.chosen * parent.cell;
+                    y: 4px;
+                    width: parent.cell;
+                    height: parent.height - 8px;
+                    border-radius: self.height / 2;
+                    background: Theme.ink.with-alpha(0.12);
+
+                    animate x { duration: Motion.glide; easing: Tokens.ease-glide; }
                 }
 
-                title := Rectangle {
-                    property <length> size: (Form.roomy ? 32px : 27px) * (root.place.character-count > 11 && Form.slim ? 0.78 : 1);
-
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    transform-scale: touch.pressed ? Motion.press-scale : 1;
-                    transform-origin: { x: 0px, y: self.height / 2 };
-                    accessible-role: button;
-                    accessible-label: root.place;
-                    accessible-description: "Opens every page";
-                    accessible-expandable: true;
-                    accessible-expanded: NavState.more-open;
-                    accessible-action-default => { NavState.more-open = !NavState.more-open; }
-
-                    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-                    name := GlowText {
-                        x: 0px;
-                        width: min(self.text-width, parent.width - 30px);
-                        text: NavState.more-open ? "Close" : root.place;
-                        font-size: title.size;
-                        font-weight: Tokens.weight-bold;
-                        letter-spacing: -0.03 * title.size;
-                        lit: !NavState.more-open;
-                        rest: 0.7;
-                    }
-
-                    Icon {
-                        x: name.width + 7px;
-                        y: (parent.height - self.height) / 2 + 2px;
-                        size: 18px;
-                        source: NavState.more-open ? @image-url("../../../assets/icons/close.svg") : @image-url("../../../assets/icons/chevron-up.svg");
-                        tint: Theme.ink.with-alpha(0.6);
-                    }
-
-                    touch := TouchArea { clicked => { NavState.more-open = !NavState.more-open; } }
+                for item[index] in root.tabs: BarTab {
+                    x: 4px + index * parent.cell;
+                    width: parent.cell;
+                    item: item;
+                    lit: index == root.chosen;
+                    clicked => { root.go(item.key); }
                 }
+            }
 
-                if Feed.page == PageKind.home && !Feed.no-sources && !NavState.more-open: ThumbSign {
-                    cross-axis-self-alignment: center;
-                    icon: @image-url("../../../assets/icons/ellipsis.svg");
-                    label: "Home menu";
-                    clicked => { HomeData.actions-open = !HomeData.actions-open; }
-                }
-
-                for item in [Navigation.notifications, Navigation.search]: ThumbSign {
-                    cross-axis-self-alignment: center;
-                    icon: item.icon;
-                    label: item.label;
-                    badge: item.badge;
-                    quiet: item.quiet;
-                    lit: item.key == Navigation.current;
-                    clicked => {
-                        NavState.more-open = false;
-                        root.open(item.key);
-                    }
-                }
+            BarButton {
+                width: root.pill;
+                icon: Navigation.search.icon;
+                label: Navigation.search.label;
+                lit: Navigation.current == Navigation.search.key;
+                clicked => { root.go(Navigation.search.key); }
             }
         }
+    }
+
+    if root.menu-presence > 0: OwnSheet {
+        width: root.width;
+        height: root.height;
+        presence: root.menu-presence;
+        chosen(key) => { root.go(key); }
     }
 }
