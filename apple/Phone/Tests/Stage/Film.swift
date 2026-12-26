@@ -77,7 +77,7 @@ extension StageTest {
     after start: Double = 0.01, file: StaticString = #filePath, line: UInt = #line
   ) {
     until("the film", seconds: 30, file: file, line: line) {
-      if things.filter({ !$0.name.isEmpty }).count < 5 { touchThePicture() }
+      if isBareFilm { touchThePicture() }
       return progress > start
     }
   }
@@ -91,6 +91,13 @@ extension StageTest {
 
   func shows(ending: String) -> Bool {
     things.contains { $0.name.hasSuffix(ending) && !$0.frame.isEmpty }
+  }
+
+  private var isBareFilm: Bool {
+    let names = Set(things.map(\.name).filter { !$0.isEmpty })
+
+    guard !names.contains("Seek") else { return false }
+    return names.count < 5 || !names.isDisjoint(with: ["Subtitles", "Picture and sound"])
   }
 
   private func touchThePicture() {

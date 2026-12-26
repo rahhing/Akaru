@@ -273,13 +273,28 @@ class StageTest(FingerTest):
         self.press(f"Play {self.name_of(episode)}")
         self.wait_for_film()
 
+    @property
+    def middle_of_film(self):
+        width, height = self.screen.width, self.screen.height
+
+        return height / 2 if width > height else 30 + width * 9 / 32
+
+    @property
+    def is_bare_film(self):
+        names = {thing.name for thing in self.things if thing.name}
+
+        if "Seek" in names:
+            return False
+
+        return len(names) < 5 or bool(names & {"Subtitles", "Picture and sound"})
+
     def touch_the_picture(self):
-        self.tap(*self.at(0.5, 0.25))
+        self.tap(self.screen.width / 2, self.middle_of_film + 50)
         self.rest(0.6)
 
     def wait_for_film(self, after=0.01):
         def plays():
-            if sum(bool(thing.name) for thing in self.things) < 5:
+            if self.is_bare_film:
                 self.touch_the_picture()
 
             return self.progress > after
@@ -290,9 +305,8 @@ class StageTest(FingerTest):
     def film_place(self):
         width, height = self.screen.width, self.screen.height
         film = min(height, width * 9 / 16) * 0.5
-        middle = height / 2 if width > height else 30 + width * 9 / 32
 
-        return Frame(width * 0.2, middle - film / 2, width * 0.6, film)
+        return Frame(width * 0.2, self.middle_of_film - film / 2, width * 0.6, film)
 
     def see_film(self):
         def is_lit():
