@@ -31,7 +31,8 @@ use crate::{
     playback, prepare_profile,
     screenshot::{
         Pump,
-        mpris_test::{CLIP, software_window, wait_for},
+        mpris_test::{CLIP, wait_for},
+        small_window_test::software_window,
     },
     ui_runtime,
 };

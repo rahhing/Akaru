@@ -1,16 +1,48 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::mpsc::channel,
+    time::Duration,
 };
 
 use akaru_app::Device;
-use slint::ComponentHandle;
+use slint::{
+    ComponentHandle, PhysicalSize, Rgb8Pixel,
+    platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    private_unstable_api::re_exports::SlintContext,
+};
 
-use super::mpris_test::software_window;
 use crate::{
-    Form, Motion, VideoData, form,
+    AppWindow, Form, Motion, VideoData, form,
+    screenshot::{CapturePlatform, Pump},
     small_window::{Audience, Interface, News},
 };
+
+pub(super) fn software_window() -> (Pump, AppWindow) {
+    let (sender, events) = channel();
+    let (width, height) = (400, 240);
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(Cell::new(Duration::ZERO));
+
+    let _context = SlintContext::new(Box::new(CapturePlatform {
+        window: window.clone(),
+        clock: clock.clone(),
+        events: sender,
+    }));
+    let pump = Pump {
+        clock,
+        events,
+        window: window.clone(),
+        pixels: RefCell::new(vec![Rgb8Pixel::default(); width * height]),
+        width,
+    };
+    let ui = AppWindow::new().unwrap();
+
+    window.set_size(PhysicalSize::new(width as u32, height as u32));
+    ui.show().unwrap();
+
+    (pump, ui)
+}
 
 #[test]
 fn a_film_in_a_small_window_goes_on_while_akaru_is_out_of_sight() {

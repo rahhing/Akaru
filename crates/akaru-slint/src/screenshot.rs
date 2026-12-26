@@ -299,7 +299,7 @@ mod mpris_test;
 #[path = "player_test.rs"]
 mod player_test;
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 #[path = "small_window_test.rs"]
 mod small_window_test;
 

@@ -4,18 +4,14 @@ use std::{
     io::{BufRead, BufReader},
     process::{Child, Command as Process, Stdio},
     rc::Rc,
-    sync::{Arc, mpsc::channel},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use akaru_app::{App, MemorySecretStore, QueueItem, ServerId, ServerItemId, StartConfig, TitleKey};
 use akaru_player::{StoryboardStore, storyboard};
 use futures_util::{FutureExt, StreamExt};
-use slint::{
-    ComponentHandle, PhysicalSize, Rgb8Pixel,
-    platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
-    private_unstable_api::re_exports::SlintContext,
-};
+use slint::ComponentHandle;
 use zbus::{
     Address, Connection, OwnedObjectPath, OwnedVariant, Proxy,
     connection::Builder,
@@ -25,7 +21,7 @@ use zbus::{
 };
 
 use crate::{
-    AppWindow, VideoData,
+    VideoData,
     artwork_store::ArtworkStore,
     cards::Cards,
     frames::Frames,
@@ -36,7 +32,7 @@ use crate::{
         player::{PlayerController, Surface},
     },
     playback, prepare_profile,
-    screenshot::{CapturePlatform, Pump},
+    screenshot::{Pump, small_window_test::software_window},
     ui_runtime,
 };
 
@@ -72,32 +68,6 @@ impl Drop for PrivateBus {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
-}
-
-pub(super) fn software_window() -> (Pump, AppWindow) {
-    let (sender, events) = channel();
-    let (width, height) = (400, 240);
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    let clock = Rc::new(Cell::new(Duration::ZERO));
-
-    let _context = SlintContext::new(Box::new(CapturePlatform {
-        window: window.clone(),
-        clock: clock.clone(),
-        events: sender,
-    }));
-    let pump = Pump {
-        clock,
-        events,
-        window: window.clone(),
-        pixels: RefCell::new(vec![Rgb8Pixel::default(); width * height]),
-        width,
-    };
-    let ui = AppWindow::new().unwrap();
-
-    window.set_size(PhysicalSize::new(width as u32, height as u32));
-    ui.show().unwrap();
-
-    (pump, ui)
 }
 
 pub(super) fn wait_for(pump: &Pump, what: &str, predicate: impl Fn() -> bool) {
