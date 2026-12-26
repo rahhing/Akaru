@@ -378,7 +378,7 @@ class MusicTest(BackgroundTest):
         self.reach(f"Play {self.name_of(0)}")
         self.press(f"Play {self.name_of(0)}")
         self.wait_for_sound(PLAYING, EPISODES[0])
-        self.rest(4)
+        self.wait_for_film(after=0.03)
         self.leave_the_app()
         self.wait_for_sound(PAUSED)
         self.rest(1)
