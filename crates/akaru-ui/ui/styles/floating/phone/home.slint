@@ -31,7 +31,35 @@ component DeckCard inherits Rectangle {
             open(id) => { root.open(id); }
         }
 
-        @children
+        WordShade { border-radius: 28px; }
+
+        KeptDrawing {
+            y: parent.height - self.height;
+            height: words.preferred-height;
+
+            words := VerticalLayout {
+                padding: 22px;
+                spacing: 7px;
+
+                Text {
+                    text: picture.item.title;
+                    color: #ffffff;
+                    font-size: Form.roomy ? 40px : root.width < 290px ? 27px : 31px;
+                    font-weight: Tokens.weight-bold;
+                    letter-spacing: -0.025 * self.font-size;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-lines: clamp(floor((root.height - 70px) / 33px), 1, 3);
+                }
+
+                if picture.line != "": Text {
+                    text: picture.line;
+                    color: #ffffffb3;
+                    font-size: 15px;
+                    overflow: elide;
+                }
+            }
+        }
 
         if root.aside > 0: Rectangle {
             border-radius: 28px;
@@ -45,43 +73,13 @@ component Deck inherits FeatureSwipe {
 
     pitch: root.card-width + 14px;
 
-    for slot in root.slots: card := DeckCard {
+    for slot in root.slots: DeckCard {
         x: (root.width - root.card-width) / 2 + self.side * root.pitch + root.shift;
         width: root.card-width;
         feature: root.feature;
         slot: slot;
         turned: root.turned;
         open(id) => { root.open(id); }
-
-        if card.side == 0: WordShade { border-radius: 28px; }
-
-        if card.side == 0: KeptDrawing {
-            y: parent.height - self.height;
-            height: words.preferred-height;
-
-            words := VerticalLayout {
-                padding: 22px;
-                spacing: 7px;
-
-                Text {
-                    text: root.feature.item.title;
-                    color: #ffffff;
-                    font-size: Form.roomy ? 40px : root.card-width < 290px ? 27px : 31px;
-                    font-weight: Tokens.weight-bold;
-                    letter-spacing: -0.025 * self.font-size;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    max-lines: clamp(floor((root.height - 70px) / 33px), 1, 3);
-                }
-
-                if root.line != "": Text {
-                    text: root.line;
-                    color: #ffffffb3;
-                    font-size: 15px;
-                    overflow: elide;
-                }
-            }
-        }
     }
 }
 
