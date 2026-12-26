@@ -39,8 +39,15 @@ class LinksTest(StageTest):
         self.device.shell(f"input keyevent {OPEN_APPS}")
         self.rest(2)
         self.keep("list of apps")
-        self.device.shell(f"input tap {width / 2:.0f} {height * 0.45:.0f}")
-        self.until("Akaru", lambda: self.things, 40)
+
+        def comes():
+            if not self.runs:
+                self.device.shell(f"input tap {width / 2:.0f} {height * 0.45:.0f}")
+                self.rest(2)
+
+            return self.things
+
+        self.until("Akaru", comes, 40)
 
     @property
     def runs(self):
