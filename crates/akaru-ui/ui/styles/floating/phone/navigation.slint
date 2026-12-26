@@ -123,8 +123,9 @@ export component StyleNavigation inherits NavigationFrame {
     property <length> bar: root.pill + root.foot + (Form.sideways ? 6px : 12px);
     property <length> gap: 8px;
     property <length> row-width: min(root.width - 2 * max(16px, Form.safe.left, Form.safe.right), Form.sideways ? 520px : 440px);
-    property <bool> untitled: Feed.page == PageKind.discover;
-    property <length> head: Form.roomy || root.untitled ? 58px : 0px;
+    property <bool> untitled: Feed.page == PageKind.discover || Feed.reading;
+    property <length> head: root.on-home ? 0px : Form.roomy || root.untitled ? 58px : 0px;
+    property <length> head-top: Form.safe.top + (Form.sideways || root.on-home ? 4px : root.head > 0px ? 10px : 19px);
     property <bool> acting: Deed.offered && Deed.label != "";
     property <bool> on-home: Feed.page == PageKind.home || Feed.page == PageKind.manga || Feed.novel;
     property <bool> headed: !Form.back-shown && Feed.page != PageKind.search && PagePlace.at-top;
@@ -135,7 +136,7 @@ export component StyleNavigation inherits NavigationFrame {
 
     animate head-presence { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    room: { top: Form.safe.top + (root.on-home ? 0px : root.head), bottom: root.bar, left: 0px, right: 0px };
+    room: { top: Form.safe.top + root.head, bottom: root.bar, left: 0px, right: 0px };
     bar-x: 0px;
     bar-y: root.height - root.bar;
     bar-width: root.width;
@@ -153,7 +154,7 @@ export component StyleNavigation inherits NavigationFrame {
     if root.untitled && root.head-presence > 0: Text {
         opacity: root.head-presence;
         x: Form.margin;
-        y: Form.safe.top + 10px;
+        y: root.head-top + (Form.target - self.height) / 2;
         height: PageLayout.heading-height;
         text: PagePlace.name;
         color: Theme.ink;
@@ -166,7 +167,7 @@ export component StyleNavigation inherits NavigationFrame {
     if root.head-presence > 0: HorizontalLayout {
         opacity: root.head-presence;
         x: root.width - self.width - Form.margin + 5px;
-        y: Form.safe.top + (Form.sideways || root.on-home ? 4px : root.head > 0px ? 10px : 19px);
+        y: root.head-top;
         width: self.preferred-width;
         height: Form.target;
         spacing: 4px;

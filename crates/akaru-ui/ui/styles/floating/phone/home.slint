@@ -187,9 +187,7 @@ export component StyleHome inherits PhoneHome {
         }
     }
 
-    if !root.featured: PageName {
-        text: Feed.novel ? "Novels" : Feed.reading ? "Manga" : "Home";
-    }
+    if !root.featured: PageName { text: Feed.reading ? "" : "Home"; }
 
     if Feed.reading: PhoneReadingTools { centered: true; }
 
