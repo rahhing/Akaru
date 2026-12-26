@@ -1,12 +1,17 @@
+use std::time::Duration;
+
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
 
 use super::phone::{Phone, UPRIGHT};
 use crate::{BackdropSpotlightData, HomeData, PageKind, Slide};
 
 const TITLES: i32 = 5;
+const A_REST: Duration = Duration::from_millis(80);
 const LEFT_EDGE: (usize, usize) = (2, 300);
 const MIDDLE: (usize, usize) = (195, 150);
 const RIGHT_EDGE: (usize, usize) = (388, 300);
+const LEFT: (f32, f32) = (60.0, 300.0);
+const RIGHT: (f32, f32) = (330.0, 300.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cover {
@@ -39,11 +44,16 @@ impl Cover {
     }
 }
 
+fn seen(phone: &Phone) -> [Option<Cover>; 3] {
+    [LEFT_EDGE, MIDDLE, RIGHT_EDGE].map(|place| Cover::at(phone, place))
+}
+
 #[test]
-fn the_deck_shows_every_cover_in_its_place_after_each_turn() {
+fn one_picture_fills_the_screen_and_the_next_comes_with_the_finger() {
     let phone = Phone::new(UPRIGHT);
     let home = phone.ui.global::<HomeData>();
     let spotlight = phone.ui.global::<BackdropSpotlightData>();
+    let alone = [Some(Cover::Shown); 3];
 
     home.set_backdrop_enabled(true);
     home.set_before(Slide {
@@ -67,10 +77,27 @@ fn the_deck_shows_every_cover_in_its_place_after_each_turn() {
         spotlight.set_index(index);
         phone.rest();
 
-        assert_eq!(
-            [LEFT_EDGE, MIDDLE, RIGHT_EDGE].map(|place| Cover::at(&phone, place)),
-            [Cover::Previous, Cover::Shown, Cover::Next].map(Some),
-            "title {index}"
-        );
+        assert_eq!(seen(&phone), alone, "title {index}");
+    }
+
+    for (from, to, halfway) in [
+        (RIGHT, LEFT, [Cover::Shown, Cover::Next, Cover::Next]),
+        (
+            LEFT,
+            RIGHT,
+            [Cover::Previous, Cover::Previous, Cover::Shown],
+        ),
+    ] {
+        phone.press(from);
+        phone.slide(from, to);
+
+        assert_eq!(seen(&phone), halfway.map(Some), "from {from:?} to {to:?}");
+
+        phone.slide(to, from);
+        phone.wait(A_REST);
+        phone.lift(from);
+        phone.rest();
+
+        assert_eq!(seen(&phone), alone, "back at {from:?}");
     }
 }

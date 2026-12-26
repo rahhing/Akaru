@@ -142,6 +142,23 @@ const BESIDE_A_WORD: f32 = 10.0;
 const BETWEEN_BUTTONS: f32 = 6.0;
 const SCREENS: usize = 3;
 const FEWEST_CHOICES: usize = 20;
+const LARGE_WORDS_LOOK: &str = "big-type";
+const FULL_PICTURE_LOOK: &str = "floating";
+const ON_THE_BAR: [&str; 5] = ["Home", "Discover", "Schedule", "Libraries", "Search"];
+const BEHIND_THE_PICTURE: [&str; 11] = [
+    "Local",
+    "Manga",
+    "Novels",
+    "Music",
+    "My lists",
+    "Akaru Link",
+    "Downloads",
+    "Stats",
+    "Match inbox",
+    "Extensions",
+    "Settings",
+];
+const PULLS_THROUGH_A_SHEET: usize = 5;
 const A_MANGA: AniListId = AniListId::new(700007);
 
 fn runs_alone(test: &str) -> bool {
@@ -257,6 +274,10 @@ impl Walk {
         settings.appearance.style = style.key.into();
         appearance::apply(&self.ui, &settings, &[]);
         self.wait(Duration::from_millis(600));
+    }
+
+    fn wear_named(&self, key: &str) {
+        self.wear(self.looks().find(|style| style.key == key).unwrap());
     }
 
     fn choose(&self, style: &Style) {
@@ -629,18 +650,30 @@ impl Walk {
         })
     }
 
+    fn whole_places(&self) -> Vec<(String, LogicalRect)> {
+        clickables(&every_item(&self.ui))
+            .into_iter()
+            .filter(|place| place.rect.height() > placed(&place.item).height() - 1.0)
+            .map(|place| (label(&place.control), place.rect))
+            .collect()
+    }
+
     fn hidden_places(&self) -> Vec<&'static str> {
-        let places = clickables(&every_item(&self.ui));
+        let places = self.whole_places();
 
         IN_EVERY_LIST
             .into_iter()
-            .filter(|name| {
-                !places.iter().any(|place| {
-                    label(&place.control) == *name
-                        && place.rect.height() > placed(&place.item).height() - 1.0
-                })
-            })
+            .filter(|name| !places.iter().any(|(place, _)| place == name))
             .collect()
+    }
+
+    fn pull_the_sheet(&self, share: f32) {
+        let (width, height) = (self.size.width as f32, self.size.height as f32);
+
+        let from = LogicalPoint::new(width * 0.5, height * (0.65 - share * 0.5));
+
+        self.drag(from, 0.0, height * share);
+        self.wait(TURN);
     }
 
     fn hidden_actions(&self) -> Vec<String> {
@@ -1374,7 +1407,7 @@ fn a_low_window_cuts_no_button() {
             walk.take(style.key, &format!("places-{}", size.height));
             faults.extend(walk.cut_words().into_iter().map(at));
 
-            if size != THIRD_OF_A_PHONE {
+            if size != THIRD_OF_A_PHONE && style.key != FULL_PICTURE_LOOK {
                 faults.extend(
                     walk.hidden_places()
                         .into_iter()
@@ -1452,6 +1485,7 @@ fn a_third_of_a_phone_keeps_the_large_words_below_the_clock() {
     let clock = edges(THIRD_OF_A_PHONE).top;
 
     walk.settle();
+    walk.wear_named(LARGE_WORDS_LOOK);
     walk.show_places(true);
     walk.take("listed", "places-290");
 
@@ -1476,6 +1510,7 @@ fn a_tap_beside_the_words_closes_a_low_list() {
     let walk = Walk::new(THIRD_OF_A_PHONE);
 
     walk.settle();
+    walk.wear_named(LARGE_WORDS_LOOK);
     walk.show_places(true);
 
     let beside = LogicalPoint::new(
@@ -1496,10 +1531,9 @@ fn the_words_of_a_bar_stand_apart_on_a_small_phone() {
     }
 
     let walk = Walk::new(SMALL_PHONE);
-    let worded = walk.looks().find(|style| style.key == "cinema").unwrap();
 
     walk.settle();
-    walk.wear(worded);
+    walk.wear_named("cinema");
     walk.open(Page::title(synthetic_key("1")), PageKind::Title);
     walk.take("words", "title-640");
 
@@ -2054,6 +2088,7 @@ fn a_film_on_a_phone_offers_no_next_episode() {
     video.set_can_advance(true);
     video.set_series_title("Harbour Lights".into());
     video.set_episode_title("Second Signal".into());
+    video.set_controls_visible(true);
     walk.ui.set_page(PageKind::Player);
     walk.wait(Duration::from_millis(900));
 
@@ -2254,6 +2289,7 @@ fn the_next_episode_stands_free(size: PhysicalSize) {
 
         for (visible, skip) in [(true, ""), (false, ""), (false, "Skip credits")] {
             let names = format!("{style:?}, controls {visible}, {skip:?}");
+            let shown_texts = if visible { 2 } else { 1 };
 
             video.set_controls_visible(visible);
             video.set_skip_label(skip.into());
@@ -2323,7 +2359,7 @@ fn the_next_episode_stands_free(size: PhysicalSize) {
                 );
             }
 
-            for text in ["Opening Signal", "24:00"] {
+            for text in ["Opening Signal", "24:00"].into_iter().take(shown_texts) {
                 let place = visible(text);
 
                 assert!(
@@ -2501,20 +2537,33 @@ fn subtitles_make_room(size: PhysicalSize, upright: PhysicalSize) {
     walk.ui.global::<VideoData>().set_controls_visible(true);
     walk.turn(upright);
     walk.wait(Duration::from_millis(600));
+    walk.take("subtitles", "upright");
 
-    assert_eq!(place.lifted.get(), 0.0);
+    let line = walk.words("24:00").unwrap();
 
-    walk.ui
-        .global::<VideoData>()
-        .set_skip_label("Skip intro".into());
-    walk.wait(Duration::from_millis(600));
-    walk.take("subtitles", "skip");
+    assert!(place.picture.get().contains(line.center()));
 
-    let skip = walk.named("Skip intro").unwrap();
+    place.stands_above(line.min_y(), "the line of an upright film");
 
-    assert!(place.picture.get().contains(skip.center()));
+    for visible in [true, false] {
+        let video = walk.ui.global::<VideoData>();
 
-    place.stands_above(skip.min_y(), "the button that skips");
+        video.set_controls_visible(visible);
+        video.set_skip_label("".into());
+        walk.wait(Duration::from_millis(600));
+
+        assert_eq!(place.lifted.get() > 0.0, visible);
+
+        video.set_skip_label("Skip intro".into());
+        walk.wait(Duration::from_millis(600));
+        walk.take("subtitles", &format!("skip-{visible}"));
+
+        let skip = walk.named("Skip intro").unwrap();
+
+        assert!(place.picture.get().contains(skip.center()));
+
+        place.stands_above(skip.min_y(), "the button that skips");
+    }
 
     let lifted = place.lifted.get();
 
@@ -2783,44 +2832,86 @@ fn the_play_button_keeps_to_the_title_on_show() {
     );
 }
 
+fn stand_apart(places: &[(String, LogicalRect)]) {
+    for (index, (place, rect)) in places.iter().enumerate() {
+        for (other, beside) in &places[index + 1..] {
+            assert!(
+                !beside.contains(rect.center()),
+                "{place} lies under {other}"
+            );
+        }
+    }
+}
+
 fn every_place_is_listed(size: PhysicalSize, safe: SafeEdges) {
     let walk = Walk::new(size);
 
     walk.ui.global::<Form>().set_safe(safe.clone());
     walk.settle();
+
+    let screen = LogicalRect::new(
+        LogicalPoint::new(safe.left, safe.top),
+        LogicalSize::new(
+            size.width as f32 - safe.left - safe.right,
+            size.height as f32 - safe.top,
+        ),
+    );
+
+    let listed = |names: &[&str]| {
+        let places: Vec<_> = walk
+            .whole_places()
+            .into_iter()
+            .filter(|(place, _)| names.contains(&place.as_str()))
+            .collect();
+
+        for (place, rect) in &places {
+            assert!(screen.contains_rect(rect), "{place}: {rect:?}");
+        }
+
+        stand_apart(&places);
+
+        places.into_iter().map(|(place, _)| place)
+    };
+
+    let bar: BTreeSet<_> = listed(&ON_THE_BAR).collect();
+
+    assert_eq!(bar.len(), ON_THE_BAR.len(), "{bar:?}");
+
     walk.show_places(true);
 
-    let places = [
-        "Home",
-        "Libraries",
-        "Discover",
-        "Schedule",
-        "Manga",
-        "Novels",
-        "Music",
-        "My lists",
-        "Downloads",
-        "Settings",
-        "Stats",
-        "Extensions",
-        "Match inbox",
-    ]
-    .map(|place| (place, walk.named(place)));
+    let mut sheet = BTreeSet::new();
 
-    walk.take("listed", &format!("places-{}", size.height));
-    for (index, (place, rect)) in places.iter().enumerate() {
-        let rect = rect.unwrap_or_else(|| panic!("{place} is missing"));
-
-        assert!(rect.min_y() >= safe.top, "{place}: {rect:?}");
-        assert!(rect.max_x() <= size.width as f32, "{place}: {rect:?}");
-        assert!(rect.max_y() <= size.height as f32, "{place}: {rect:?}");
-        for (other, beside) in &places[index + 1..] {
-            assert!(
-                beside.is_none_or(|beside| !beside.contains(rect.center())),
-                "{place} lies under {other}"
-            );
-        }
+    for pull in 0..PULLS_THROUGH_A_SHEET {
+        walk.take("listed", &format!("places-{}-{pull}", size.height));
+        sheet.extend(listed(&BEHIND_THE_PICTURE));
+        walk.pull_the_sheet(-0.3);
     }
+
+    assert_eq!(sheet.len(), BEHIND_THE_PICTURE.len(), "{sheet:?}");
+
+    let begins = || {
+        walk.whole_places()
+            .iter()
+            .any(|(place, _)| place == BEHIND_THE_PICTURE[0])
+    };
+
+    for _ in 0..PULLS_THROUGH_A_SHEET {
+        if !begins() {
+            walk.pull_the_sheet(0.3);
+        }
+
+        assert!(
+            walk.ui.global::<NavState>().get_more_open(),
+            "scrolling back closes the list"
+        );
+    }
+
+    assert!(begins());
+
+    walk.tap(LogicalPoint::new(size.width as f32 / 2.0, safe.top + 4.0));
+
+    assert!(!walk.ui.global::<NavState>().get_more_open());
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
 }
 
 #[test]
